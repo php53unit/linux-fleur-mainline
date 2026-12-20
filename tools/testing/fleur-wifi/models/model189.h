@@ -6,6 +6,8 @@ static irqreturn_t handler189(int irq, void *cookie)
 	return IRQ_HANDLED;
 }
 
+#include "model190.h"
+
 static int run189(const char *args)
 {
 	struct irq_fwspec spec = { .param_count = 3, .param = { 0, 255, 4 } };
@@ -53,6 +55,8 @@ static int run189(const char *args)
 		ret = 0;
 	}
 	free_irq(irq, &done);
+	for (unsigned int mode = 0; !ret && mode < 3; mode++)
+		ret = cycle190(irq, mode);
 	irq_set_irqchip_state(irq, IRQCHIP_STATE_PENDING, false);
 dispose:
 	irq_clear_status_flags(irq, IRQ_DISABLE_UNLAZY);
