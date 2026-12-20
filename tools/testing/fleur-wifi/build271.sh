@@ -21,18 +21,19 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279|280|281|282|283|284)
-        if [[ $version == 282 || $version == 283 || $version == 284 ]]; then
+    274|276|277|279|280|281|282|283|284|285)
+        if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 ]]; then
             cp "$archive/slot-b-v53-wifi/src/scpsys/restore47.h" "$lab/probe281.c" .
             echo "b4558fd19527d01b224aa938aaccc68c211832cbeb22cbd49ce317c6dd0092d0  restore47.h" | sha256sum -c -
             sed -i 's/"vcn18"/"fleur-virt281"/g' restore47.h
         fi
         if [[ $version == 280 ]]; then source "$lab/guest280.sh"; fi
         cp "$lab"/{preflight270.h,csr274.h} .
-        if [[ $version == 283 || $version == 284 ]]; then
+        if [[ $version == 283 || $version == 284 || $version == 285 ]]; then
             cp "$lab/probe282.c" probe283.c
             source "$lab/guest283.sh"
-            if [[ $version == 284 ]]; then source "$lab/guest284.sh"; fi
+            if [[ $version == 284 || $version == 285 ]]; then source "$lab/guest284.sh"; fi
+            if [[ $version == 285 ]]; then source "$lab/guest285.sh"; fi
         else
             cp "$lab/probe$version.c" .
         fi
@@ -98,7 +99,7 @@ for mode in "${modes[@]}"; do
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
-    if [[ $version == 274 || $version == 276 || $version == 277 || $version == 279 || $version == 280 || $version == 281 || $version == 282 || $version == 283 || $version == 284 ]]; then
+    if [[ $version == 274 || $version == 276 || $version == 277 || $version == 279 || $version == 280 || $version == 281 || $version == 282 || $version == 283 || $version == 284 || $version == 285 ]]; then
         grep -Exq "V271 errno=19 regions=0(reboot: Power down)?" "$mode.log"
         sed -n "s/^.*PROBE$version /V$version $mode /p" "$mode.log" >>result
         continue
