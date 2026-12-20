@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 mode=${4:-264}
-[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 ]]
+[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 || "$mode" == 278 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
@@ -68,7 +68,7 @@ static struct miel_transport bus264 = { .exchange = exchange264 };
 
 """ + hook)
 src = src.replace("miel_submit(&bounds, r, NULL)", "miel_submit(&bounds, r, &bus264)")
-profile = sys.argv[1] == "275"
+profile = sys.argv[1] in ("275", "278")
 early = profile or sys.argv[1] == "270"
 fixed = early or sys.argv[1] == "269"
 verify = fixed or sys.argv[1] == "268"
@@ -156,6 +156,8 @@ if early:
     marker = "V270 csr=missing before_emi=1\nMIEL19 V270 groups=0"
 if profile:
     marker = "V275 exact=1 before_emi=1\nMIEL19 V275 groups=0"
+    if sys.argv[1] == "278":
+        marker = marker.replace("V275 exact", "V278 ready")
 expected = p.read_text().replace("transport=none", "transport=ram264").replace(
     "Gen4m WMT_EMI27=-95 before_wiphy=1", marker)
 if repeat:
@@ -168,10 +170,10 @@ if repeat:
                 + "MIEL19 V266 checked=3 stored=4 rc=-116\nV19_VM_DONE\n")
 p.write_text(expected)
 PY
-if [[ "$mode" == 273 || "$mode" == 275 ]]; then source "$lab/guest273.sh"; fi
+if [[ "$mode" == 273 || "$mode" == 275 || "$mode" == 278 ]]; then source "$lab/guest273.sh"; fi
 make -s -C "$KDIR" M="$out/emi" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_EXTRA_SYMBOLS="$out/emi/wmt.symvers" W=1 KCFLAGS=-Werror modules
 cp emi/miel-emi.ko stage/
-if [[ "$mode" == 269 || "$mode" == 270 || "$mode" == 275 ]]; then
+if [[ "$mode" == 269 || "$mode" == 270 || "$mode" == 275 || "$mode" == 278 ]]; then
     mkdir patched
     bash "$lab/build269.sh" "$work" "$out/patched" "$mode"
     cp patched/wlan_drv_gen4m.ko stage/
@@ -187,7 +189,7 @@ if [[ "$mode" == 266 ]]; then
     grep -qx 'GEN4M_INIT errno=13' vm/summary.txt
     grep -qx 'GEN4M_INIT errno=116' vm/summary.txt
 fi
-if [[ "$mode" == 270 || "$mode" == 275 ]]; then
+if [[ "$mode" == 270 || "$mode" == 275 || "$mode" == 278 ]]; then
     errno=19
     if grep -Eq 'Create wireless device success|initWlan::End|V265 conn_groups|V268 checked' vm/vm.log; then exit 1; fi
 elif [[ "$mode" != 264 && "$mode" != 273 ]]; then
@@ -217,4 +219,5 @@ if [[ "$mode" == 273 ]]; then
     if grep -Eq "Create wireless device success|initWlan::End|WARNING: CPU|Oops:|BUG:|Call trace:" vm/vm.log; then exit 1; fi
 fi
 if [[ "$mode" == 275 ]]; then source "$lab/short275.sh"; fi
+if [[ "$mode" == 278 ]]; then source "$lab/edge278.sh"; fi
 echo "V${mode}_OK"

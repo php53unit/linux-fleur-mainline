@@ -43,7 +43,7 @@ s = s.replace(old, "").replace(anchor, """	/* Не публикуем устро
 
 """ + anchor)
 p.write_text(s)
-if sys.argv[2] in ("270", "275"):
+if sys.argv[2] in ("270", "275", "278"):
     from hashlib import sha256
     p = p.parents[2] / "gl_init.c"
     if sha256(p.read_bytes()).hexdigest() != "15dffb3c38bf48b2c7699fecf100dd0c178a0b7ae7065fa40971065a26ecebf6":
@@ -54,6 +54,11 @@ if sys.argv[2] in ("270", "275"):
         raise SystemExit("EMI")
     lab = Path(sys.argv[3])
     guard = (lab / "preflight270.h").read_text()
+    if sys.argv[2] == "278":
+        guard = (lab / "csr274.h").read_text() + (lab / "irq278.h").read_text() + guard
+        guard = guard.replace("ret = 0;", r'pr_info("MIEL19 V278 ready=%d before_emi=1\n", miel_csr274(pdev) && miel_irq278(pdev));')
+        if guard.count("V278 ready") != 1 or "ret = 0;" in guard:
+            raise SystemExit("guard278")
     if sys.argv[2] == "275":
         guard = (lab / "csr274.h").read_text() + guard
         guard = guard.replace("ret = 0;", r'''pr_info("MIEL19 V275 exact=%d before_emi=1\n", miel_csr274(pdev));''')

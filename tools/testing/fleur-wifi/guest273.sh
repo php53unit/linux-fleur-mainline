@@ -15,7 +15,12 @@ s/a \&\& b \&\& !of_device_is_available(a) \&\& !of_device_is_available(b)/vm \&
 s/clients=disabled/clients=wifi-only/
 ' emi/miel-emi.c
 sed -i 's/clients=disabled/clients=wifi-only/' expected.txt
-if [[ "$mode" == 275 ]]; then
+if [[ "$mode" == 275 || "$mode" == 278 ]]; then
     sed -i 's/!of_property_present(b, "reg")/of_property_present(b, "reg")/' emi/miel-emi.c
     sed -i '/^fdtput .*status okay/a fdtput -t x virt.dtb /wifi@18000000 reg 0 18000000 0 100000' run-vm.sh
+fi
+if [[ "$mode" == 278 ]]; then
+    test "$(fdtget -tx "$archive/slot-b-v65-wifi-boot/files/checked-merged.dtb" /wifi@18000000 interrupts)" = "0 11d 4"
+    sed -i 's/!of_property_present(b, "interrupts")/of_property_present(b, "interrupts")/' emi/miel-emi.c
+    sed -i '/^fdtput .*status okay/a fdtput -t x virt.dtb /wifi@18000000 interrupts 0 11d 4' run-vm.sh
 fi
