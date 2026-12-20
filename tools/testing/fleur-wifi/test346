@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+# Только в overlay QEMU. Подставляем строки ядра без аппаратного доступа.
+cd /run/miel-v344
+echo 'MIEL344 errno=61' >result
+echo '[ 0.1] FLEUR343 gps_node=1 available=1 bound=0' >report
+echo 'FLEUR343 stop=gps-provider-absent l1=unknown l5=unknown dma=unknown power=untouched' >>report
+echo 'FLEUR342 session-rc=-61 iomem=untouched power=untouched' >>report
+/report345
+grep -q 'gps_dt=10 gps=unknown dma=unknown stop=gps-provider-absent ' /run/frame345
+echo 'FLEUR343 gps_node=0 available=0 bound=0' >>report
+/report345
+grep -q 'gps_dt=unknown gps=unknown dma=unknown stop=no-data ' /run/frame345
+echo 'MIEL344 errno=1' >result
+echo 'FLEUR343 gps_node=0 available=0 bound=0' >report
+echo 'FLEUR340 stop=read-not-requested calls=0 power=untouched' >>report
+echo 'FLEUR342 session-rc=-1 iomem=untouched power=untouched' >>report
+/report345
+grep -q 'gps_dt=absent gps=unknown dma=unknown stop=read-not-requested ' /run/frame345
+rm result
+/report345
+grep -q 'errno=missing .*stop=no-result ' /run/frame345
+echo V346_FIELDS_OK

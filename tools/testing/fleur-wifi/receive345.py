@@ -11,7 +11,12 @@ import tty
 
 def valid(line):
     body, _, digest = line.partition(b" sha256=")
-    return bool(re.fullmatch(rb"MIEL345 slot=B errno=(missing|1|13|16|19|61|116) wmt=[01] log=[01]", body)
+    common = rb" slot=B errno=(missing|1|13|16|19|61|116) wmt=[01] log=[01]"
+    extended = (rb" emi=unread gps_dt=(unknown|absent|[01]{2}) gps=unknown dma=unknown"
+                rb" stop=(unknown|no-result|board-or-resources|busy|stale|denied|no-data|"
+                rb"gps-provider-absent|read-not-requested)")
+    return bool((re.fullmatch(b"MIEL345" + common, body)
+                 or re.fullmatch(b"MIEL346" + common + extended, body))
                 and hashlib.sha256(body).hexdigest().encode() == digest)
 
 

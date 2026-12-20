@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 
 
-def prepare(payloads, items):
+def prepare(payloads, items, version):
     init = payloads["init"]
     first = init.index(b"    for n in $(seq 1 15); do")
     last = init.index(b'fi\necho "MIEL-SD RAM_FALLBACK"', first)
@@ -28,5 +28,12 @@ done
         raise ValueError("not ACM-only")
     for script in (init, usb):
         subprocess.run(["dash", "-n"], input=script, check=True)
-    payloads.update({"init": init, "usb-diag": usb,
-                     "report345": Path(__file__).with_name("report345").read_bytes()})
+    report = Path(__file__).with_name("report345").read_bytes()
+    if version == "346":
+        # Вставляем поля до вычисления суммы, сохраняя прежний путь в RAM.
+        extra = Path(__file__).with_name("fields346").read_bytes()
+        report = report.replace(b"MIEL345", b"MIEL346").replace(b"\nsum=", b"\n" + extra + b"\nsum=")
+        usb = usb.replace(b"Miel v345", b"Miel v346")
+        init = init.replace(b"MIEL345", b"MIEL346")
+    subprocess.run(["dash", "-n"], input=report, check=True)
+    payloads.update({"init": init, "usb-diag": usb, "report345": report})

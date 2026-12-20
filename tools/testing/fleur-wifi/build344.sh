@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 mode=${4:-344}
-[[ "$mode" == 344 || "$mode" == 345 ]]
+[[ "$mode" == 344 || "$mode" == 345 || "$mode" == 346 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")

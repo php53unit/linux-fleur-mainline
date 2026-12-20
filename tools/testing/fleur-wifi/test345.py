@@ -10,7 +10,11 @@ import termios
 from receive345 import valid
 
 frame, = [line for line in Path("B.log").read_bytes().splitlines() if valid(line)]
-assert frame.startswith(b"MIEL345 slot=B errno=19 wmt=1 log=1 ")
+if sys.argv[1:] == ["346"]:
+    assert frame.startswith(b"MIEL346 slot=B errno=19 wmt=1 log=1 emi=unread "
+                            b"gps_dt=unknown gps=unknown dma=unknown stop=board-or-resources ")
+else:
+    assert frame.startswith(b"MIEL345 slot=B errno=19 wmt=1 log=1 ")
 bad = frame.replace(b"errno=19", b"errno=13")
 assert not valid(bad)
 master, slave = pty.openpty()
@@ -31,4 +35,4 @@ with subprocess.Popen([sys.executable, receiver, os.ttyname(slave), "received345
         if child.poll() is None:
             child.kill()
 assert Path("received345.txt").read_bytes() == frame + b"\n"
-print("V345_PTY_OK")
+print("V" + frame[4:7].decode() + "_PTY_OK")

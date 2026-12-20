@@ -6,7 +6,9 @@ import struct
 import subprocess
 import sys
 
-version = "345" if sys.argv[3:] == ["345"] else "344"
+version = sys.argv[3] if len(sys.argv) == 4 else "344"
+if version not in ("344", "345", "346"):
+    raise ValueError("version")
 base, build = map(Path, sys.argv[1:3])
 original = base.read_bytes()
 if sha256(original).hexdigest() != "22a1fd08681745e631426f8e9efe0edb9058e342f975370137afb84de0af7e26":
@@ -82,9 +84,9 @@ payloads = {
     "once344": Path("once344").read_bytes(),
     "diag344": Path("diag344").read_bytes(),
 }
-if version == "345":
+if version in ("345", "346"):
     from usb345 import prepare
-    prepare(payloads, items)
+    prepare(payloads, items, version)
 ino = max(f[0] for f, _ in items.values())
 for name, data in payloads.items():
     if name in ("init", "miel-wmt-memory.ko", "usb-diag"):
