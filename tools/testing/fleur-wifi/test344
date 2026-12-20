@@ -11,6 +11,10 @@ test ! -e /sys/block/mmcblk0
 if grep -q duplicate344 /proc/cmdline; then
     if /diag344; then exit 1; fi
     test ! -e /run/miel-v344
+    if test -x /report345; then
+        if /report345; then exit 1; fi
+        test ! -e /run/frame345
+    fi
     echo V344_DUPLICATE_OK
 else
     insmod /miel-wmt-memory.ko
@@ -19,6 +23,10 @@ else
     grep -q MIEL_WMT_MEMORY /run/miel-v344/report
     if /diag344; then exit 1; fi
     test ! -d /sys/module/miel_preflight343
+    if test -x /report345; then
+        /report345
+        cat /run/frame345
+    fi
     rmmod miel_wmt_memory
     echo V344_B_OK
 fi

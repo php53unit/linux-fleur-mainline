@@ -28,4 +28,9 @@ grep 'MIEL-SD RAM_FALLBACK' fallback.log
 grep -q "MIEL-USB INIT" fallback.log
 if grep -E 'MIEL344|MIEL-WMT' fallback.log; then exit 1; fi
 if grep -E 'V344_ABORT|Unknown symbol|Kernel panic|BUG:|WARNING: CPU|Oops:|Call trace:|invalid module format|wlan_drv_gen4m' B.log DUPLICATE.log fallback.log; then exit 1; fi
-echo QEMU_V344_OK
+if [[ ${2:-344} == 345 ]]; then
+    python3 -B "$lab/test345.py"
+    echo QEMU_V345_OK
+else
+    echo QEMU_V344_OK
+fi

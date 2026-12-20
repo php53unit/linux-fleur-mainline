@@ -6,7 +6,8 @@ import struct
 import subprocess
 import sys
 
-base, build = map(Path, sys.argv[1:])
+version = "345" if sys.argv[3:] == ["345"] else "344"
+base, build = map(Path, sys.argv[1:3])
 original = base.read_bytes()
 if sha256(original).hexdigest() != "22a1fd08681745e631426f8e9efe0edb9058e342f975370137afb84de0af7e26":
     raise SystemExit("unexpected v65 boot image")
@@ -81,9 +82,12 @@ payloads = {
     "once344": Path("once344").read_bytes(),
     "diag344": Path("diag344").read_bytes(),
 }
+if version == "345":
+    from usb345 import prepare
+    prepare(payloads, items)
 ino = max(f[0] for f, _ in items.values())
 for name, data in payloads.items():
-    if name in ("init", "miel-wmt-memory.ko"):
+    if name in ("init", "miel-wmt-memory.ko", "usb-diag"):
         fields = items[name][0].copy()
     else:
         if name in items:
@@ -113,7 +117,7 @@ def pack(ram):
 
 if pack(ramdisk) != original:
     raise ValueError("v65 roundtrip")
-image = Path("boot-b-v344-wifi.img")
+image = Path(f"boot-b-v{version}-wifi.img")
 image.write_bytes(pack(newram))
 blob = image.read_bytes()
 k, r, d = unpack(blob)
@@ -125,4 +129,4 @@ if actual != items or {n for n in actual if old.get(n) != actual[n]} != set(payl
 Path("Image344").write_bytes(gzip.decompress(k))
 Path("ram344.gz").write_bytes(r)
 Path("SHA256SUMS").write_text(f"{sha256(blob).hexdigest()}  {image}\n", encoding="ascii")
-print(f"V344_IMAGE bytes={len(blob)} entries={len(items)} replaced=2 added=3 kernel=original dtb=original")
+print(f"V{version}_IMAGE bytes={len(blob)} entries={len(items)} changed={len(payloads)} kernel=original dtb=original")
