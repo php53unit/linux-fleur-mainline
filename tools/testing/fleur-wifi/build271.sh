@@ -21,20 +21,21 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279|280|281|282|283|284|285|286|287)
+    274|276|277|279|280|281|282|283|284|285|286|287|288)
         if [[ $version == 286 || $version == 287 ]]; then cp "$lab/probe281.c" .; fi
-        if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 ]]; then
+        if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 || $version == 288 ]]; then
             cp "$archive/slot-b-v53-wifi/src/scpsys/restore47.h" "$lab/probe281.c" .
             echo "b4558fd19527d01b224aa938aaccc68c211832cbeb22cbd49ce317c6dd0092d0  restore47.h" | sha256sum -c -
             sed -i 's/"vcn18"/"fleur-virt281"/g' restore47.h
         fi
         if [[ $version == 280 ]]; then source "$lab/guest280.sh"; fi
         cp "$lab"/{preflight270.h,csr274.h} .
-        if [[ $version == 283 || $version == 284 || $version == 285 ]]; then
+        if [[ $version == 283 || $version == 284 || $version == 285 || $version == 288 ]]; then
             cp "$lab/probe282.c" probe283.c
             source "$lab/guest283.sh"
-            if [[ $version == 284 || $version == 285 ]]; then source "$lab/guest284.sh"; fi
-            if [[ $version == 285 ]]; then source "$lab/guest285.sh"; fi
+            if [[ $version == 284 || $version == 285 || $version == 288 ]]; then source "$lab/guest284.sh"; fi
+            if [[ $version == 285 || $version == 288 ]]; then source "$lab/guest285.sh"; fi
+            if [[ $version == 288 ]]; then python3 "$lab/guest288.py"; fi
         else
             cp "$lab/probe$version.c" .
         fi
