@@ -21,6 +21,11 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
+    274)
+        cp "$lab"/{probe274.c,preflight270.h,csr274.h} .
+        echo "obj-m := probe274.o" >Makefile
+        make -s -C "$KDIR" M="$out" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- W=1 KCFLAGS=-Werror modules
+        cp probe274.ko guest.ko ;;
     *) exit 2 ;;
 esac
 aarch64-linux-gnu-gcc -Wall -Wextra -Werror -static -O2 "$lab/init271.c" -o init
@@ -39,6 +44,7 @@ qemu-system-aarch64 "${opts[@]}" -machine virt,gic-version=3,dumpdtb=virt.dtb
 python3 vm-memory.py virt.dtb
 modes=(disabled okay)
 if [[ $version == 272 ]]; then modes+=(reg consys wrongpool); fi
+if [[ $version == 274 ]]; then modes+=(reg short shifted); fi
 for mode in "${modes[@]}"; do
     cp virt.dtb "$mode.dtb"
     wifi=/wifi@18000000
@@ -46,6 +52,8 @@ for mode in "${modes[@]}"; do
     case "$mode" in
         disabled) status=disabled ;;
         reg) fdtput -t x "$mode.dtb" "$wifi" reg 0 18000000 0 100000 ;;
+        short) fdtput -t x "$mode.dtb" "$wifi" reg 0 18000000 0 1000 ;;
+        shifted) fdtput -t x "$mode.dtb" "$wifi" reg 0 18100000 0 100000 ;;
         consys) fdtput -t s "$mode.dtb" /consys@18002000 status okay ;;
         wrongpool)
             ref=$(fdtget -t x virt.dtb /consys@18002000 memory-region)
@@ -56,6 +64,11 @@ for mode in "${modes[@]}"; do
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
+    if [[ $version == 274 ]]; then
+        grep -qx "V271 errno=19 regions=0" "$mode.log"
+        sed -n "s/^.*PROBE274 /V274 $mode /p" "$mode.log" >>result
+        continue
+    fi
     grep '^V271 ' "$mode.log" | sed "s/^V271 /V$version $mode /" >>result
 done
 cp okay.dtb restored.dtb
