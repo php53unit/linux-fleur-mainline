@@ -43,6 +43,7 @@
 #include "model145.h"
 #include "model146.h"
 #include "model147.h"
+#include "model148.h"
 
 static int __init lab_init(void)
 {
@@ -62,7 +63,8 @@ static int __init lab_init(void)
 	    run123() || run124() || run125() || run126() || run127() || run128() ||
 	    run129() || run130() || run131() || run132() || run133() || run134() || run135() ||
 	    run136() || run137() || run138() || run139() || run140() || run141() ||
-	    run142() || run143() || run144() || run145() || run146() || run147())
+	    run142() || run143() || run144() || run145() || run146() || run147() ||
+	    run148())
 		return -EIO;
 	return 0;
 }
