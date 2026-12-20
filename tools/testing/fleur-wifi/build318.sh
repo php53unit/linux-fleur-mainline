@@ -6,3 +6,9 @@ grep -Fq "__arm_smccc_smc" native318.dis
 sed -i '/^static int exchange264(/i #include "virt318.h"
 s/rx->apc \^= BIT(31);/return check318();/' emi/miel-emi.c
 sed -i '/^MIEL19 V313 region=18 rc=-5/i MIEL19 V318 model=10 groups=4 reads=128 retry=blocked native=off' expected.txt
+if [[ "$mode" == 319 ]]; then
+    cp "$lab/owner319.h" emi/
+    sed -i '/^static int check318/i #include "owner319.h"
+    /pr_info("MIEL19 V318/i\	if (check319()) return -EINVAL;' emi/virt318.h
+    sed -i '/^MIEL19 V318/i MIEL19 V319 changed=4 initial=4 missing=5 lock=2 replay=blocked' expected.txt
+fi

@@ -81,6 +81,10 @@ static int transfer318(struct session318 *s, const struct miel_packet *p,
 	ret = verify318(s);
 	if (ret)
 		return ret < 0 ? ret : -EIO;
+	/* За два прохода чтения владелец или поколение могли измениться. */
+	ret = s->validate(s, n);
+	if (ret)
+		return ret < 0 ? ret : -EIO;
 	/* Даже нулевой статус SET требует отдельного чтения обоих регионов. */
 	if (call318(CONTROL318, MTK_EMIMPU_SET, p->start, p->end, rights))
 		return -EIO;
