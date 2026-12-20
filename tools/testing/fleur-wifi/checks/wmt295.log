@@ -1,0 +1,6 @@
+V295 disabled case=0 capture=1 clears=1 tx=1 rc=0 rx=1 pending=0 poisoned=0 neighbor=1
+V295 disabled case=1 capture=1 clears=1 tx=1 rc=-110 rx=0 pending=1 poisoned=1 neighbor=1
+V295 disabled case=2 capture=0 clears=0 tx=1 rc=-110 rx=0 pending=1 poisoned=1 neighbor=1
+V295 okay case=0 capture=1 clears=1 tx=1 rc=0 rx=1 pending=0 poisoned=0 neighbor=1
+V295 okay case=1 capture=1 clears=1 tx=1 rc=-110 rx=0 pending=1 poisoned=1 neighbor=1
+V295 okay case=2 capture=0 clears=0 tx=1 rc=-110 rx=0 pending=1 poisoned=1 neighbor=1
