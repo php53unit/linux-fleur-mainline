@@ -43,7 +43,7 @@ s = s.replace(old, "").replace(anchor, """	/* Не публикуем устро
 
 """ + anchor)
 p.write_text(s)
-if sys.argv[2] == "270":
+if sys.argv[2] in ("270", "275"):
     from hashlib import sha256
     p = p.parents[2] / "gl_init.c"
     if sha256(p.read_bytes()).hexdigest() != "15dffb3c38bf48b2c7699fecf100dd0c178a0b7ae7065fa40971065a26ecebf6":
@@ -52,7 +52,15 @@ if sys.argv[2] == "270":
     needle = "\t\tret = miel_wmt_require_emi();"
     if s.count(needle) != 1:
         raise SystemExit("EMI")
-    s = s.replace("static int initWlan(void)\n{", (Path(sys.argv[3]) / "preflight270.h").read_text() + "\nstatic int initWlan(void)\n{")
+    lab = Path(sys.argv[3])
+    guard = (lab / "preflight270.h").read_text()
+    if sys.argv[2] == "275":
+        guard = (lab / "csr274.h").read_text() + guard
+        guard = guard.replace("ret = 0;", r'''pr_info("MIEL19 V275 exact=%d before_emi=1\n", miel_csr274(pdev));''')
+        # Даже при совпадении диапазона стенд обязан остановиться до EMI.
+        if "ret = 0;" in guard or guard.count("V275 exact") != 1:
+            raise SystemExit("guard275")
+    s = s.replace("static int initWlan(void)\n{", guard + "\nstatic int initWlan(void)\n{")
     if s.count("static int miel_preflight270(void)") != 1:
         raise SystemExit("initWlan")
     p.write_text(s.replace(needle, "\t\tret = miel_preflight270();\n\t\tif (ret)\n\t\t\treturn ret;\n" + needle))

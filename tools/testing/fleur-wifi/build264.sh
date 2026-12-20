@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 mode=${4:-264}
-[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 ]]
+[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
@@ -68,10 +68,11 @@ static struct miel_transport bus264 = { .exchange = exchange264 };
 
 """ + hook)
 src = src.replace("miel_submit(&bounds, r, NULL)", "miel_submit(&bounds, r, &bus264)")
-early = sys.argv[1] == "270"
+profile = sys.argv[1] == "275"
+early = profile or sys.argv[1] == "270"
 fixed = early or sys.argv[1] == "269"
 verify = fixed or sys.argv[1] == "268"
-axi = verify or sys.argv[1] == "267"
+axi = not profile and (verify or sys.argv[1] == "267")
 if axi:
     src = src.replace("return miel_submit(&bounds, r, &bus264);", "return submit267(r);")
     adapter = (Path(sys.argv[2]) / "axi267.h").read_text()
@@ -85,7 +86,10 @@ if axi:
         raise SystemExit("adapter267")
     if verify:
         src = src.replace("return submit267(r);", "return submit268(r);")
-if early:
+if profile:
+    src = src.replace("static void __exit miel_emi_exit(void) {}",
+                      r'static void __exit miel_emi_exit(void) { pr_info("MIEL19 V275 groups=%u\n", received264); }')
+elif early:
     src = src.replace("platform_device_unregister(client267);",
                       'pr_info("MIEL19 V270 groups=%u\\n", received264); platform_device_unregister(client267);')
 repeat = sys.argv[1] == "266"
@@ -125,6 +129,8 @@ if early:
     reject_gen4m 19
     test ! -d /sys/bus/platform/drivers/wlan
     test ! -L /sys/bus/platform/devices/CONNAC/driver"""
+if profile:
+    guest = "    reject_gen4m 19\n    test ! -d /sys/bus/platform/drivers/wlan"
 init = p.read_text()
 if repeat:
     init = init.replace("for pass in 1 2;", "for pass in 1 2 3;").replace(
@@ -148,6 +154,8 @@ if fixed:
     marker = marker.replace("axi=bound", "axi=unbound")
 if early:
     marker = "V270 csr=missing before_emi=1\nMIEL19 V270 groups=0"
+if profile:
+    marker = "V275 exact=1 before_emi=1\nMIEL19 V275 groups=0"
 expected = p.read_text().replace("transport=none", "transport=ram264").replace(
     "Gen4m WMT_EMI27=-95 before_wiphy=1", marker)
 if repeat:
@@ -160,10 +168,10 @@ if repeat:
                 + "MIEL19 V266 checked=3 stored=4 rc=-116\nV19_VM_DONE\n")
 p.write_text(expected)
 PY
-if [[ "$mode" == 273 ]]; then source "$lab/guest273.sh"; fi
+if [[ "$mode" == 273 || "$mode" == 275 ]]; then source "$lab/guest273.sh"; fi
 make -s -C "$KDIR" M="$out/emi" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_EXTRA_SYMBOLS="$out/emi/wmt.symvers" W=1 KCFLAGS=-Werror modules
 cp emi/miel-emi.ko stage/
-if [[ "$mode" == 269 || "$mode" == 270 ]]; then
+if [[ "$mode" == 269 || "$mode" == 270 || "$mode" == 275 ]]; then
     mkdir patched
     bash "$lab/build269.sh" "$work" "$out/patched" "$mode"
     cp patched/wlan_drv_gen4m.ko stage/
@@ -179,7 +187,7 @@ if [[ "$mode" == 266 ]]; then
     grep -qx 'GEN4M_INIT errno=13' vm/summary.txt
     grep -qx 'GEN4M_INIT errno=116' vm/summary.txt
 fi
-if [[ "$mode" == 270 ]]; then
+if [[ "$mode" == 270 || "$mode" == 275 ]]; then
     errno=19
     if grep -Eq 'Create wireless device success|initWlan::End|V265 conn_groups|V268 checked' vm/vm.log; then exit 1; fi
 elif [[ "$mode" != 264 && "$mode" != 273 ]]; then
@@ -208,4 +216,5 @@ if [[ "$mode" == 273 ]]; then
     cmp "$lab/checks/emi273.log" vm/result
     if grep -Eq "Create wireless device success|initWlan::End|WARNING: CPU|Oops:|BUG:|Call trace:" vm/vm.log; then exit 1; fi
 fi
+if [[ "$mode" == 275 ]]; then source "$lab/short275.sh"; fi
 echo "V${mode}_OK"
