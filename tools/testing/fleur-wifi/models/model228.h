@@ -37,12 +37,18 @@ static const u32 sizes228[][5] = {
  * совпадения границ каждой секции выбранного варианта. */
 static int profile238(const u8 *data, size_t size, u32 target)
 {
+	static const u32 addr[] = { 0x77000, 0x2013400, 0x40100000, 0xf02f0000, 0xf0386000 };
+	static const u8 flags[] = { 0x27, 7, 7, 0x80, 0x80 };
 	const u32 *lengths = sizes228[target == 0x6635];
 	unsigned int i;
 
-	for (i = 0; i < 5; i++)
-		if (get_unaligned_le32(data + size - 236 + 40 * i + 20) != lengths[i])
+	for (i = 0; i < ARRAY_SIZE(addr); i++) {
+		const u8 *entry = data + size - 236 + 40 * i;
+
+		if (get_unaligned_le32(entry + 20) != lengths[i] ||
+		    get_unaligned_le32(entry + 16) != addr[i] || entry[24] != flags[i])
 			return -EBADMSG;
+	}
 	return 0;
 }
 

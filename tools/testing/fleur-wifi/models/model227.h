@@ -5,6 +5,7 @@ struct sample236 {
 	u32 target, word;
 	unsigned int pre, post;
 	const char *fixture;
+	unsigned int version;
 };
 
 struct request227 {
@@ -68,9 +69,11 @@ static int run227(const char *name, const struct resource *irq,
 		{ 0x6635, 0x66316635, 0, 0 },
 		{ 0xffff, 0xffff0000, 0, 0 },
 		{ 0x6635, 0x66350000, 9, 9 },
-		{ 0x6631, 0x66310000, 0, 0, "fleur-lab229/2a" },
-		{ 0x6635, 0x66350000, 0, 0, "fleur-lab229/2" },
-		{ 0x6631, 0x66310000, 0, 0, "fleur-lab229/shift" },
+		{ 0x6631, 0x66310000, 0, 0, "fleur-lab229/2a", 238 },
+		{ 0x6635, 0x66350000, 0, 0, "fleur-lab229/2", 238 },
+		{ 0x6631, 0x66310000, 0, 0, "fleur-lab229/shift", 238 },
+		{ 0x6631, 0x66310000, 0, 0, "fleur-lab229/addr", 239 },
+		{ 0x6631, 0x66310000, 0, 0, "fleur-lab229/flags", 239 },
 	};
 	unsigned int i;
 
@@ -99,7 +102,7 @@ static int run227(const char *name, const struct resource *irq,
 		platform_device_unregister(pdev);
 		if (input.sample) {
 			printk(KERN_INFO "V%u_GATE %zu %d %u %zu %u %u %u %u\n",
-			       input.sample->fixture ? 238U : 236U,
+			       input.sample->version ?: 236U,
 			       i - ARRAY_SIZE(files), snapshot.result, snapshot.requested,
 			       snapshot.size, snapshot.released, bound, *removed - r, *freed - f);
 			continue;
