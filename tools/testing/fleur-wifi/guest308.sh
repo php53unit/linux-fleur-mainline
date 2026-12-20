@@ -34,6 +34,10 @@ p.write_text(s)
 p = Path("expected.txt")
 p.write_text("V19_VM_DISK=readonly_files=14_unmounted=1\n" + p.read_text())
 PY
+if [[ "$mode" == 309 ]]; then
+    source "$lab/guest309.sh"
+    return
+fi
 bash run-vm.sh "$archive/slot-b-v18-wifi" "$out" "$KDIR/usr/gen_init_cpio"
 sha256sum -c disk308.sha256
 test "$(grep -cx 'GEN4M_INIT errno=95' vm/summary.txt)" = 2
