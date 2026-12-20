@@ -16,7 +16,7 @@ static irqreturn_t handler198(int irq, void *cookie)
 	return IRQ_HANDLED;
 }
 
-static int cycle198(unsigned int irq, bool early)
+static int cycle198(unsigned int irq, bool early, bool publish_first, bool nested)
 {
 	struct state198 s = {};
 	unsigned int cpu;
@@ -34,21 +34,38 @@ static int cycle198(unsigned int irq, bool early)
 	if (ret)
 		goto out;
 	disable_irq(irq);
+	if (nested)
+		disable_irq_nosync(irq);
 	if (early) {
 		ret = irq_set_irqchip_state(irq, IRQCHIP_STATE_PENDING, true);
 		if (ret)
 			goto out;
 	}
 	/* Не ставим ожидание или диагностику между включением и записью HAL. */
+	if (publish_first)
+		WRITE_ONCE(s.enabled, 1);
 	enable_irq(irq);
-	WRITE_ONCE(s.enabled, 1);
+	if (!publish_first)
+		WRITE_ONCE(s.enabled, 1);
+	if (nested) {
+		/* Проверяем, что ранняя запись сама по себе не снимает второй запрет. */
+		ret = irq_get_irqchip_state(irq, IRQCHIP_STATE_MASKED, &masked);
+		if (ret)
+			goto out;
+		printk(KERN_INFO "V199_DEPTH %u %u %u\n", READ_ONCE(s.enabled),
+		       masked, completion_done(&s.done));
+		enable_irq(irq);
+	}
 	if (!early)
 		ret = irq_set_irqchip_state(irq, IRQCHIP_STATE_PENDING, true);
 	if (!ret && !wait_for_completion_timeout(&s.done, msecs_to_jiffies(100)))
 		ret = -ETIMEDOUT;
 	if (!ret)
 		ret = irq_get_irqchip_state(irq, IRQCHIP_STATE_MASKED, &masked);
-	if (!ret)
+	if (!ret && publish_first)
+		printk(KERN_INFO "V199_ORDER %u %u %u %u %u %u\n", early, nested,
+		       cpu == s.cpu, s.observed, READ_ONCE(s.enabled), masked);
+	else if (!ret)
 		printk(KERN_INFO "V198_ORDER %u %u %u %u %u\n", early,
 		       cpu == s.cpu, s.observed, READ_ONCE(s.enabled), masked);
 out:

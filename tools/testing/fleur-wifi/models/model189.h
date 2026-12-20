@@ -79,10 +79,10 @@ static int run189(const char *args)
 		ret = cycle196(irq, true);
 	for (unsigned int mode = 0; !ret && mode < 3; mode++)
 		ret = cycle197(irq, mode);
+	for (unsigned int mode = 0; !ret && mode < 4; mode++)
+		ret = cycle198(irq, mode & 1, mode & 2, false);
 	if (!ret)
-		ret = cycle198(irq, false);
-	if (!ret)
-		ret = cycle198(irq, true);
+		ret = cycle198(irq, true, true, true);
 	irq_set_irqchip_state(irq, IRQCHIP_STATE_PENDING, false);
 dispose:
 	irq_clear_status_flags(irq, IRQ_DISABLE_UNLAZY);
