@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 mode=${4:-264}
-[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 || "$mode" == 278 ]]
+[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 || "$mode" == 278 || "$mode" == 307 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
@@ -93,7 +93,7 @@ elif early:
     src = src.replace("platform_device_unregister(client267);",
                       'pr_info("MIEL19 V270 groups=%u\\n", received264); platform_device_unregister(client267);')
 repeat = sys.argv[1] == "266"
-full = sys.argv[1] not in ("264", "273")
+full = sys.argv[1] not in ("264", "273", "307")
 if repeat:
     src = src.replace("return miel_submit(&bounds, r, &bus264);", "return submit266(r);")
     src = src.replace(hook, (Path(sys.argv[2]) / "replay266.h").read_text() + "\n" + hook)
@@ -181,6 +181,7 @@ else
     cmp "$work/stage/wlan_drv_gen4m.ko" stage/wlan_drv_gen4m.ko
 fi
 (cd stage && sha256sum -- * > SHA256SUMS)
+if [[ "$mode" == 307 ]]; then source "$lab/guest307.sh"; fi
 bash run-vm.sh "$archive/slot-b-v18-wifi" "$out" "$KDIR/usr/gen_init_cpio"
 errno=13
 count=2
@@ -192,7 +193,7 @@ fi
 if [[ "$mode" == 270 || "$mode" == 275 || "$mode" == 278 ]]; then
     errno=19
     if grep -Eq 'Create wireless device success|initWlan::End|V265 conn_groups|V268 checked' vm/vm.log; then exit 1; fi
-elif [[ "$mode" != 264 && "$mode" != 273 ]]; then
+elif [[ "$mode" != 264 && "$mode" != 273 && "$mode" != 307 ]]; then
     errno=0
     for marker in 'Create wireless device success' 'initWlan::End' 'exitWlan:(INIT INFO) exitWlan'; do
         test "$(grep -Fc "$marker" vm/vm.log)" = "$count"
@@ -220,4 +221,8 @@ if [[ "$mode" == 273 ]]; then
 fi
 if [[ "$mode" == 275 ]]; then source "$lab/short275.sh"; fi
 if [[ "$mode" == 278 ]]; then source "$lab/edge278.sh"; fi
+if [[ "$mode" == 307 ]]; then
+    cmp "$lab/checks/boot307.log" vm/result
+    if grep -Eq "Create wireless device success|initWlan::End" vm/vm.log; then exit 1; fi
+fi
 echo "V${mode}_OK"
