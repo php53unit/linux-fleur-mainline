@@ -10,18 +10,24 @@ struct adapter132 { struct chip132 *chip_info; };
 #define HAL_MCR_RD(adapter, addr, dst) do { *(dst) = word; } while (0)
 #include "extract132.h"
 
-static int run132(void)
+static bool ready132(u32 word)
 {
 	struct chip132 chip = {0x81021140, 3, 1};
 	struct adapter132 adapter = {&chip}, *ad = &adapter;
+	bool match;
+
+	HAL_WIFI_FUNC_READY_CHECK(ad, chip.sw_ready_bits, &match);
+	return match;
+}
+
+static int run132(void)
+{
 	u32 words[] = {0, 2, 4, 6, 7, 0xffffffff, 0xdeadfeed, 0xdead0001};
 	u32 i, flags;
 
 	for (i = 0; i < ARRAY_SIZE(words); i++) {
 		u32 word = words[i];
-		bool match;
-
-		HAL_WIFI_FUNC_READY_CHECK(ad, chip.sw_ready_bits, &match);
+		bool match = ready132(word);
 		for (flags = 0; flags < 32; flags++) {
 			struct glue132 glue = {!!(flags & 2)};
 			bool driver = driver132(flags & 1 ? &glue : NULL, flags & 4);
