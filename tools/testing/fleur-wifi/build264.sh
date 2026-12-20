@@ -3,7 +3,8 @@
 set -euo pipefail
 umask 077
 mode=${4:-264}
-[[ "$mode" == 264 || "$mode" == 265 ]]
+[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 ]]
+lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
 out=$(realpath -e "$3")
@@ -32,7 +33,7 @@ while read -r digest name; do
 done <"$kit/tests/ram.sha256"
 cp "$kit"/{vm-init,expected.txt,run-vm.sh} .
 cp "$kit/src/lab/once.c" src/lab/
-python3 - "$mode" <<'PY'
+python3 - "$mode" "$lab" <<'PY'
 import sys
 from pathlib import Path
 p = Path("emi/miel-emi.c")
@@ -67,7 +68,13 @@ static struct miel_transport bus264 = { .exchange = exchange264 };
 
 """ + hook)
 src = src.replace("miel_submit(&bounds, r, NULL)", "miel_submit(&bounds, r, &bus264)")
-full = sys.argv[1] == "265"
+repeat = sys.argv[1] == "266"
+full = sys.argv[1] != "264"
+if repeat:
+    src = src.replace("return miel_submit(&bounds, r, &bus264);", "return submit266(r);")
+    src = src.replace(hook, (Path(sys.argv[2]) / "replay266.h").read_text() + "\n" + hook)
+    if src.count("return submit266(r);") != 1 or src.count("return miel_submit(&bounds, r, &bus264);") != 1:
+        raise SystemExit("submit266")
 src = src.replace("ACCEPT_WIFI", "1" if full else "0")
 p.write_text(src.replace("transport=none", "transport=ram264"))
 p = Path("vm-init")
@@ -85,11 +92,32 @@ guest = """    test -z "$(ls /sys/class/ieee80211)"
     rmmod wlan_drv_gen4m
     test ! -d /sys/bus/platform/drivers/wlan
     test ! -d /sys/module/wlan_drv_gen4m"""
-p.write_text(p.read_text().replace("    reject_gen4m 95", guest if full else "    reject_gen4m 13"))
+init = p.read_text()
+if repeat:
+    init = init.replace("for pass in 1 2;", "for pass in 1 2 3;").replace(
+        "    for mod in miel-emi miel-diag", '    insmod ./miel-emi.ko replay266="$pass"\n    for mod in miel-diag')
+    guest += """
+    case "$pass" in
+    1) reject_gen4m 13 ;;
+    2)
+""" + guest + """
+        ;;
+    3) reject_gen4m 116 ;;
+    esac"""
+p.write_text(init.replace("    reject_gen4m 95", guest if full else "    reject_gen4m 13"))
 p = Path("expected.txt")
 marker = "V265 conn_groups=2 wifi_groups=2 lock=1\nV19_VM_PHY=present_axi=unbound_wlan0=absent" if full else "V264 conn_groups=2 wifi_region=18 refused=1"
-p.write_text(p.read_text().replace("transport=none", "transport=ram264").replace(
-    "Gen4m WMT_EMI27=-95 before_wiphy=1", marker))
+expected = p.read_text().replace("transport=none", "transport=ram264").replace(
+    "Gen4m WMT_EMI27=-95 before_wiphy=1", marker)
+if repeat:
+    one, two = expected.removesuffix("V19_VM_DONE\n").split("V19_VM_PASS=2\n")
+    fw = "MIEL19 Gen4m soc2_2 files=7 sha256=ok adie=unknown\n"
+    expected = (one + fw + "MIEL19 Gen4m WMT_EMI27=-13 before_wiphy=1\n"
+                + "V19_VM_PASS=2\n" + two + fw + "MIEL19 V266 checked=2 stored=4 rc=0\n"
+                + "MIEL19 V266 checked=4 stored=4 rc=0\nV19_VM_PHY=present_axi=unbound_wlan0=absent\n"
+                + "V19_VM_PASS=3\n" + two + fw + "MIEL19 V266 checked=2 stored=4 rc=0\n"
+                + "MIEL19 V266 checked=3 stored=4 rc=-116\nV19_VM_DONE\n")
+p.write_text(expected)
 PY
 make -s -C "$KDIR" M="$out/emi" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_EXTRA_SYMBOLS="$out/emi/wmt.symvers" W=1 KCFLAGS=-Werror modules
 cp emi/miel-emi.ko stage/
@@ -97,11 +125,17 @@ cp emi/miel-emi.ko stage/
 cmp "$work/stage/wlan_drv_gen4m.ko" stage/wlan_drv_gen4m.ko
 bash run-vm.sh "$archive/slot-b-v18-wifi" "$out" "$KDIR/usr/gen_init_cpio"
 errno=13
-if [[ "$mode" == 265 ]]; then
+count=2
+if [[ "$mode" == 266 ]]; then
+    count=4
+    grep -qx 'GEN4M_INIT errno=13' vm/summary.txt
+    grep -qx 'GEN4M_INIT errno=116' vm/summary.txt
+fi
+if [[ "$mode" != 264 ]]; then
     errno=0
     for marker in 'Create wireless device success' 'initWlan::End' 'exitWlan:(INIT INFO) exitWlan'; do
-        test "$(grep -Fc "$marker" vm/vm.log)" = 2
+        test "$(grep -Fc "$marker" vm/vm.log)" = "$count"
     done
 fi
-test "$(grep -c "GEN4M_INIT errno=$errno$" vm/summary.txt)" = 2
+test "$(grep -c "GEN4M_INIT errno=$errno$" vm/summary.txt)" = "$count"
 echo "V${mode}_OK"
