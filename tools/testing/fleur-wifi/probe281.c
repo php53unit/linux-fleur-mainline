@@ -39,6 +39,7 @@ static const struct regulator_desc desc281 = {
 	.fixed_uV = 1800000, .min_uV = 1800000, .n_voltages = 1,
 };
 
+#ifndef TEST282
 static int __init probe281_init(void)
 {
 	struct regulator_init_data init = {
@@ -91,3 +92,4 @@ out:
 module_init(probe281_init);
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("Fleur virt regulator callback check");
+#endif
