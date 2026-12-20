@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 mode=${4:-264}
-[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 || "$mode" == 278 || "$mode" == 307 || "$mode" == 308 || "$mode" == 309 || "$mode" == 310 || "$mode" == 311 || "$mode" == 312 || "$mode" == 313 || "$mode" == 314 || "$mode" == 315 ]]
+[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 || "$mode" == 278 || "$mode" == 307 || "$mode" == 308 || "$mode" == 309 || "$mode" == 310 || "$mode" == 311 || "$mode" == 312 || "$mode" == 313 || "$mode" == 314 || "$mode" == 315 || "$mode" == 316 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
@@ -175,13 +175,14 @@ if repeat:
 p.write_text(expected)
 PY
 if [[ "$mode" == 273 || "$mode" == 275 || "$mode" == 278 ]]; then source "$lab/guest273.sh"; fi
-if [[ "$mode" == 312 ]]; then
+if [[ "$mode" == 312 || "$mode" == 316 ]]; then
     echo "a253d0d761a2fa1437f9fe9d6f2b74454b807d9a645f839c90654f3278f7e509  $work/refs/xiaomi/drivers/memory/mediatek/emimpu.c" | sha256sum -c -
     sed -i '/groups264\[received264\] = \*tx;/i\    pr_info("EMI312 %08x %08x %08x\\n", tx->start, tx->end, tx->apc);' emi/miel-emi.c
 fi
-if [[ "$mode" == 313 || "$mode" == 314 || "$mode" == 315 ]]; then python3 "$lab/fault313.py" "$kit"; fi
+if [[ "$mode" == 313 || "$mode" == 314 || "$mode" == 315 || "$mode" == 316 ]]; then python3 "$lab/fault313.py" "$kit"; fi
 if [[ "$mode" == 314 || "$mode" == 315 ]]; then python3 "$lab/hold314.py"; fi
 if [[ "$mode" == 315 ]]; then python3 "$lab/race315.py"; fi
+if [[ "$mode" == 316 ]]; then python3 "$lab/read316.py" "$archive" "$lab"; fi
 make -s -C "$KDIR" M="$out/emi" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_EXTRA_SYMBOLS="$out/emi/wmt.symvers" W=1 KCFLAGS=-Werror modules
 cp emi/miel-emi.ko stage/
 if [[ "$mode" == 269 || "$mode" == 270 || "$mode" == 275 || "$mode" == 278 ]]; then
@@ -197,7 +198,7 @@ if [[ "$mode" == 312 ]]; then
     source "$lab/guest311.sh"
     exit 0
 fi
-if [[ "$mode" == 313 || "$mode" == 314 || "$mode" == 315 ]]; then
+if [[ "$mode" == 313 || "$mode" == 314 || "$mode" == 315 || "$mode" == 316 ]]; then
     source "$lab/guest307.sh"
     bash run-vm.sh "$archive/slot-b-v18-wifi" "$out" "$KDIR/usr/gen_init_cpio"
     passes=2
