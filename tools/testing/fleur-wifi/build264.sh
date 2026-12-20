@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 mode=${4:-264}
-[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 ]]
+[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
@@ -68,6 +68,15 @@ static struct miel_transport bus264 = { .exchange = exchange264 };
 
 """ + hook)
 src = src.replace("miel_submit(&bounds, r, NULL)", "miel_submit(&bounds, r, &bus264)")
+axi = sys.argv[1] == "267"
+if axi:
+    src = src.replace("return miel_submit(&bounds, r, &bus264);", "return submit267(r);")
+    src = src.replace(hook, (Path(sys.argv[2]) / "axi267.h").read_text() + "\n" + hook)
+    src = src.replace("static void __exit miel_emi_exit(void) {}",
+                      "static void __exit miel_emi_exit(void) { platform_device_unregister(client267); }")
+    src = src.replace('if (!ret)\n\t\tpr_info("MIEL19 memory=', 'if (!ret)\n\t\tret = add267();\n\tif (!ret)\n\t\tpr_info("MIEL19 memory=')
+    if src.count("ret = add267();") != 1 or src.count("return submit267(r);") != 1:
+        raise SystemExit("adapter267")
 repeat = sys.argv[1] == "266"
 full = sys.argv[1] != "264"
 if repeat:
@@ -92,6 +101,9 @@ guest = """    test -z "$(ls /sys/class/ieee80211)"
     rmmod wlan_drv_gen4m
     test ! -d /sys/bus/platform/drivers/wlan
     test ! -d /sys/module/wlan_drv_gen4m"""
+if axi:
+    guest = guest.replace("    /load-once", "    test -d /sys/bus/platform/devices/CONNAC\n    /load-once")
+    guest = guest.replace("    echo V19_VM_PHY", "    test ! -L /sys/bus/platform/devices/CONNAC/driver\n    echo V19_VM_PHY")
 init = p.read_text()
 if repeat:
     init = init.replace("for pass in 1 2;", "for pass in 1 2 3;").replace(
@@ -107,6 +119,8 @@ if repeat:
 p.write_text(init.replace("    reject_gen4m 95", guest if full else "    reject_gen4m 13"))
 p = Path("expected.txt")
 marker = "V265 conn_groups=2 wifi_groups=2 lock=1\nV19_VM_PHY=present_axi=unbound_wlan0=absent" if full else "V264 conn_groups=2 wifi_region=18 refused=1"
+if axi:
+    marker = marker.replace("V19_VM_PHY", "MIEL19 V267 second_wifi=denied stored=4\nV19_VM_PHY")
 expected = p.read_text().replace("transport=none", "transport=ram264").replace(
     "Gen4m WMT_EMI27=-95 before_wiphy=1", marker)
 if repeat:
@@ -138,4 +152,9 @@ if [[ "$mode" != 264 ]]; then
     done
 fi
 test "$(grep -c "GEN4M_INIT errno=$errno$" vm/summary.txt)" = "$count"
+if [[ "$mode" == 267 ]]; then
+    grep -E "Create wireless device success|V267 second_wifi|CONNAC: probe|initWlan::End|GEN4M_INIT errno=0|V19_VM_PHY=" vm/vm.log |
+        sed -E "s/^.*(Create wireless device success|V267 second_wifi|CONNAC: probe|initWlan::End)/\1/;s/\r$//" >vm/axi267.log
+    cmp "$lab/checks/axi267.log" vm/axi267.log
+fi
 echo "V${mode}_OK"
