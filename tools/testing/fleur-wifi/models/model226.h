@@ -1,4 +1,5 @@
 #include "model227.h"
+#include "model228.h"
 #include <linux/platform_device.h>
 #include <net/cfg80211.h>
 
@@ -78,6 +79,8 @@ static int run226(void)
 	}
 	if (!ret)
 		ret = run227(driver226.driver.name, &irq, &frees226, &removes226);
+	if (!ret)
+		ret = run228();
 	platform_driver_unregister(&driver226);
 	return ret;
 }
