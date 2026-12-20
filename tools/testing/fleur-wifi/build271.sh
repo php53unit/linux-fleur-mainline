@@ -21,24 +21,25 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291)
+    274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291|292)
         if [[ $version == 286 || $version == 287 ]]; then cp "$lab/probe281.c" .; fi
-        if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 ]]; then
+        if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 || $version == 292 ]]; then
             cp "$archive/slot-b-v53-wifi/src/scpsys/restore47.h" "$lab/probe281.c" .
             echo "b4558fd19527d01b224aa938aaccc68c211832cbeb22cbd49ce317c6dd0092d0  restore47.h" | sha256sum -c -
             sed -i 's/"vcn18"/"fleur-virt281"/g' restore47.h
         fi
         if [[ $version == 280 ]]; then source "$lab/guest280.sh"; fi
         cp "$lab"/{preflight270.h,csr274.h} .
-        if [[ $version == 283 || $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 ]]; then
+        if [[ $version == 283 || $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 || $version == 292 ]]; then
             cp "$lab/probe282.c" probe283.c
             source "$lab/guest283.sh"
-            if [[ $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 ]]; then source "$lab/guest284.sh"; fi
-            if [[ $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 ]]; then source "$lab/guest285.sh"; fi
-            if [[ $version == 288 || $version == 289 || $version == 290 || $version == 291 ]]; then python3 "$lab/guest288.py"; fi
+            if [[ $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 || $version == 292 ]]; then source "$lab/guest284.sh"; fi
+            if [[ $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 || $version == 292 ]]; then source "$lab/guest285.sh"; fi
+            if [[ $version == 288 || $version == 289 || $version == 290 || $version == 291 || $version == 292 ]]; then python3 "$lab/guest288.py"; fi
             if [[ $version == 289 ]]; then python3 "$lab/guest289.py"; fi
             if [[ $version == 290 ]]; then python3 "$lab/guest290.py"; fi
-            if [[ $version == 291 ]]; then python3 "$lab/guest291.py"; fi
+            if [[ $version == 291 || $version == 292 ]]; then python3 "$lab/guest291.py"; fi
+            if [[ $version == 292 ]]; then python3 "$lab/guest292.py"; fi
         else
             cp "$lab/probe$version.c" .
         fi
@@ -66,6 +67,7 @@ opts=(-L "$QEMU_SHARE" -cpu cortex-a55 -accel tcg -smp 2 -m 8448M -nodefaults -d
 qemu-system-aarch64 "${opts[@]}" -machine virt,gic-version=3,dumpdtb=virt.dtb
 python3 vm-memory.py virt.dtb
 modes=(disabled okay)
+if [[ $version == 292 ]]; then modes+=(missed applied); fi
 if [[ $version == 272 ]]; then modes+=(reg consys wrongpool); fi
 if [[ $version == 279 ]]; then modes+=(wrongpool); fi
 if [[ $version == 274 ]]; then modes+=(reg short shifted); fi
@@ -79,6 +81,8 @@ for mode in "${modes[@]}"; do
     status=okay
     case "$mode" in
         disabled) status=disabled ;;
+        missed) fdtput -t x "$mode.dtb" /chosen test,off-timeout 1 ;;
+        applied) fdtput -t x "$mode.dtb" /chosen test,off-timeout 2 ;;
         board|duplicate|inactive) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 11d 4 ;;
         control) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 70 4 ;;
         edge) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 11d 1 ;;
