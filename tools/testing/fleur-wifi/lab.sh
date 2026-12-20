@@ -11,7 +11,7 @@ check)
             grep -qx V79_REJECTED "$logs/$mode.log"
         fi
     done
-    for n in {118..184} {187..191} {193..226}; do python3 -B "models/verify$n.py" "$logs"; done
+    for n in {118..184} {187..191} {193..227}; do python3 -B "models/verify$n.py" "$logs"; done
     ;;
 build)
     : "${KDIR:?}" "${REFS:?}"
@@ -33,11 +33,20 @@ build)
 run)
     : "${KDIR:?}" "${BUSYBOX:?}"
     test -f build/lab.ko
+    printf FLEUR227 >build/fw-ok
+    printf FLEUR22 >build/fw-short
+    printf FLEUR228 >build/fw-wrong
     cat >build/list <<EOF
 dir /bin 0755 0 0
 dir /dev 0755 0 0
 dir /proc 0755 0 0
 dir /sys 0755 0 0
+dir /lib 0755 0 0
+dir /lib/firmware 0755 0 0
+dir /lib/firmware/fleur-lab227 0755 0 0
+file /lib/firmware/fleur-lab227/ok $PWD/build/fw-ok 0444 0 0
+file /lib/firmware/fleur-lab227/short $PWD/build/fw-short 0444 0 0
+file /lib/firmware/fleur-lab227/wrong $PWD/build/fw-wrong 0444 0 0
 nod /dev/console 0600 0 0 c 5 1
 file /bin/busybox $BUSYBOX 0755 0 0
 file /lab.ko $PWD/build/lab.ko 0400 0 0

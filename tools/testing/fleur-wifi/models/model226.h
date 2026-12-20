@@ -1,3 +1,4 @@
+#include "model227.h"
 #include <linux/platform_device.h>
 #include <net/cfg80211.h>
 
@@ -26,6 +27,11 @@ static int probe226(struct platform_device *pdev)
 	if (ret)
 		return ret;
 	set_wiphy_dev(phy, &pdev->dev);
+	if (dev_get_platdata(&pdev->dev)) {
+		ret = load227(&pdev->dev, dev_get_platdata(&pdev->dev));
+		if (ret)
+			return ret;
+	}
 	platform_set_drvdata(pdev, phy);
 	return 0;
 }
@@ -70,6 +76,8 @@ static int run226(void)
 		printk(KERN_INFO "V226_PLATFORM %d %u %u %u %u\n",
 		       i, probes226, bound, removes226, frees226);
 	}
+	if (!ret)
+		ret = run227(driver226.driver.name, &irq, &frees226, &removes226);
 	platform_driver_unregister(&driver226);
 	return ret;
 }
