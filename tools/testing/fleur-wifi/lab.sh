@@ -11,7 +11,7 @@ check)
             grep -qx V79_REJECTED "$logs/$mode.log"
         fi
     done
-    for n in {118..184} {187..188}; do python3 -B "models/verify$n.py" "$logs"; done
+    for n in {118..184} {187..189}; do python3 -B "models/verify$n.py" "$logs"; done
     ;;
 build)
     : "${KDIR:?}" "${REFS:?}"
@@ -48,7 +48,7 @@ EOF
         case "$mode" in
             slot) args="androidboot.slot_suffix=_a reject" ;;
             duplicate) args="androidboot.slot_suffix=_b androidboot.slot_suffix=_b reject" ;;
-            live) args="androidboot.slot_suffix=_b" ;;
+            live) args="fleur_lab.spi255=1 androidboot.slot_suffix=_b" ;;
         esac
         opts=()
         if [[ -n ${QEMU_SHARE:-} ]]; then opts=(-L "$QEMU_SHARE"); fi
