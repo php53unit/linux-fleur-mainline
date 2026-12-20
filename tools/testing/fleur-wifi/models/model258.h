@@ -3,10 +3,16 @@ struct owner258 {
 	struct mutex lock;
 	struct miel_transport bus;
 	struct words256 live;
-	u64 epoch;
+	u64 epoch, issued;
+	int (*wait_reply)(struct owner258 *);
 	int packets, lose;
 	bool ready, blocked, exclusive, empty;
 };
+
+static bool current258(struct owner258 *o)
+{
+	return READ_ONCE(o->exclusive) && o->issued && o->issued == READ_ONCE(o->epoch);
+}
 
 static int exchange258(struct miel_transport *bus, const struct miel_packet *tx,
 		       struct miel_packet *rx)
@@ -14,6 +20,10 @@ static int exchange258(struct miel_transport *bus, const struct miel_packet *tx,
 	struct owner258 *o = container_of(bus, struct owner258, bus);
 	unsigned int group = tx->end >> 24;
 
+	int rc;
+
+	if (!current258(o))
+		return -ESTALE;
 	if (group > 1 || tx->start >> 24 != 18 || o->live.apc[0] & BIT(31))
 		return -EPERM;
 	o->packets++;
@@ -24,6 +34,14 @@ static int exchange258(struct miel_transport *bus, const struct miel_packet *tx,
 	/* Ответ может потеряться после изменения виртуального банка. */
 	if (o->packets == o->lose)
 		return -ETIMEDOUT;
+	/* Право может истечь, пока клиент ждёт подтверждения группы. */
+	if (o->wait_reply) {
+		rc = o->wait_reply(o);
+		if (rc)
+			return rc;
+	}
+	if (!current258(o))
+		return -ESTALE;
 	*rx = *tx;
 	return 0;
 }
@@ -44,7 +62,9 @@ static int prepare258(struct owner258 *o, const struct miel_bounds *pools,
 	if (o->blocked)
 		goto out;
 	rc = -ESTALE;
-	if (!o->exclusive || !epoch || epoch != o->epoch ||
+	if (!o->ready)
+		o->issued = epoch;
+	if (!current258(o) || epoch != o->issued ||
 	    base != pools->wifi->base || size != pools->wifi->size ||
 	    size != 6 * SZ_1M || check_add_overflow(base, size - 1, &r.end))
 		goto stop;
@@ -61,6 +81,10 @@ static int prepare258(struct owner258 *o, const struct miel_bounds *pools,
 		if (rc)
 			goto stop;
 	}
+	if (!current258(o)) {
+		rc = -ESTALE;
+		goto stop;
+	}
 	/* Даже при сохранённом ready требуется полное совпадение состояния. */
 	rc = -EUCLEAN;
 	if (o->empty || !o->bus.locked || o->bus.failed ||
@@ -70,6 +94,7 @@ static int prepare258(struct owner258 *o, const struct miel_bounds *pools,
 	rc = 0;
 	goto out;
 stop:
+	o->ready = false;
 	o->blocked = true;
 out:
 	mutex_unlock(&o->lock);
