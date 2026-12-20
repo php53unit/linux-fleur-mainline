@@ -1,7 +1,15 @@
 #include <linux/firmware.h>
 #include <linux/platform_device.h>
 
+struct sample236 {
+	u32 target, word;
+	unsigned int pre, post;
+};
+
 struct request227 {
+	const struct sample236 *sample;
+	bool requested;
+	size_t size;
 	const char *name;
 	int result;
 	bool released;
@@ -13,10 +21,22 @@ static int load227(struct device *dev, struct request227 *req)
 	static const char expected[] = "FLEUR227";
 	const struct firmware *fw;
 
+	if (req->sample) {
+		const struct sample236 *s = req->sample;
+
+		/* Не используем совпавший ID при исчерпании любого опроса. */
+		if (s->pre >= 10 || s->post >= 10)
+			return req->result = -ETIMEDOUT;
+		if ((s->target != 0x6631 && s->target != 0x6635) ||
+		    (s->word >> 16) != s->target)
+			return req->result = -ENODEV;
+		req->name = s->target == 0x6635 ? "fleur-lab229/2a" : "fleur-lab229/2";
+	}
+	req->requested = true;
 	req->result = request_firmware_direct(&fw, req->name, dev);
 	if (req->result)
 		return req->result;
-	/* Это контрольная строка стенда. Данные не передаются устройству. */
+	req->size = fw->size;
 	if (req->layout)
 		req->result = layout228(fw->data, fw->size);
 	else if (fw->size != sizeof(expected) - 1)
@@ -36,17 +56,29 @@ static int run227(const char *name, const struct resource *irq,
 		"fleur-lab227/wrong", "fleur-lab227/ok",
 		"fleur-lab229/2", "fleur-lab229/bad", "fleur-lab229/2a"
 	};
+	static const struct sample236 samples[] = {
+		{ 0x6631, 0x66310000, 0, 0 },
+		{ 0x6635, 0x66350000, 10, 0 },
+		{ 0x6635, 0x66350000, 0, 10 },
+		{ 0x6635, 0x66316635, 0, 0 },
+		{ 0xffff, 0xffff0000, 0, 0 },
+		{ 0x6635, 0x66350000, 9, 9 },
+	};
 	unsigned int i;
 
-	for (i = 0; i < ARRAY_SIZE(files); i++) {
+	for (i = 0; i < ARRAY_SIZE(files) + ARRAY_SIZE(samples); i++) {
 		struct request227 input = {
-			.name = files[i], .result = -EINPROGRESS, .layout = i >= 4
+			.result = -EINPROGRESS, .layout = i >= 4
 		};
 		struct request227 snapshot;
 		struct platform_device *pdev;
 		unsigned int f = *freed, r = *removed;
 		bool bound;
 
+		if (i < ARRAY_SIZE(files))
+			input.name = files[i];
+		else
+			input.sample = &samples[i - ARRAY_SIZE(files)];
 		pdev = platform_device_register_resndata(NULL, name, PLATFORM_DEVID_NONE,
 						       irq, 1, &input, sizeof(input));
 		if (IS_ERR(pdev))
@@ -57,6 +89,12 @@ static int run227(const char *name, const struct resource *irq,
 		bound = device_is_bound(&pdev->dev);
 		device_unlock(&pdev->dev);
 		platform_device_unregister(pdev);
+		if (input.sample) {
+			printk(KERN_INFO "V236_GATE %zu %d %u %zu %u %u %u %u\n",
+			       i - ARRAY_SIZE(files), snapshot.result, snapshot.requested,
+			       snapshot.size, snapshot.released, bound, *removed - r, *freed - f);
+			continue;
+		}
 		printk(KERN_INFO "V%u_FW %u %d %u %u %u %u\n",
 		       input.layout ? 229U : 227U, i, snapshot.result,
 		       snapshot.released, bound, *removed - r, *freed - f);
