@@ -52,3 +52,11 @@ print("static_assert(BUS_DBG_AW_TRACK_H(27) == BUS_DBG_W_TRACK_DATA7);")
 for line in defs:
     print("#undef", line.split()[1].split("(")[0])
 print("#undef BUS_DBG_BASE\n#undef BUS_DBG_INFRA_BASE")
+
+# v155 сохраняет три отдельных чтения управляющего регистра.
+start = c.index("void systracker_reset_default(void)")
+body = c[c.index("{", start):c.index("\n}", start)+2]
+body = body.replace("readl(IOMEM(BUS_DBG_CON))", "get()")
+body = body.replace("writel(", "put(").replace(", IOMEM(BUS_DBG_CON)", "")
+print("static void reset155(u32 (*get)(void), void (*put)(u32))")
+print(body.replace("mb();", ""))
