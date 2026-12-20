@@ -37,6 +37,8 @@ print("#define BUS_DBG_INFRA_BASE 0x1000")
 defs = [line for line in h.splitlines() if line.startswith("#define BUS_DBG_")
         and ("(BUS_DBG_BASE" in line or "(BUS_DBG_INFRA_BASE" in line)]
 print(*defs, sep="\n")
+# v159 оставляет только смещения для чтения синтетических снимков.
+print("static const u32 offsets159[] = { BUS_DBG_TIMER_R0, BUS_DBG_TIMER_R1, BUS_DBG_MON };")
 start = c.index("void save_entry(void)")
 body = c[c.index("{", start):c.index("\n}", start)+2]
 print("static void save153(struct systracker_entry_t *entry, u32 (*sample)(u32))")
