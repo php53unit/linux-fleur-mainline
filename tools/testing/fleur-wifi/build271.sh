@@ -21,8 +21,12 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277)
-        cp "$lab"/{probe274.c,probe276.c,probe277.c,preflight270.h,csr274.h} .
+    274|276|277|279)
+        cp "$lab/probe$version.c" "$lab"/{preflight270.h,csr274.h} .
+        if [[ $version == 279 ]]; then
+            cp "$v18/src/pwrap/"{miel-wmt,miel-pwrap}.h .
+            echo "0fa0365578162fad073114c1abcfb54363a56bdab33c15d736328b4144a1b67f  miel-wmt.h" | sha256sum -c -
+        fi
         echo "obj-m := probe$version.o" >Makefile
         make -s -C "$KDIR" M="$out" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- W=1 KCFLAGS=-Werror modules
         cp "probe$version.ko" guest.ko ;;
@@ -44,6 +48,7 @@ qemu-system-aarch64 "${opts[@]}" -machine virt,gic-version=3,dumpdtb=virt.dtb
 python3 vm-memory.py virt.dtb
 modes=(disabled okay)
 if [[ $version == 272 ]]; then modes+=(reg consys wrongpool); fi
+if [[ $version == 279 ]]; then modes+=(wrongpool); fi
 if [[ $version == 274 ]]; then modes+=(reg short shifted); fi
 if [[ $version == 276 || $version == 277 ]]; then
     test "$(fdtget -tx "$archive/slot-b-v65-wifi-boot/files/checked-merged.dtb" /wifi@18000000 interrupts)" = "0 11d 4"
@@ -80,7 +85,7 @@ for mode in "${modes[@]}"; do
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
-    if [[ $version == 274 || $version == 276 || $version == 277 ]]; then
+    if [[ $version == 274 || $version == 276 || $version == 277 || $version == 279 ]]; then
         grep -qx "V271 errno=19 regions=0" "$mode.log"
         sed -n "s/^.*PROBE$version /V$version $mode /p" "$mode.log" >>result
         continue
