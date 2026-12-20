@@ -19,6 +19,7 @@ echo '98681399b2e1e6d117a34e24c52e1c8dc3b5c60dc26a766e5277932405946ee8  memory65
 cp "$v18/src/"{vm-memory.py,prepare.py,verify.py,memory-v9.txt} "$v18/files/checked-merged.dtb" .
 version=${3:-271}
 case "$version" in
+    303) source "$lab/guest303.sh" ;;
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
     274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291|292|293|294|295|296|297|298|299|300|301|302)
@@ -69,7 +70,7 @@ case "$version" in
         cp "probe$version.ko" guest.ko ;;
     *) exit 2 ;;
 esac
-aarch64-linux-gnu-gcc -Wall -Wextra -Werror -static -O2 "$lab/init271.c" -o init
+if [[ $version != 303 ]]; then aarch64-linux-gnu-gcc -Wall -Wextra -Werror -static -O2 "$lab/init271.c" -o init; fi
 cat >list <<LIST
 dir /sys 0755 0 0
 dir /dev 0755 0 0
@@ -77,6 +78,7 @@ nod /dev/console 0600 0 0 c 5 1
 file /init init 0700 0 0
 file /memory.ko guest.ko 0600 0 0
 LIST
+if [[ $version == 303 ]]; then sed -i "/memory.ko/d" list; fi
 "$KDIR/usr/gen_init_cpio" list | gzip -n >guest.gz
 opts=(-L "$QEMU_SHARE" -cpu cortex-a55 -accel tcg -smp 2 -m 8448M -nodefaults -display none
       -monitor none -serial stdio -nic none -kernel "$v18/files/Image" -initrd guest.gz
@@ -134,6 +136,10 @@ for mode in "${modes[@]}"; do
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
+    if [[ $version == 303 ]]; then
+        sed -n "s/^PROBE303 /V303 $mode /p" "$mode.log" >>result
+        continue
+    fi
     if [[ $version != 271 && $version != 272 ]]; then
         grep -Exq "V271 errno=19 regions=0(reboot: Power down)?" "$mode.log"
         sed -n "s/^.*PROBE$version /V$version $mode /p" "$mode.log" >>result
