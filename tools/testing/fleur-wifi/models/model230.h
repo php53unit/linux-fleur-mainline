@@ -1,3 +1,8 @@
+static char suffix230(const char *field, u32 adie)
+{
+	return field ? field[0] : (adie == 0x6635 ? 'a' : 0);
+}
+
 static int run230(void)
 {
 	static const struct {
@@ -15,7 +20,7 @@ static int run230(void)
 	for (i = 0; i < ARRAY_SIZE(cases); i++) {
 		const struct firmware *fw;
 		const char *field = cases[i].field;
-		char suffix = field ? field[0] : (cases[i].adie == 0x6635 ? 'a' : 0);
+		char suffix = suffix230(field, cases[i].adie);
 		size_t size = 0;
 		int ret = -EINVAL;
 
