@@ -11,7 +11,7 @@ check)
             grep -qx V79_REJECTED "$logs/$mode.log"
         fi
     done
-    for n in {118..184} {187..191} {193..197}; do python3 -B "models/verify$n.py" "$logs"; done
+    for n in {118..184} {187..191} {193..198}; do python3 -B "models/verify$n.py" "$logs"; done
     ;;
 build)
     : "${KDIR:?}" "${REFS:?}"
