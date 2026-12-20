@@ -21,11 +21,11 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274)
-        cp "$lab"/{probe274.c,preflight270.h,csr274.h} .
-        echo "obj-m := probe274.o" >Makefile
+    274|276)
+        cp "$lab"/{probe274.c,probe276.c,preflight270.h,csr274.h} .
+        echo "obj-m := probe$version.o" >Makefile
         make -s -C "$KDIR" M="$out" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- W=1 KCFLAGS=-Werror modules
-        cp probe274.ko guest.ko ;;
+        cp "probe$version.ko" guest.ko ;;
     *) exit 2 ;;
 esac
 aarch64-linux-gnu-gcc -Wall -Wextra -Werror -static -O2 "$lab/init271.c" -o init
@@ -45,12 +45,19 @@ python3 vm-memory.py virt.dtb
 modes=(disabled okay)
 if [[ $version == 272 ]]; then modes+=(reg consys wrongpool); fi
 if [[ $version == 274 ]]; then modes+=(reg short shifted); fi
+if [[ $version == 276 ]]; then
+    test "$(fdtget -tx "$archive/slot-b-v65-wifi-boot/files/checked-merged.dtb" /wifi@18000000 interrupts)" = "0 11d 4"
+    modes+=(board control edge)
+fi
 for mode in "${modes[@]}"; do
     cp virt.dtb "$mode.dtb"
     wifi=/wifi@18000000
     status=okay
     case "$mode" in
         disabled) status=disabled ;;
+        board) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 11d 4 ;;
+        control) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 70 4 ;;
+        edge) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 11d 1 ;;
         reg) fdtput -t x "$mode.dtb" "$wifi" reg 0 18000000 0 100000 ;;
         short) fdtput -t x "$mode.dtb" "$wifi" reg 0 18000000 0 1000 ;;
         shifted) fdtput -t x "$mode.dtb" "$wifi" reg 0 18100000 0 100000 ;;
@@ -64,9 +71,9 @@ for mode in "${modes[@]}"; do
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
-    if [[ $version == 274 ]]; then
+    if [[ $version == 274 || $version == 276 ]]; then
         grep -qx "V271 errno=19 regions=0" "$mode.log"
-        sed -n "s/^.*PROBE274 /V274 $mode /p" "$mode.log" >>result
+        sed -n "s/^.*PROBE$version /V$version $mode /p" "$mode.log" >>result
         continue
     fi
     grep '^V271 ' "$mode.log" | sed "s/^V271 /V$version $mode /" >>result
