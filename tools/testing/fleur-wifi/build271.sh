@@ -21,8 +21,8 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291|292|293|294|295)
-        if [[ $version == 295 ]]; then source "$lab/guest295.sh"; fi
+    274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291|292|293|294|295|296)
+        if [[ $version == 295 || $version == 296 ]]; then source "$lab/guest295.sh"; fi
         if [[ $version == 286 || $version == 287 ]]; then cp "$lab/probe281.c" .; fi
         if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 || $version == 292 || $version == 293 || $version == 294 ]]; then
             cp "$archive/slot-b-v53-wifi/src/scpsys/restore47.h" "$lab/probe281.c" .
@@ -47,6 +47,8 @@ case "$version" in
                 echo 'f55079ba02d3015c6d35dc9319952255c8d7c1eed99896a55403ef7fb7131bec  channel51.h' | sha256sum -c -
                 python3 "$lab/guest294.py"
             fi
+        elif [[ $version == 296 ]]; then
+            python3 "$lab/guest296.py"
         else
             cp "$lab/probe$version.c" .
         fi
