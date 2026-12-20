@@ -11,7 +11,7 @@ check)
             grep -qx V79_REJECTED "$logs/$mode.log"
         fi
     done
-    for n in {118..150}; do python3 -B "models/verify$n.py" "$logs"; done
+    for n in {118..151}; do python3 -B "models/verify$n.py" "$logs"; done
     ;;
 build)
     : "${KDIR:?}" "${REFS:?}"
@@ -21,6 +21,7 @@ build)
         if [[ $n -ge 128 && $n -le 130 ]]; then input="$REFS/xiaomi"; fi
         python3 -B "models/profile$n.py" "$input" >"build/extract$n.h"
     done
+    python3 -B models/profile151.py "$REFS/xiaomi" >build/extract151.h
     cp lab.c models/model*.h build/
     echo 'obj-m += lab.o' >build/Makefile
     make -s -C "$KDIR" M="$PWD/build" ARCH=arm64 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}" W=1 KCFLAGS=-Werror modules

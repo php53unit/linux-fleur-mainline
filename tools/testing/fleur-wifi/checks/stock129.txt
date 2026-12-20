@@ -7,6 +7,10 @@ CONFIG_MTK_COMBO_CHIP_CONSYS_6781=y
 CONFIG_MTK_SYSTRACKER_V2=y
 CONFIG_MTK_DEVAPC=y
 CONFIG_DEVAPC_MT6781=y
+CONFIG_MEDIATEK_EMI=y
+# CONFIG_MTK_EMI is not set
+# CONFIG_MTK_EMI_MPU is not set
+# CONFIG_MTK_EMI_BWL is not set
 marker mediatek,bus_dbg-v2
 marker systracker_platform_hook_fault
 marker Systracker debug exception

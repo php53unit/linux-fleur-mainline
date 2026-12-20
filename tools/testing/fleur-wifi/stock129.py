@@ -20,7 +20,9 @@ print("Image SHA256", hashlib.sha256(kernel).hexdigest())
 print("Linux", kernel.split(b"Linux version ", 1)[1].split(b" ", 1)[0].decode())
 for item in ("CONFIG_MACH_MT6781=y", 'CONFIG_MTK_PLATFORM="mt6785"',
              "CONFIG_MTK_COMBO_CHIP_CONSYS_6781=y", "CONFIG_MTK_SYSTRACKER_V2=y",
-             "CONFIG_MTK_DEVAPC=y", "CONFIG_DEVAPC_MT6781=y"):
+             "CONFIG_MTK_DEVAPC=y", "CONFIG_DEVAPC_MT6781=y",
+             "CONFIG_MEDIATEK_EMI=y", "# CONFIG_MTK_EMI is not set",
+             "# CONFIG_MTK_EMI_MPU is not set", "# CONFIG_MTK_EMI_BWL is not set"):
     if item not in config:
         raise SystemExit(item)
     print(item)
