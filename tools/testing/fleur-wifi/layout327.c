@@ -114,7 +114,7 @@ static void log_test(void)
 	assert(ram[0x7c120] == 0 && saved[0x24120] == 0xa5);
 }
 
-static void profile(const char *suffix)
+static void load_profile329(const char *suffix)
 {
 	char name[96];
 	size_t size, pos = 0;
@@ -125,7 +125,6 @@ static void profile(const char *suffix)
 	unsigned char event[20] = { 2, 0x14, 16, 0, 0, 3, 2, 0, 0, 0, 8 };
 
 	count = 0;
-	memset(ram, 0xa5, sizeof(ram));
 	for (int i = 0; i < 2; i++) {
 		snprintf(name, sizeof(name), "soc2_2_ram_%s_%s_hdr.bin", i ? "wifi" : "mcu", suffix);
 		size = load(name);
@@ -154,6 +153,12 @@ static void profile(const char *suffix)
 	assert(!cal(event, sizeof(event) - 1));
 	event[10] = 7;
 	assert(!cal(event, sizeof(event)));
+}
+
+static void profile(const char *suffix)
+{
+	memset(ram, 0xa5, sizeof(ram));
+	load_profile329(suffix);
 	for (size_t i = 0; i < sizeof(ram); i++)
 		if ((i >= LOG && i < DUMP_END) || i >= GPS)
 			assert(ram[i] == 0xa5);
