@@ -1,3 +1,4 @@
+#include "model243.h"
 #include "model228.h"
 #include "model227.h"
 #include <linux/platform_device.h>
@@ -28,6 +29,11 @@ static int probe226(struct platform_device *pdev)
 	if (ret)
 		return ret;
 	set_wiphy_dev(phy, &pdev->dev);
+	if (probes226 == 2) {
+		ret = run243(&pdev->dev);
+		if (ret)
+			return ret;
+	}
 	if (dev_get_platdata(&pdev->dev)) {
 		ret = load227(&pdev->dev, dev_get_platdata(&pdev->dev));
 		if (ret)
