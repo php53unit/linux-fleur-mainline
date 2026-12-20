@@ -2,6 +2,10 @@
 #include "lease342.h"
 #include "context341.h"
 
+#ifdef GPS343
+#include "gps343.h"
+#endif
+
 static int held342(const struct miel_wmt_regions *pools, void *arg)
 {
 	const struct miel_wmt_regions *dt = arg;
@@ -12,7 +16,13 @@ static int held342(const struct miel_wmt_regions *pools, void *arg)
 	rc = context341(dt);
 	if (rc)
 		return rc;
+#if defined(GPS343) && defined(VIRT340)
+	rc = test343(dt);
+#elif defined(GPS343)
+	rc = live343(dt);
+#else
 	rc = inspect340(dt);
+#endif
 	/* При изменении привязки результат снимка больше не относится к сеансу. */
 	return context341(dt) ?: rc;
 }
