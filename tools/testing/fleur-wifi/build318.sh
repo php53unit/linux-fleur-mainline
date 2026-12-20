@@ -6,13 +6,13 @@ grep -Fq "__arm_smccc_smc" native318.dis
 sed -i '/^static int exchange264(/i #include "virt318.h"
 s/rx->apc \^= BIT(31);/return check318();/' emi/miel-emi.c
 sed -i '/^MIEL19 V313 region=18 rc=-5/i MIEL19 V318 model=10 groups=4 reads=128 retry=blocked native=off' expected.txt
-if [[ "$mode" == 319 || "$mode" == 320 || "$mode" == 321 ]]; then
+if [[ "$mode" == 319 || "$mode" == 320 || "$mode" == 321 || "$mode" == 322 ]]; then
     cp "$lab/owner319.h" emi/
     sed -i '/^static int check318/i #include "owner319.h"
     /pr_info("MIEL19 V318/i\	if (check319()) return -EINVAL;' emi/virt318.h
     sed -i '/^MIEL19 V318/i MIEL19 V319 changed=4 initial=4 missing=5 lock=2 replay=blocked' expected.txt
 fi
-if [[ "$mode" == 320 || "$mode" == 321 ]]; then
+if [[ "$mode" == 320 || "$mode" == 321 || "$mode" == 322 ]]; then
     gps="$work/check/vendor/mediatek/kernel_modules/connectivity/gps/gps_emi.c"
     echo "7a62c532f1214612fe259c6296c7780fa17ee428b9d263a735ae66c9241a7b71  $gps" | sha256sum -c -
     report="$archive/slot-b-v18-wifi-emi-v7/tests/board.txt"
@@ -25,10 +25,19 @@ if [[ "$mode" == 320 || "$mode" == 321 ]]; then
     /pr_info("MIEL19 V318/i\	if (check320()) return -EINVAL;' emi/virt318.h
     sed -i '/^MIEL19 V318/i MIEL19 V320 pages=16 conflicts=32 priorities=3 gps=5 lock=5' expected.txt
 fi
-if [[ "$mode" == 321 ]]; then
-    python3 "$lab/stock321.py" "${TEE321:?}"
+if [[ "$mode" == 321 || "$mode" == 322 ]]; then
+    python3 "$lab/stock321.py" "${TEE321:?}" "$mode"
     cp "$lab/split321.h" emi/
     sed -i '/^static int check318/i #include "split321.h"
     /pr_info("MIEL19 V318/i\	if (check321()) return -EINVAL;' emi/virt318.h
     sed -i '/^MIEL19 V318/i MIEL19 V321 snapshots=3 identical=1 apc_bits=24 confirmed=1 denied=2' expected.txt
+fi
+if [[ "$mode" == 322 ]]; then
+    grep -Eq '^#define MTK_EMIMPU_READ[[:space:]]+2$' refs/xiaomi/include/memory/mediatek/emi.h
+    grep -q '^source=board version=2 calls=16 .*read_code=2 conn27_hits=8 wifi18_hits=8' \
+        "$archive/slot-b-v18-wifi-emi-v2/tests/board.txt"
+    cp "$lab/observe322.h" emi/
+    sed -i '/^static int check318/i #include "observe322.h"
+    /pr_info("MIEL19 V318/i\	if (check322()) return -EINVAL;' emi/virt318.h
+    sed -i '/^MIEL19 V318/i MIEL19 V322 equal=256 ambiguous=32 reverse=32 lock_views=2 writes=0' expected.txt
 fi

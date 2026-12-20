@@ -31,3 +31,17 @@ for pc, op in {
     if ops.get(pc) != op:
         raise SystemExit(f"unexpected instruction at {pc:x}")
 print("V321_STOCK separate_region_flag=1 apc_bits=24 read_word=1")
+
+if sys.argv[2:] == ["322"]:
+    # Для READ=2 обе проверки равенства ложны, ненулевой код возвращается в w0.
+    for pc, op in {
+        0xcee0: "cmp w0, #0x4", 0xcef4: "b.eq 0xcf08",
+        0xcef8: "cmp w0, #0x5", 0xcefc: "b.eq 0xcf14",
+        0xcf00: "cbnz w0, 0xcf54", 0xcf54: "mov w0, w0",
+        0xcf58: "ldp x19, x20, [sp, #16]",
+        0xcf5c: "ldp x29, x30, [sp], #48", 0xcf60: "ret",
+        0xd008: "mov w0, w0", 0xd00c: "ret",
+    }.items():
+        if ops.get(pc) != op:
+            raise SystemExit(f"unexpected READ path at {pc:x}")
+    print("V322_STOCK common_read=echo_2 separate_read=register")
