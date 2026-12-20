@@ -21,7 +21,8 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291|292|293|294|295|296|297|298|299|300|301)
+    274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291|292|293|294|295|296|297|298|299|300|301|302)
+        if [[ $version == 302 ]]; then source "$lab/guest302.sh"; fi
         if [[ $version == 295 || $version == 296 || $version == 297 || $version == 298 || $version == 299 ]]; then source "$lab/guest295.sh"; fi
         if [[ $version == 286 || $version == 287 ]]; then cp "$lab/probe281.c" .; fi
         if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 || $version == 292 || $version == 293 || $version == 294 ]]; then
@@ -83,6 +84,7 @@ opts=(-L "$QEMU_SHARE" -cpu cortex-a55 -accel tcg -smp 2 -m 8448M -nodefaults -d
 qemu-system-aarch64 "${opts[@]}" -machine virt,gic-version=3,dumpdtb=virt.dtb
 python3 vm-memory.py virt.dtb
 modes=(disabled okay)
+if [[ $version == 302 ]]; then route302; modes+=(badpin offline); fi
 if [[ $version == 294 ]]; then modes+=(receipt uncertain unfenced changed); fi
 if [[ $version == 292 || $version == 293 ]]; then modes+=(missed applied); fi
 if [[ $version == 272 ]]; then modes+=(reg consys wrongpool); fi
@@ -100,6 +102,8 @@ for mode in "${modes[@]}"; do
     if [[ $version == 293 ]]; then fault_prop=test,on-timeout; fi
     case "$mode" in
         disabled) status=disabled ;;
+        badpin) fdtput -tx "$mode.dtb" /miel-wifi-resources mboxes "$(fdtget -tx virt.dtb /sspm@10400000 phandle)" 1 ;;
+        offline) fdtput -ts "$mode.dtb" /sspm@10400000 status disabled ;;
         receipt|uncertain|unfenced|changed)
             case "$mode" in receipt) n=1 ;; uncertain) n=2 ;; unfenced) n=3 ;; changed) n=4 ;; esac
             fdtput -t x "$mode.dtb" /chosen test,receipt "$n" ;;
