@@ -4,7 +4,7 @@ struct state214 {
 	wait_queue_head_t wait;
 	struct completion delivered, consumed;
 	unsigned long flags;
-	unsigned int calls, passes;
+	unsigned int calls, passes, gated_irq;
 	bool open;
 };
 
@@ -12,6 +12,8 @@ static irqreturn_t handler214(int irq, void *cookie)
 {
 	struct state214 *s = cookie;
 
+	if (s->gated_irq)
+		disable_irq_nosync(irq);
 	s->calls++;
 	set_bit(1, &s->flags);
 	wake_up_interruptible(&s->wait);
@@ -30,6 +32,8 @@ static int thread214(void *data)
 			return 0;
 		if (test_and_clear_bit(1, &s->flags)) {
 			s->passes++;
+			if (s->gated_irq)
+				enable_irq(s->gated_irq);
 			complete(&s->consumed);
 		}
 	}
