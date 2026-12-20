@@ -21,14 +21,20 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279|280|281|282)
-        if [[ $version == 282 ]]; then
+    274|276|277|279|280|281|282|283)
+        if [[ $version == 282 || $version == 283 ]]; then
             cp "$archive/slot-b-v53-wifi/src/scpsys/restore47.h" "$lab/probe281.c" .
             echo "b4558fd19527d01b224aa938aaccc68c211832cbeb22cbd49ce317c6dd0092d0  restore47.h" | sha256sum -c -
             sed -i 's/"vcn18"/"fleur-virt281"/g' restore47.h
         fi
         if [[ $version == 280 ]]; then source "$lab/guest280.sh"; fi
-        cp "$lab/probe$version.c" "$lab"/{preflight270.h,csr274.h} .
+        cp "$lab"/{preflight270.h,csr274.h} .
+        if [[ $version == 283 ]]; then
+            cp "$lab/probe282.c" probe283.c
+            source "$lab/guest283.sh"
+        else
+            cp "$lab/probe$version.c" .
+        fi
         if [[ $version == 279 ]]; then
             cp "$v18/src/pwrap/"{miel-wmt,miel-pwrap}.h .
             echo "0fa0365578162fad073114c1abcfb54363a56bdab33c15d736328b4144a1b67f  miel-wmt.h" | sha256sum -c -
@@ -91,8 +97,8 @@ for mode in "${modes[@]}"; do
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
-    if [[ $version == 274 || $version == 276 || $version == 277 || $version == 279 || $version == 280 || $version == 281 || $version == 282 ]]; then
-        grep -qx "V271 errno=19 regions=0" "$mode.log"
+    if [[ $version == 274 || $version == 276 || $version == 277 || $version == 279 || $version == 280 || $version == 281 || $version == 282 || $version == 283 ]]; then
+        grep -Exq "V271 errno=19 regions=0(reboot: Power down)?" "$mode.log"
         sed -n "s/^.*PROBE$version /V$version $mode /p" "$mode.log" >>result
         continue
     fi
