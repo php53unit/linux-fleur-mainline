@@ -21,7 +21,7 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291|292|293|294|295|296|297|298|299|300)
+    274|276|277|279|280|281|282|283|284|285|286|287|288|289|290|291|292|293|294|295|296|297|298|299|300|301)
         if [[ $version == 295 || $version == 296 || $version == 297 || $version == 298 || $version == 299 ]]; then source "$lab/guest295.sh"; fi
         if [[ $version == 286 || $version == 287 ]]; then cp "$lab/probe281.c" .; fi
         if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 || $version == 288 || $version == 289 || $version == 290 || $version == 291 || $version == 292 || $version == 293 || $version == 294 ]]; then
@@ -52,6 +52,8 @@ case "$version" in
             echo "8d7278da9866a902d0a41b104dd55f5fdee510ef779929262683239ec2dfe617  ipi50.h" | sha256sum -c -
             python3 "$lab/guest298.py"
             if [[ $version == 299 ]]; then python3 "$lab/guest299.py"; fi
+        elif [[ $version == 301 ]]; then
+            python3 "$lab/guest301.py"
         elif [[ $version == 296 ]]; then
             python3 "$lab/guest296.py"
         else
