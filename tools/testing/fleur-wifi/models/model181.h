@@ -4,6 +4,7 @@
 struct wake181 {
 	u32 on, off;
 	bool reject;
+	bool reject_off;
 };
 
 static int set_wake181(struct irq_data *data, unsigned int on)
@@ -12,7 +13,7 @@ static int set_wake181(struct irq_data *data, unsigned int on)
 
 	if (!on) {
 		w->off++;
-		return 0;
+		return w->reject_off ? -EIO : 0;
 	}
 	w->on++;
 	return w->reject ? -EINVAL : 0;
