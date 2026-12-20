@@ -1,0 +1,17 @@
+SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
+wlanIST nicpmSetDriverOwn @34000168 @36000074 nicEnableInterrupt nicpmSetFWOwn nicProcessIST @34000260 @b4fffb40 @3607fb08
+nicEnableInterrupt halEnableInterrupt
+halEnableInterrupt @f9408108 @b4000068 @d63f0100 @52800029 @38286a69
+asicEnableInterrupt enable_irq
+asicDisableInterrupt disable_irq_nosync
+asicPdmaConfig @52800061 @2a1503e2 asicPdmaIntMaskConfig
+asicPdmaIntMaskConfig @52884081 kalDevRegRead @7100049f @54000321 @36000088 @32030129 @360803c8 @531c3d08 @12082d49 @32000508 @36000088 @12027929 @360800c8 @52800189 @72bfe009 @0a090108 kalDevRegWrite
+nicpmSetDriverOwn halSetDriverOwn @a8c17bfd @d65f03c0
+halSetDriverOwn @528ecd48 @72a00048 @8b080017 @91004ae8 @885f7d09 @11000529 @880a7d09 @35ffffaa @394002e8 @34001c28
+wlanAcquirePowerControl nicpmSetDriverOwn @12001c08 @7100051f @54000141 @528ecd68 @72a00048 @39400109 @7100053f @540000c1 @2a1f03e0 @3900011f @32020be0 @14000002 @2a1f03e0
+hif_thread wlanReleasePowerControl wlanAcquirePowerControl @52800020 test_and_clear_bit @37000088 kalIsResetting @54000120 @1a9f07e1 wlanIST
+wlanIST nicpmSetDriverOwn @528ecd48 @72a00048 @38686a68 @34000168 @36000074 nicEnableInterrupt @2a1f03e1 nicpmSetFWOwn nicProcessIST
+wlanReleasePowerControl @2a1f03e1 nicpmSetFWOwn
+nicpmSetFWOwn halSetFWOwn
+halSetFWOwn @528ecf8a @72a0004a @8b0a0009 @885f7d2a @5100054a @880b7d2a @35ffffab @528ecd69 @72a00049 @38696809 @340009a9 @528ecd29 @72a00049 @8b090015 @b84132a9 @350008e9
+V175_PM fw=0x2766a sleepy=0x2766b refs=0x2767c failure=0xc0000001
