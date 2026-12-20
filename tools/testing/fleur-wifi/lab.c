@@ -106,6 +106,7 @@
 #include "model230.h"
 #include "model231.h"
 #include "model232.h"
+#include "model233.h"
 
 static int __init lab_init(void)
 {
@@ -135,7 +136,8 @@ static int __init lab_init(void)
 	    run189(args) || run204() || run205() || run206() || run207() || run209() ||
 	    run210() || run211() || run212() || run213() ||
 	    run216() || run217() || run218() || run219() || run220() || run221() || run222() ||
-	    run223() || run224() || run225() || run226() || run230() || run231() || run232())
+	    run223() || run224() || run225() || run226() || run230() || run231() || run232() ||
+	    run233())
 		return -EIO;
 	return 0;
 }

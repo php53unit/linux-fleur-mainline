@@ -1,0 +1,6 @@
+SHA256 4ca66da05017f1179a7f980a3308063592b5276574719ac131ddefba3f815979
+mtk_wcn_wmt_ic_info_get wmt_lib_get_icinfo
+wmt_lib_get_icinfo @7100141f @54000748 @1000008a @3868692b @8b0b094a @d61f0140 mtk_wcn_consys_get_adie_chipid @2a0003f3 @14000017 @2a1303e0
+mtk_wcn_consys_get_adie_chipid @d2800008 @b9400100 @d65f03c0
+mtk_wcn_consys_detect_adie_chipid osal_lock_sleepable_lock @d2800016 @b94002c8 @340000a8 osal_unlock_sleepable_lock @b94002d4 @1400007f @d63f0100 @2a0003f4 @7100041f @5400042b @b90002d4
+V233_ADIE selector=5 target=0x3e3d4 cache=bss+0x2d88 store=positive
