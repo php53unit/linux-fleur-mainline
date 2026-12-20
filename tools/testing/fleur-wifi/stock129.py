@@ -27,7 +27,8 @@ for item in ("CONFIG_MACH_MT6781=y", 'CONFIG_MTK_PLATFORM="mt6785"',
         raise SystemExit(item)
     print(item)
 for marker in ("mediatek,bus_dbg-v2", "systracker_platform_hook_fault",
-               "Systracker debug exception", "AR_TRACKER Timeout Entry", "AW_TRACKER Timeout Entry"):
+               "Systracker debug exception", "AR_TRACKER Timeout Entry", "AW_TRACKER Timeout Entry",
+               "W_TRACK_DATA6", "W_TRACK_DATA_VALID", "write entry ~ 6", "Sys Tracker ISR"):
     if marker.encode() not in kernel:
         raise SystemExit(marker)
     print("marker", marker)

@@ -29,3 +29,26 @@ for field in ("valid", "secure", "id"):
         raise SystemExit(field)
     lo, hi = ranges[0]
     print(f"#define AW152_{field.upper()}(x) (((x) & GENMASK({hi}, {lo})) >> {lo})")
+
+# v153 воспроизводит порядок чтений save_entry без адресов устройства.
+print(h[h.index("struct systracker_entry_t {"):h.index("struct systracker_config_t {")])
+print("#define BUS_DBG_BASE 0")
+print("#define BUS_DBG_INFRA_BASE 0x1000")
+defs = [line for line in h.splitlines() if line.startswith("#define BUS_DBG_")
+        and ("(BUS_DBG_BASE" in line or "(BUS_DBG_INFRA_BASE" in line)]
+print(*defs, sep="\n")
+start = c.index("void save_entry(void)")
+body = c[c.index("{", start):c.index("\n}", start)+2]
+print("static void save153(struct systracker_entry_t *entry, u32 (*sample)(u32))")
+print(re.sub(r"readl\(IOMEM\((.*?)\)\);", r"sample(\1);", body.replace("track_entry.", "entry->")))
+# ARM64 обходит больше индексов, чем общий код. Проверяем пересечение смещений.
+platform = read("mt6785/systracker_platform.c", "e7de1e8d286efbd3f6955d653e8394b8decf415de382667dc3039bd48fb90c4c")
+if "for (i = 0; i < 32; i++)" not in platform.split("AW_TRACKER Timeout Entry")[0].split("IRQ_AW_STA1")[-1]:
+    raise SystemExit("ARM64 AW")
+print("static_assert(BUS_DBG_NUM_TRACKER == 8);")
+print("static_assert(BUS_DBG_AW_TRACK_L(16) == BUS_DBG_AW_TRANS_TID(0));")
+print("static_assert(BUS_DBG_AW_TRACK_L(27) == BUS_DBG_W_TRACK_DATA6);")
+print("static_assert(BUS_DBG_AW_TRACK_H(27) == BUS_DBG_W_TRACK_DATA7);")
+for line in defs:
+    print("#undef", line.split()[1].split("(")[0])
+print("#undef BUS_DBG_BASE\n#undef BUS_DBG_INFRA_BASE")

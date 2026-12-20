@@ -16,3 +16,7 @@ marker systracker_platform_hook_fault
 marker Systracker debug exception
 marker AR_TRACKER Timeout Entry
 marker AW_TRACKER Timeout Entry
+marker W_TRACK_DATA6
+marker W_TRACK_DATA_VALID
+marker write entry ~ 6
+marker Sys Tracker ISR
