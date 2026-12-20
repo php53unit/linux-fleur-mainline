@@ -25,6 +25,7 @@
 #include "model127.h"
 #include "model128.h"
 #include "model129.h"
+#include "model130.h"
 
 static int __init lab_init(void)
 {
@@ -42,7 +43,7 @@ static int __init lab_init(void)
 	}
 	if (run118() || run119() || run120() || run121() || run122() ||
 	    run123() || run124() || run125() || run126() || run127() || run128() ||
-	    run129())
+	    run129() || run130())
 		return -EIO;
 	return 0;
 }
