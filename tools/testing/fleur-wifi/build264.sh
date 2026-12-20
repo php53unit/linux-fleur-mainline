@@ -2,6 +2,8 @@
 # Изолированная проверка неизменённого Gen4m v19. Нужны локальные комплекты.
 set -euo pipefail
 umask 077
+mode=${4:-264}
+[[ "$mode" == 264 || "$mode" == 265 ]]
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
 out=$(realpath -e "$3")
@@ -30,29 +32,34 @@ while read -r digest name; do
 done <"$kit/tests/ram.sha256"
 cp "$kit"/{vm-init,expected.txt,run-vm.sh} .
 cp "$kit/src/lab/once.c" src/lab/
-python3 - <<'PY'
+python3 - "$mode" <<'PY'
+import sys
 from pathlib import Path
 p = Path("emi/miel-emi.c")
 src = p.read_text().replace("if (!of_chosen ||", "if (!vm || !of_chosen ||")
 hook = "int mtk_emimpu_set_protection("
-src = src.replace(hook, """static struct miel_packet groups264[2];
+src = src.replace(hook, """static struct miel_packet groups264[4];
 static unsigned int received264;
 
-/* Только модель региона 27. До записи группы Wi-Fi всегда отказываем. */
+/* В режиме 264 принимаем только регион 27. В 265 добавляем виртуальный регион 18. */
 static int exchange264(struct miel_transport *bus, const struct miel_packet *tx,
                        struct miel_packet *rx)
 {
 	unsigned int id = tx->start >> 24, group = tx->end >> 24;
 
-	if (id == 18 && received264 == 2 && group == 1) {
+	if (!ACCEPT_WIFI && id == 18 && received264 == 2 && group == 1) {
 		pr_info("MIEL19 V264 conn_groups=2 wifi_region=18 refused=1\\n");
 		return -EACCES;
 	}
-	if (id != 27 || received264 >= 2 || group != 1 - received264)
+	if (received264 >= 4 || id != (received264 < 2 ? 27 : 18) ||
+	    group != 1 - (received264 % 2) ||
+	    !!(tx->apc & BIT(31)) != (received264 == 3))
 		return -EPROTO;
-	groups264[group] = *tx;
-	*rx = groups264[group];
+	groups264[received264] = *tx;
+	*rx = groups264[received264];
 	received264++;
+	if (received264 == 4)
+		pr_info("MIEL19 V265 conn_groups=2 wifi_groups=2 lock=1\\n");
 	return 0;
 }
 
@@ -60,17 +67,41 @@ static struct miel_transport bus264 = { .exchange = exchange264 };
 
 """ + hook)
 src = src.replace("miel_submit(&bounds, r, NULL)", "miel_submit(&bounds, r, &bus264)")
+full = sys.argv[1] == "265"
+src = src.replace("ACCEPT_WIFI", "1" if full else "0")
 p.write_text(src.replace("transport=none", "transport=ram264"))
 p = Path("vm-init")
-p.write_text(p.read_text().replace("reject_gen4m 95", "reject_gen4m 13"))
+guest = """    test -z "$(ls /sys/class/ieee80211)"
+    test ! -d /sys/bus/platform/drivers/wlan
+    /load-once
+    test -d /sys/module/wlan_drv_gen4m
+    test ! -e /sys/class/net/wlan0
+    test -n "$(ls /sys/class/ieee80211)"
+    test -d /sys/bus/platform/drivers/wlan
+    for link in /sys/bus/platform/drivers/wlan/*; do
+        test ! -L "$link" || test "${link##*/}" = module
+    done
+    echo V19_VM_PHY=present_axi=unbound_wlan0=absent
+    rmmod wlan_drv_gen4m
+    test ! -d /sys/bus/platform/drivers/wlan
+    test ! -d /sys/module/wlan_drv_gen4m"""
+p.write_text(p.read_text().replace("    reject_gen4m 95", guest if full else "    reject_gen4m 13"))
 p = Path("expected.txt")
+marker = "V265 conn_groups=2 wifi_groups=2 lock=1\nV19_VM_PHY=present_axi=unbound_wlan0=absent" if full else "V264 conn_groups=2 wifi_region=18 refused=1"
 p.write_text(p.read_text().replace("transport=none", "transport=ram264").replace(
-    "Gen4m WMT_EMI27=-95 before_wiphy=1", "V264 conn_groups=2 wifi_region=18 refused=1"))
+    "Gen4m WMT_EMI27=-95 before_wiphy=1", marker))
 PY
 make -s -C "$KDIR" M="$out/emi" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_EXTRA_SYMBOLS="$out/emi/wmt.symvers" W=1 KCFLAGS=-Werror modules
 cp emi/miel-emi.ko stage/
 (cd stage && sha256sum -- * > SHA256SUMS)
 cmp "$work/stage/wlan_drv_gen4m.ko" stage/wlan_drv_gen4m.ko
 bash run-vm.sh "$archive/slot-b-v18-wifi" "$out" "$KDIR/usr/gen_init_cpio"
-test "$(grep -c 'GEN4M_INIT errno=13' vm/vm.log)" = 2
-echo V264_OK
+errno=13
+if [[ "$mode" == 265 ]]; then
+    errno=0
+    for marker in 'Create wireless device success' 'initWlan::End' 'exitWlan:(INIT INFO) exitWlan'; do
+        test "$(grep -Fc "$marker" vm/vm.log)" = 2
+    done
+fi
+test "$(grep -c "GEN4M_INIT errno=$errno$" vm/summary.txt)" = 2
+echo "V${mode}_OK"
