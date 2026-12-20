@@ -1,0 +1,10 @@
+V305 disabled zero=-61 evidence=0
+V305 disabled clocks=-61
+V305 disabled unmatched=-116
+V305 disabled no_power=-112
+V305 disabled no_authority=-13 evidence=0
+V305 okay zero=-61 evidence=0
+V305 okay clocks=-61
+V305 okay unmatched=-116
+V305 okay no_power=-112
+V305 okay no_authority=-13 evidence=0
