@@ -9,8 +9,9 @@ sed -i '/^insmod \/miel-wmt-memory.ko/a cat /sys/module/miel_wmt_memory/paramete
 cp expected.txt original311
 for top in c b; do
     mkdir "case-$top"
-    cp -r stage src lab manifest308 vm-init run-vm.sh "case-$top/"
-    ln Image307 ram307.gz kit308.ext4 "case-$top/"
+    cp -r stage src lab vm-init run-vm.sh "case-$top/"
+    ln Image307 ram307.gz "case-$top/"
+    if [[ "$mode" == 311 ]]; then ln manifest308 kit308.ext4 "case-$top/"; fi
     (
         cd "case-$top"
         if [[ "$top" == b ]]; then
@@ -25,8 +26,13 @@ for top in c b; do
         grep -Fx "source=virt conn=${conn}000000 size=0x0000000000500000 wifi=${wifi}000000 size=0x0000000000600000 emi=unknown" serial311
         grep -F "${conn}000000..${conn}4fffff (5120 KiB) nomap non-reusable consys-reserve-memory" serial311
         grep -F "${wifi}000000..${wifi}5fffff (6144 KiB) nomap non-reusable wifi-reserve-memory" serial311
+        if [[ "$mode" == 312 ]]; then
+            python3 "$lab/decode312.py" serial311
+            test "$(grep -cx 'GEN4M_INIT errno=0' vm/summary.txt)" = 2
+            exit 0
+        fi
         test "$(grep -cx 'GEN4M_INIT errno=95' vm/summary.txt)" = 2
     )
 done
-sha256sum -c disk308.sha256
-echo V311_OK
+if [[ "$mode" == 311 ]]; then sha256sum -c disk308.sha256; fi
+echo "V${mode}_OK"
