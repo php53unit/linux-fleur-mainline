@@ -38,6 +38,15 @@ with tempfile.TemporaryDirectory() as tmp:
             raise SystemExit("V157_REG")
         print(f"V157_MAP {tree.name} CON={reg[1]:#x} INFRA={reg[5]+delta:#x}")
 
+        # Для LastBus важен порядок обоих ресурсов, включая PERI.
+        lb = "/lastbus@10001000"
+        status = subprocess.check_output(
+            ["fdtget", "-d", "absent", tree, lb, "status"], text=True).strip()
+        if (get("compatible", "s", lb) != "mediatek,lastbus-v1" or
+                get("reg", "x", lb).split() != "0 10001000 0 1000 0 10003000 0 1000".split() or
+                status != "absent"):
+            raise SystemExit("V162_LASTBUS_NODE " + tree.name)
+
         # Общий диапазон не означает обращение к одному и тому же слову.
         for peer, index in (("infracfg_ao@10001000", 0), ("dcm@10001000", 0),
                             ("scpsys@10001000", 0), ("lastbus@10001000", 0),
