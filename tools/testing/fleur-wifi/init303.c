@@ -59,7 +59,7 @@ int main(void)
 	setup(0);
 	printf("PROBE303 equal_zero_seq=%d\n", evidence56(ctrl));
 	fflush(stdout);
-	usleep(150000);
+	sleep(1);
 	reboot(RB_POWER_OFF);
 	return 1;
 }
