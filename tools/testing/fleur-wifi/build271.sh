@@ -21,7 +21,8 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279)
+    274|276|277|279|280)
+        if [[ $version == 280 ]]; then source "$lab/guest280.sh"; fi
         cp "$lab/probe$version.c" "$lab"/{preflight270.h,csr274.h} .
         if [[ $version == 279 ]]; then
             cp "$v18/src/pwrap/"{miel-wmt,miel-pwrap}.h .
@@ -85,7 +86,7 @@ for mode in "${modes[@]}"; do
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
-    if [[ $version == 274 || $version == 276 || $version == 277 || $version == 279 ]]; then
+    if [[ $version == 274 || $version == 276 || $version == 277 || $version == 279 || $version == 280 ]]; then
         grep -qx "V271 errno=19 regions=0" "$mode.log"
         sed -n "s/^.*PROBE$version /V$version $mode /p" "$mode.log" >>result
         continue
