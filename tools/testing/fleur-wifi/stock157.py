@@ -38,6 +38,25 @@ with tempfile.TemporaryDirectory() as tmp:
             raise SystemExit("V157_REG")
         print(f"V157_MAP {tree.name} CON={reg[1]:#x} INFRA={reg[5]+delta:#x}")
 
+        # У Wi-Fi нет собственного interrupt-parent, берём его из корня.
+        wifi, gic = "/wifi@18000000", "/interrupt-controller"
+
+        def props(target):
+            return set(subprocess.check_output(
+                ["fdtget", "-p", tree, target], text=True).splitlines())
+
+        parent = get("interrupt-parent", target="/")
+        if (get("compatible", "s", wifi) != "mediatek,wifi" or
+                props(wifi) & {"interrupt-parent", "interrupts-extended"} or
+                "interrupt-map" in props("/") or
+                get("interrupts", target=wifi) != "0 11d 4" or
+                parent != get("phandle", target=gic) or
+                "interrupt-controller" not in props(gic) or
+                get("#interrupt-cells", target=gic) != "3" or
+                get("compatible", "s", gic) != "arm,gic-v3"):
+            raise SystemExit("V184_ROUTE " + tree.name)
+        print("V184_ROUTE", tree.name, parent, "arm,gic-v3 SPI 285 level-high")
+
         # Для LastBus важен порядок обоих ресурсов, включая PERI.
         lb = "/lastbus@10001000"
         status = subprocess.check_output(
