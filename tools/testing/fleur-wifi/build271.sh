@@ -17,13 +17,19 @@ done
 cmp memory18.ko memory65.ko
 echo '98681399b2e1e6d117a34e24c52e1c8dc3b5c60dc26a766e5277932405946ee8  memory65.ko' | sha256sum -c -
 cp "$v18/src/"{vm-memory.py,prepare.py,verify.py,memory-v9.txt} "$v18/files/checked-merged.dtb" .
+version=${3:-271}
+case "$version" in
+    271) cp memory65.ko guest.ko ;;
+    272) source "$lab/guest272.sh" ;;
+    *) exit 2 ;;
+esac
 aarch64-linux-gnu-gcc -Wall -Wextra -Werror -static -O2 "$lab/init271.c" -o init
 cat >list <<LIST
 dir /sys 0755 0 0
 dir /dev 0755 0 0
 nod /dev/console 0600 0 0 c 5 1
 file /init init 0700 0 0
-file /memory.ko memory65.ko 0600 0 0
+file /memory.ko guest.ko 0600 0 0
 LIST
 "$KDIR/usr/gen_init_cpio" list | gzip -n >guest.gz
 opts=(-L "$QEMU_SHARE" -cpu cortex-a55 -accel tcg -smp 2 -m 8448M -nodefaults -display none
@@ -31,14 +37,26 @@ opts=(-L "$QEMU_SHARE" -cpu cortex-a55 -accel tcg -smp 2 -m 8448M -nodefaults -d
       -append 'console=ttyAMA0 rdinit=/init panic=-1 mem=8192M printk.time=0')
 qemu-system-aarch64 "${opts[@]}" -machine virt,gic-version=3,dumpdtb=virt.dtb
 python3 vm-memory.py virt.dtb
-for mode in disabled okay; do
+modes=(disabled okay)
+if [[ $version == 272 ]]; then modes+=(reg consys wrongpool); fi
+for mode in "${modes[@]}"; do
     cp virt.dtb "$mode.dtb"
-    fdtput -t s "$mode.dtb" /wifi@18000000 status "$mode"
+    wifi=/wifi@18000000
+    status=okay
+    case "$mode" in
+        disabled) status=disabled ;;
+        reg) fdtput -t x "$mode.dtb" "$wifi" reg 0 18000000 0 100000 ;;
+        consys) fdtput -t s "$mode.dtb" /consys@18002000 status okay ;;
+        wrongpool)
+            ref=$(fdtget -t x virt.dtb /consys@18002000 memory-region)
+            fdtput -t x "$mode.dtb" "$wifi" memory-region "$ref" ;;
+    esac
+    fdtput -t s "$mode.dtb" "$wifi" status "$status"
     timeout 80 qemu-system-aarch64 "${opts[@]}" -machine virt,gic-version=3 -dtb "$mode.dtb" |
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
-    grep '^V271 ' "$mode.log" | sed "s/^V271 /V271 $mode /" >>result
+    grep '^V271 ' "$mode.log" | sed "s/^V271 /V$version $mode /" >>result
 done
 cp okay.dtb restored.dtb
 fdtput -t s restored.dtb /wifi@18000000 status disabled
@@ -46,4 +64,4 @@ dtc -q -I dtb -O dts -o restored.dts restored.dtb
 dtc -q -I dtb -O dts -o disabled.dts disabled.dtb
 cmp restored.dts disabled.dts
 cat result
-cmp result "$lab/checks/wmt271.log"
+cmp result "$lab/checks/wmt$version.log"
