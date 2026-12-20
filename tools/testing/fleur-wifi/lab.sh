@@ -1,0 +1,62 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+case "${1:-check}" in
+check)
+    logs=${2:-checks}
+    for mode in slot duplicate live; do
+        grep -qx V79_DONE "$logs/$mode.log"
+        if [[ $mode != live ]]; then
+            grep -qx V79_SLOT_DENY "$logs/$mode.log"
+            grep -qx V79_REJECTED "$logs/$mode.log"
+        fi
+    done
+    for n in {118..128}; do python3 -B "models/verify$n.py" "$logs"; done
+    ;;
+build)
+    : "${KDIR:?}" "${REFS:?}"
+    mkdir -p build
+    for n in {118..128}; do
+        input="$REFS/mtk.tar.gz"
+        if [[ $n == 128 ]]; then input="$REFS/xiaomi"; fi
+        python3 -B "models/profile$n.py" "$input" >"build/extract$n.h"
+    done
+    cp lab.c models/model*.h build/
+    echo 'obj-m += lab.o' >build/Makefile
+    make -s -C "$KDIR" M="$PWD/build" ARCH=arm64 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}" W=1 KCFLAGS=-Werror modules
+    ;;
+run)
+    : "${KDIR:?}" "${BUSYBOX:?}"
+    test -f build/lab.ko
+    cat >build/list <<EOF
+dir /bin 0755 0 0
+dir /dev 0755 0 0
+dir /proc 0755 0 0
+dir /sys 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+file /bin/busybox $BUSYBOX 0755 0 0
+file /lab.ko $PWD/build/lab.ko 0400 0 0
+file /init $PWD/guest-init 0755 0 0
+EOF
+    "$KDIR/usr/gen_init_cpio" build/list | gzip -n >build/guest.gz
+    for mode in slot duplicate live; do
+        case "$mode" in
+            slot) args="androidboot.slot_suffix=_a reject" ;;
+            duplicate) args="androidboot.slot_suffix=_b androidboot.slot_suffix=_b reject" ;;
+            live) args="androidboot.slot_suffix=_b" ;;
+        esac
+        opts=()
+        if [[ -n ${QEMU_SHARE:-} ]]; then opts=(-L "$QEMU_SHARE"); fi
+        timeout 120 qemu-system-aarch64 "${opts[@]}" -machine virt,gic-version=3 -accel tcg,thread=single \
+            -icount shift=2,align=off,sleep=off -cpu cortex-a55 -smp 4 -m 2048M \
+            -no-user-config -nodefaults -display none -serial stdio -monitor none -no-reboot -nic none \
+            -kernel "$KDIR/arch/arm64/boot/Image" -initrd build/guest.gz \
+            -append "console=ttyAMA0 rdinit=/init panic=-1 loglevel=7 printk.time=0 $args" \
+            >"build/$mode.raw" 2>&1
+        tr -d '\r' <"build/$mode.raw" >"build/$mode.log"
+        if grep -Eq 'V79_FAIL|BUG:|WARNING:|Oops:|Kernel panic|Call trace:' "build/$mode.log"; then exit 1; fi
+    done
+    bash lab.sh check build
+    ;;
+*) exit 2 ;;
+esac

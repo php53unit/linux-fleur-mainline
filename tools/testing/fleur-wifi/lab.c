@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-2.0
+#include <linux/module.h>
+#include <linux/of.h>
+#include <linux/errno.h>
+#include <linux/string.h>
+
+/* Диагностический вывод извлечённых функций не засоряет протокол стенда. */
+#undef pr_info
+#undef pr_err
+#undef pr_warn
+#undef pr_notice
+#define pr_info(...) do {} while (0)
+#define pr_err(...) do {} while (0)
+#define pr_warn(...) do {} while (0)
+#define pr_notice(...) do {} while (0)
+#include "model118.h"
+#include "model119.h"
+#include "model120.h"
+#include "model121.h"
+#include "model122.h"
+#include "model123.h"
+#include "model124.h"
+#include "model125.h"
+#include "model126.h"
+#include "model127.h"
+#include "model128.h"
+
+static int __init lab_init(void)
+{
+	const char *args, *slot;
+	const char *key = "androidboot.slot_suffix=";
+
+	if (!of_machine_is_compatible("linux,dummy-virt") || !of_chosen ||
+	    of_property_read_string(of_chosen, "bootargs", &args))
+		return -ENODEV;
+	slot = strstr(args, key);
+	if (!slot || (slot != args && slot[-1] != ' ') ||
+	    strstr(slot + 1, key) || strcmp(slot + strlen(key), "_b")) {
+		printk(KERN_INFO "V79_SLOT_DENY\n");
+		return -ENODEV;
+	}
+	if (run118() || run119() || run120() || run121() || run122() ||
+	    run123() || run124() || run125() || run126() || run127() || run128())
+		return -EIO;
+	return 0;
+}
+static void __exit lab_exit(void) {}
+module_init(lab_init);
+module_exit(lab_exit);
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("Fleur MT6781 Wi-Fi models for QEMU virt");
