@@ -1,0 +1,1 @@
+V188_EOI first=ICC_EOIR1_EL1 second=ICC_DIR_EL1 limit=8192 skip_bit=20
