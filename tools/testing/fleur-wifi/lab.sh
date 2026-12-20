@@ -11,7 +11,7 @@ check)
             grep -qx V79_REJECTED "$logs/$mode.log"
         fi
     done
-    for n in {118..184} {187..191} {193..228}; do python3 -B "models/verify$n.py" "$logs"; done
+    for n in {118..184} {187..191} {193..229}; do python3 -B "models/verify$n.py" "$logs"; done
     ;;
 build)
     : "${KDIR:?}" "${REFS:?}"
@@ -36,6 +36,7 @@ run)
     printf FLEUR227 >build/fw-ok
     printf FLEUR22 >build/fw-short
     printf FLEUR228 >build/fw-wrong
+    python3 -B models/fixtures229.py
     cat >build/list <<EOF
 dir /bin 0755 0 0
 dir /dev 0755 0 0
@@ -43,6 +44,10 @@ dir /proc 0755 0 0
 dir /sys 0755 0 0
 dir /lib 0755 0 0
 dir /lib/firmware 0755 0 0
+dir /lib/firmware/fleur-lab229 0755 0 0
+file /lib/firmware/fleur-lab229/2 $PWD/build/layout-2 0444 0 0
+file /lib/firmware/fleur-lab229/2a $PWD/build/layout-2a 0444 0 0
+file /lib/firmware/fleur-lab229/bad $PWD/build/layout-bad 0444 0 0
 dir /lib/firmware/fleur-lab227 0755 0 0
 file /lib/firmware/fleur-lab227/ok $PWD/build/fw-ok 0444 0 0
 file /lib/firmware/fleur-lab227/short $PWD/build/fw-short 0444 0 0

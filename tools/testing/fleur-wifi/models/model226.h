@@ -1,5 +1,5 @@
-#include "model227.h"
 #include "model228.h"
+#include "model227.h"
 #include <linux/platform_device.h>
 #include <net/cfg80211.h>
 

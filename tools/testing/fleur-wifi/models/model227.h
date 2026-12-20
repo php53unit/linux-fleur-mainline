@@ -5,6 +5,7 @@ struct request227 {
 	const char *name;
 	int result;
 	bool released;
+	bool layout;
 };
 
 static int load227(struct device *dev, struct request227 *req)
@@ -16,7 +17,9 @@ static int load227(struct device *dev, struct request227 *req)
 	if (req->result)
 		return req->result;
 	/* Это контрольная строка стенда. Данные не передаются устройству. */
-	if (fw->size != sizeof(expected) - 1)
+	if (req->layout)
+		req->result = layout228(fw->data, fw->size);
+	else if (fw->size != sizeof(expected) - 1)
 		req->result = -EMSGSIZE;
 	else if (memcmp(fw->data, expected, fw->size))
 		req->result = -EBADMSG;
@@ -30,12 +33,15 @@ static int run227(const char *name, const struct resource *irq,
 {
 	static const char * const files[] = {
 		"fleur-lab227/missing", "fleur-lab227/short",
-		"fleur-lab227/wrong", "fleur-lab227/ok"
+		"fleur-lab227/wrong", "fleur-lab227/ok",
+		"fleur-lab229/2", "fleur-lab229/bad", "fleur-lab229/2a"
 	};
 	unsigned int i;
 
 	for (i = 0; i < ARRAY_SIZE(files); i++) {
-		struct request227 input = { .name = files[i], .result = -EINPROGRESS };
+		struct request227 input = {
+			.name = files[i], .result = -EINPROGRESS, .layout = i >= 4
+		};
 		struct request227 snapshot;
 		struct platform_device *pdev;
 		unsigned int f = *freed, r = *removed;
@@ -51,7 +57,8 @@ static int run227(const char *name, const struct resource *irq,
 		bound = device_is_bound(&pdev->dev);
 		device_unlock(&pdev->dev);
 		platform_device_unregister(pdev);
-		printk(KERN_INFO "V227_FW %u %d %u %u %u %u\n", i, snapshot.result,
+		printk(KERN_INFO "V%u_FW %u %d %u %u %u %u\n",
+		       input.layout ? 229U : 227U, i, snapshot.result,
 		       snapshot.released, bound, *removed - r, *freed - f);
 	}
 	return 0;
