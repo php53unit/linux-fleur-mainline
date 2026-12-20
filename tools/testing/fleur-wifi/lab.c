@@ -128,6 +128,7 @@
 #include "model255.h"
 #include "model256.h"
 #include "model257.h"
+#include "model258.h"
 
 static int __init lab_init(void)
 {
@@ -158,7 +159,7 @@ static int __init lab_init(void)
 	    run210() || run211() || run212() || run213() ||
 	    run216() || run217() || run218() || run219() || run220() || run221() || run222() ||
 	    run223() || run224() || run225() || run226() || run230() || run231() || run232() ||
-	    run233() || run234() || run235() || run237() || run240() || run241() || run242() || run244() || run245() || run246() || run247() || run248() || run249() || run250() || run251() || run252() || run253() || run254() || run255() || run256() || run257())
+	    run233() || run234() || run235() || run237() || run240() || run241() || run242() || run244() || run245() || run246() || run247() || run248() || run249() || run250() || run251() || run252() || run253() || run254() || run255() || run256() || run257() || run258())
 		return -EIO;
 	return 0;
 }
