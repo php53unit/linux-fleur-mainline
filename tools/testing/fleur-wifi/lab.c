@@ -121,6 +121,7 @@
 #include "model248.h"
 #include "model249.h"
 #include "model250.h"
+#include "model251.h"
 
 static int __init lab_init(void)
 {
@@ -151,7 +152,7 @@ static int __init lab_init(void)
 	    run210() || run211() || run212() || run213() ||
 	    run216() || run217() || run218() || run219() || run220() || run221() || run222() ||
 	    run223() || run224() || run225() || run226() || run230() || run231() || run232() ||
-	    run233() || run234() || run235() || run237() || run240() || run241() || run242() || run244() || run245() || run246() || run247() || run248() || run249() || run250())
+	    run233() || run234() || run235() || run237() || run240() || run241() || run242() || run244() || run245() || run246() || run247() || run248() || run249() || run250() || run251())
 		return -EIO;
 	return 0;
 }
