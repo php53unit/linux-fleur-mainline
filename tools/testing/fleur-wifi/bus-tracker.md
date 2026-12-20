@@ -6,7 +6,7 @@
 
 Использованы [исходники Xiaomi](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/tree/32022887f842ec64e317fc22745fedf35e982837/drivers/misc/mediatek/systracker). Узел mediatek,bus_dbg-v2 совпадает с сохранённым stock-merged.dtb. База 0x10208000, таймеры +4 и +8, управление через 0x10001000 + 0x2fc = 0x100012fc при отображении второго ресурса, SPI 158. Это другой блок по отношению к BUSHANGCR (MCU + 0x440, запись 0x90000002). В проверенных исходниках нет формулы перевода BUSHANGCR в миллисекунды. Таймеры SysTracker переносить на него нельзя.
 
-В fleur_defconfig и fleur_debug_defconfig заданы CONFIG_MACH_MT6781=y и CONFIG_MTK_PLATFORM="mt6785". Включение CONFIG_MTK_SYSTRACKER_V2=y явно не задано, Kconfig по умолчанию n. Для окончательного вывода нужен итоговый конфиг штатной сборки. При включении драйвера Makefile выбирает каталог mt6785 по строке платформы. Расчёт частоты использует CONFIG_MACH_* и при показанном наборе попадает в ветку 266 МГц. Это константа кода, фактическая частота не измерена.
+В fleur_defconfig и fleur_debug_defconfig заданы CONFIG_MACH_MT6781=y и CONFIG_MTK_PLATFORM="mt6785". Включение CONFIG_MTK_SYSTRACKER_V2=y явно не задано, Kconfig по умолчанию n. В [v129](stock-hif.md) проверен итоговый IKCONFIG образа V14.0.6.0.TKERUXM, где драйвер включён. При включении драйвера Makefile выбирает каталог mt6785 по строке платформы. Расчёт частоты использует CONFIG_MACH_* и при показанном наборе попадает в ветку 266 МГц. Это константа кода, фактическая частота не измерена.
 
 ## Таймеры и исключения
 

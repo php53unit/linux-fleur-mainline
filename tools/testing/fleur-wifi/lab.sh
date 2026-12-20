@@ -11,14 +11,14 @@ check)
             grep -qx V79_REJECTED "$logs/$mode.log"
         fi
     done
-    for n in {118..128}; do python3 -B "models/verify$n.py" "$logs"; done
+    for n in {118..129}; do python3 -B "models/verify$n.py" "$logs"; done
     ;;
 build)
     : "${KDIR:?}" "${REFS:?}"
     mkdir -p build
-    for n in {118..128}; do
+    for n in {118..129}; do
         input="$REFS/mtk.tar.gz"
-        if [[ $n == 128 ]]; then input="$REFS/xiaomi"; fi
+        if [[ $n -ge 128 ]]; then input="$REFS/xiaomi"; fi
         python3 -B "models/profile$n.py" "$input" >"build/extract$n.h"
     done
     cp lab.c models/model*.h build/

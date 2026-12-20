@@ -16,6 +16,6 @@ fetch() {
 }
 fetch "https://codeload.github.com/MiCode/MTK_kernel_modules/tar.gz/$mtk" mtk.tar.gz
 for path in drivers/clk/mediatek/clk-mt6781-pg.c \
-            drivers/misc/mediatek/systracker/{systracker_interface_v2.c,systracker_v2.h}; do
+            drivers/misc/mediatek/systracker/{systracker_interface_v2.c,systracker_v2.h,mt6785/systracker_platform.c}; do
     fetch "https://raw.githubusercontent.com/MiCode/Xiaomi_Kernel_OpenSource/$xiaomi/$path" "xiaomi/$path"
 done
