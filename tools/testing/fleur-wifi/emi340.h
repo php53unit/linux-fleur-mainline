@@ -58,7 +58,9 @@ static int inspect340(const struct miel_wmt_regions *dt)
 }
 #endif
 
-#ifdef EMI341
+#ifdef EMI342
+#include "owner342.h"
+#elif defined(EMI341)
 #include "owner341.h"
 #endif
 
@@ -75,7 +77,9 @@ static int pools340(struct device_node *c, struct device_node *w)
 		.conn = conn->base, .conn_size = conn->size,
 		.wifi = wifi->base, .wifi_size = wifi->size,
 	};
-#ifdef EMI341
+#ifdef EMI342
+	return inspect342(&dt);
+#elif defined(EMI341)
 	return inspect341(&dt);
 #else
 	return inspect340(&dt);

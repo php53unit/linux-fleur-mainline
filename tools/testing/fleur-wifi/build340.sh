@@ -7,14 +7,18 @@ ffa0168875fa5ec0d0471a7f73d3371b3bf8f8b200eb422f131a7f4faced5411  slot-b.h
 1f7f3240f17fab393312a9d9a71bf5183e012942d217178413d8512a1be04099  miel-wmt-memory.h
 SUMS
 )
+if [[ "$mode" == 342 ]]; then source "$lab/build342.sh"; fi
 for dir in "native$mode" "guest$mode"; do
     mkdir "$dir"
     cp "$lab/miel-preflight339.c" "$dir/miel-preflight${mode}.c"
     cp "$lab/emi340.h" "$v7"/{read.h,miel-wmt-memory.h} "$dir/"
     printf 'obj-m := miel-preflight%s.o\nccflags-y += -DEMI340\n' "$mode" >"$dir/Makefile"
     if [[ "$mode" == 341 ]]; then
-        cp "$lab/owner341.h" "$dir/"
+        cp "$lab"/{context341,owner341}.h "$dir/"
         echo 'ccflags-y += -DEMI341' >>"$dir/Makefile"
+    elif [[ "$mode" == 342 ]]; then
+        cp "$lab"/{context341,owner342,lease342}.h "$dir/"
+        echo 'ccflags-y += -DEMI342' >>"$dir/Makefile"
     fi
     if [[ "$dir" == native* ]]; then
         cp "$v7"/{board.h,slot-b.h} "$dir/"
@@ -33,10 +37,16 @@ aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror "once$mode.c" -o "once$m
 sed -i "/^file \/load-once/a file /once$mode \$root/once$mode 0700 0 0\nfile /miel-preflight$mode.ko \$root/guest$mode/miel-preflight$mode.ko 0600 0 0" run-vm.sh
 if [[ "$mode" == 341 ]]; then
     sed -i '/^insmod \/miel-wmt-memory.ko/a rc=0; /once341 || rc=$?; test "$rc" = 16\ntest ! -d /sys/module/miel_preflight341' vm-init
+elif [[ "$mode" == 342 ]]; then
+    sed -i '/^insmod \/wmt342.ko/a rc=0; /once342 || rc=$?; test "$rc" = 13\ntest ! -d /sys/module/miel_preflight342' vm-init
+    if aarch64-linux-gnu-nm -u wmt342/*.ko native342/*.ko guest342/*.ko | grep -E '__request_region|__release_region|iomem_resource'; then exit 1; fi
 else
     sed -i '/^test ! -d \/sys\/module\/miel_preflight339/a rc=0; /once340 || rc=$?; test "$rc" = 13\ntest ! -d /sys/module/miel_preflight340' vm-init
 fi
 sed -i "/^V19_VM_PREFLIGHT339/a MIEL19 V340 cases=12 regions=18,27,29 passes=2 writes=0 power=denied\nV19_VM_PREFLIGHT$mode errno=13" expected.txt
 if [[ "$mode" == 341 ]]; then
     sed -i '/^V19_VM_PREFLIGHT341/c MIEL19 V341 isolated=2 conflict=2 rollback=ok released=2\nMIEL19 V341 iomem conn=unavailable wifi=unavailable power=untouched\nV19_VM_PREFLIGHT341 errno=16' expected.txt
+fi
+if [[ "$mode" == 342 ]]; then
+    sed -i '/^V19_VM_PREFLIGHT342/i MIEL19 V342 pools=2 nested=blocked worker=blocked retry=ok iomem=untouched power=denied' expected.txt
 fi
