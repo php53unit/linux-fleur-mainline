@@ -5,6 +5,10 @@
 #include <linux/platform_device.h>
 #include "../pwrap/miel-wmt.h"
 
+#ifdef EMI340
+#include "emi340.h"
+#endif
+
 static struct device_node *node339(const char *root, const char *suffix)
 {
 	char path[128];
@@ -93,8 +97,11 @@ static int inspect339(const char *root, const char *label)
 	struct device_node *owner = node339(root, "/soc/clock-controller@10000000");
 	struct device_node *ss = node339(root, "/sspm@10400000");
 	struct device_node *pw = node339(root, "/pwrap@1000d000");
-	const char *first = NULL;
+	const char *first __maybe_unused = NULL;
 	unsigned int errors = 0;
+#ifdef EMI340
+	int result340;
+#endif
 	u32 irq[3];
 	int mem = c && w ? miel_emi_check(miel_find_pool(c, 0), miel_find_pool(w, 0)) : -ENODEV;
 
@@ -143,6 +150,9 @@ static int inspect339(const char *root, const char *label)
 #undef CHECK339
 	pr_info("FLEUR339 %s bound reset=%d sspm=%d infra=%d resources=%d\n",
 		label, bound339(wdt), bound339(ss), bound339(owner), bound339(r));
+#ifdef EMI340
+	result340 = errors ? -ENODEV : pools340(c, w);
+#endif
 	of_node_put(w);
 	of_node_put(c);
 	of_node_put(r);
@@ -152,21 +162,30 @@ static int inspect339(const char *root, const char *label)
 	of_node_put(owner);
 	of_node_put(ss);
 	of_node_put(pw);
+#ifdef EMI340
+	return result340;
+#else
 	/* Сведения DT не подтверждают владение, состояние DMA и блокировку EMI. */
 	pr_info("MIEL19 V339 %s mem=%d invalid=%u stop=%s power=untouched\n",
 		label, mem, errors, first ?: "emi-owner-unverified");
 	if (!errors)
 		pr_info("FLEUR339 unverified=emi-owner,gps-dma,sspm-drain,adie,reset-status,mcu-event,wlan-dma\n");
 	return errors ? -ENODEV : -EACCES;
+#endif
 }
 
 static int __init preflight339_init(void)
 {
+#if defined(EMI340) && !defined(VIRT340)
+	if (of_machine_is_compatible("linux,dummy-virt"))
+		return -ENODEV;
+#else
 	if (of_machine_is_compatible("linux,dummy-virt")) {
 		inspect339("", "virt");
 		inspect339("/chosen/bad339", "bad");
 		return inspect339("/chosen/v65", "v65");
 	}
+#endif
 	if (!of_machine_is_compatible("xiaomi,miel") ||
 	    !of_machine_is_compatible("mediatek,mt6781")) {
 		pr_info("FLEUR339 stop=unsupported-board\n");
