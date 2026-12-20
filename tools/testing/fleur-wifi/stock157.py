@@ -1,6 +1,7 @@
 """Сверка штатного DTB и единственного оверлея из соседнего dtbo.img."""
 import hashlib
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -56,6 +57,28 @@ with tempfile.TemporaryDirectory() as tmp:
                 get("compatible", "s", gic) != "arm,gic-v3"):
             raise SystemExit("V184_ROUTE " + tree.name)
         print("V184_ROUTE", tree.name, parent, "arm,gic-v3 SPI 285 level-high")
+
+        # Любая прямая ссылка на SPI 285 должна содержать ячейку 285.
+        # Считаем и отключённые узлы, но не одноимённое значение phandle.
+        dts = subprocess.check_output(
+            ["dtc", "-qq", "-I", "dtb", "-O", "dts", tree], text=True)
+        counts = {"interrupts": 0, "interrupts-extended": 0, "interrupt-map": 0}
+        hits = []
+        for line in dts.splitlines():
+            key, _, value = line.strip().partition(" = ")
+            if key not in counts:
+                continue
+            counts[key] += 1
+            if not re.fullmatch(r"<[0-9a-fA-FxX ]+>;", value):
+                raise SystemExit("V192_FORMAT " + key)
+            cells = [int(x, 0) for x in value[1:-2].split()]
+            if 285 in cells:
+                hits.append((key, cells))
+        expected = 102 if tree == base else 111
+        if (tuple(counts.values()) != (expected, 1, 0) or
+                hits != [("interrupts", [0, 285, 4])]):
+            raise SystemExit("V192_ROUTE " + tree.name)
+        print("V192_SCAN", tree.name, *counts.values(), "hits=1")
 
         # Для LastBus важен порядок обоих ресурсов, включая PERI.
         lb = "/lastbus@10001000"
