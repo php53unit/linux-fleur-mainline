@@ -28,12 +28,26 @@ static int layout228(const u8 *data, size_t size)
 	return left == 140 ? 0 : -EBADMSG;
 }
 
+static const u32 sizes228[][5] = {
+	{ 3568, 272, 9824, 516080, 160944 },
+	{ 3568, 272, 10224, 505824, 155872 },
+};
+
+/* Вызывается после layout228. Одинаковая сумма не гарантирует
+ * совпадения границ каждой секции выбранного варианта. */
+static int profile238(const u8 *data, size_t size, u32 target)
+{
+	const u32 *lengths = sizes228[target == 0x6635];
+	unsigned int i;
+
+	for (i = 0; i < 5; i++)
+		if (get_unaligned_le32(data + size - 236 + 40 * i + 20) != lengths[i])
+			return -EBADMSG;
+	return 0;
+}
+
 static int run228(void)
 {
-	static const u32 sizes[][5] = {
-		{ 3568, 272, 9824, 516080, 160944 },
-		{ 3568, 272, 10224, 505824, 155872 },
-	};
 	unsigned int i, j;
 	u8 *data = vzalloc(691064);
 
@@ -50,7 +64,7 @@ static int run228(void)
 		common[3] = 2;
 		common[4] = 1;
 		for (j = 0; j < 5; j++)
-			put_unaligned_le32(sizes[variant][j], table + j * 40 + 20);
+			put_unaligned_le32(sizes228[variant][j], table + j * 40 + 20);
 		if (i == 5)
 			put_unaligned_le32(U32_MAX, table + 180);
 		if (i == 6)

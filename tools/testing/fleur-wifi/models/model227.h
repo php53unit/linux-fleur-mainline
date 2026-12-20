@@ -4,6 +4,7 @@
 struct sample236 {
 	u32 target, word;
 	unsigned int pre, post;
+	const char *fixture;
 };
 
 struct request227 {
@@ -30,7 +31,9 @@ static int load227(struct device *dev, struct request227 *req)
 		if ((s->target != 0x6631 && s->target != 0x6635) ||
 		    (s->word >> 16) != s->target)
 			return req->result = -ENODEV;
-		req->name = s->target == 0x6635 ? "fleur-lab229/2a" : "fleur-lab229/2";
+		/* Подмена входа только в отрицательных опытах стенда. */
+		req->name = s->fixture ? s->fixture :
+			    s->target == 0x6635 ? "fleur-lab229/2a" : "fleur-lab229/2";
 	}
 	req->requested = true;
 	req->result = request_firmware_direct(&fw, req->name, dev);
@@ -43,6 +46,8 @@ static int load227(struct device *dev, struct request227 *req)
 		req->result = -EMSGSIZE;
 	else if (memcmp(fw->data, expected, fw->size))
 		req->result = -EBADMSG;
+	if (!req->result && req->layout && req->sample)
+		req->result = profile238(fw->data, fw->size, req->sample->target);
 	release_firmware(fw);
 	req->released = true;
 	return req->result;
@@ -63,6 +68,9 @@ static int run227(const char *name, const struct resource *irq,
 		{ 0x6635, 0x66316635, 0, 0 },
 		{ 0xffff, 0xffff0000, 0, 0 },
 		{ 0x6635, 0x66350000, 9, 9 },
+		{ 0x6631, 0x66310000, 0, 0, "fleur-lab229/2a" },
+		{ 0x6635, 0x66350000, 0, 0, "fleur-lab229/2" },
+		{ 0x6631, 0x66310000, 0, 0, "fleur-lab229/shift" },
 	};
 	unsigned int i;
 
@@ -90,7 +98,8 @@ static int run227(const char *name, const struct resource *irq,
 		device_unlock(&pdev->dev);
 		platform_device_unregister(pdev);
 		if (input.sample) {
-			printk(KERN_INFO "V236_GATE %zu %d %u %zu %u %u %u %u\n",
+			printk(KERN_INFO "V%u_GATE %zu %d %u %zu %u %u %u %u\n",
+			       input.sample->fixture ? 238U : 236U,
 			       i - ARRAY_SIZE(files), snapshot.result, snapshot.requested,
 			       snapshot.size, snapshot.released, bound, *removed - r, *freed - f);
 			continue;

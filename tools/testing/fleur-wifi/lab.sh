@@ -11,7 +11,7 @@ check)
             grep -qx V79_REJECTED "$logs/$mode.log"
         fi
     done
-    for n in {118..184} {187..191} {193..237}; do python3 -B "models/verify$n.py" "$logs"; done
+    for n in {118..184} {187..191} {193..238}; do python3 -B "models/verify$n.py" "$logs"; done
     ;;
 build)
     : "${KDIR:?}" "${REFS:?}"
@@ -45,6 +45,7 @@ dir /sys 0755 0 0
 dir /lib 0755 0 0
 dir /lib/firmware 0755 0 0
 dir /lib/firmware/fleur-lab229 0755 0 0
+file /lib/firmware/fleur-lab229/shift $PWD/build/layout-shift 0444 0 0
 file /lib/firmware/fleur-lab229/2 $PWD/build/layout-2 0444 0 0
 file /lib/firmware/fleur-lab229/2a $PWD/build/layout-2a 0444 0 0
 file /lib/firmware/fleur-lab229/bad $PWD/build/layout-bad 0444 0 0
