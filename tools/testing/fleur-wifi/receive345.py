@@ -15,7 +15,18 @@ def valid(line):
     extended = (rb" emi=unread gps_dt=(unknown|absent|[01]{2}) gps=unknown dma=unknown"
                 rb" stop=(unknown|no-result|board-or-resources|busy|stale|denied|no-data|"
                 rb"gps-provider-absent|read-not-requested)")
-    return bool((re.fullmatch(b"MIEL345" + common, body)
+    region = rb"(?:exact:(?:matches|unexpected)|(?:zero|reversed|mismatch):unknown)"
+    tail = rb" lock=unknown gps_dt=(?:absent|[01]{2}) gps=unknown dma=unknown stop="
+    checked = (rb"MIEL347 slot=B errno=13 wmt=1 log=1 emi=")
+    snapshot = (checked + rb"snapshot r27=" + region + rb" r18=" + region + tail
+                + rb"(?:owner-lock-unverified|gps-conflict|profile-mismatch)")
+    failed = (checked + rb"failed r27=unknown r18=unknown" + tail
+              + rb"(?:changed|context-changed|service_echo|unsupported_or_error|firmware_error|"
+                rb"out_of_dram|apc_format|offset_echo|command_echo)")
+    unread = extended.replace(b"emi=unread", rb"emi=(?:unread|invalid) r27=unknown r18=unknown lock=unknown")
+    return bool((re.fullmatch(snapshot, body) or re.fullmatch(failed, body)
+                 or re.fullmatch(b"MIEL347" + common + unread, body)
+                 or re.fullmatch(b"MIEL345" + common, body)
                  or re.fullmatch(b"MIEL346" + common + extended, body))
                 and hashlib.sha256(body).hexdigest().encode() == digest)
 

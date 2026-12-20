@@ -29,11 +29,13 @@ done
     for script in (init, usb):
         subprocess.run(["dash", "-n"], input=script, check=True)
     report = Path(__file__).with_name("report345").read_bytes()
-    if version == "346":
+    if version in ("346", "347"):
         # Вставляем поля до вычисления суммы, сохраняя прежний путь в RAM.
         extra = Path(__file__).with_name("fields346").read_bytes()
-        report = report.replace(b"MIEL345", b"MIEL346").replace(b"\nsum=", b"\n" + extra + b"\nsum=")
-        usb = usb.replace(b"Miel v345", b"Miel v346")
-        init = init.replace(b"MIEL345", b"MIEL346")
+        if version == "347":
+            extra = extra[:extra.index(b'body="')]+Path(__file__).with_name("fields347").read_bytes()
+        report = report.replace(b"MIEL345", f"MIEL{version}".encode()).replace(b"\nsum=", b"\n" + extra + b"\nsum=")
+        usb = usb.replace(b"Miel v345", f"Miel v{version}".encode())
+        init = init.replace(b"MIEL345", f"MIEL{version}".encode())
     subprocess.run(["dash", "-n"], input=report, check=True)
     payloads.update({"init": init, "usb-diag": usb, "report345": report})

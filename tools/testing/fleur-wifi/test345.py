@@ -9,13 +9,19 @@ import termios
 
 from receive345 import valid
 
-frame, = [line for line in Path("B.log").read_bytes().splitlines() if valid(line)]
+frames = [line for line in Path("B.log").read_bytes().splitlines() if valid(line)]
+if sys.argv[1:] == ["347"]:
+    blocked, frame, failed = frames
+    assert b"emi=unread " in blocked and b"stop=board-or-resources " in blocked
+    assert b"emi=snapshot " in frame and b"emi=failed " in failed
+else:
+    frame, = frames
 if sys.argv[1:] == ["346"]:
     assert frame.startswith(b"MIEL346 slot=B errno=19 wmt=1 log=1 emi=unread "
                             b"gps_dt=unknown gps=unknown dma=unknown stop=board-or-resources ")
-else:
+elif not sys.argv[1:]:
     assert frame.startswith(b"MIEL345 slot=B errno=19 wmt=1 log=1 ")
-bad = frame.replace(b"errno=19", b"errno=13")
+bad = frame.replace(b"wmt=1", b"wmt=0")
 assert not valid(bad)
 master, slave = pty.openpty()
 receiver = Path(__file__).with_name("receive345.py")
