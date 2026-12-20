@@ -21,7 +21,8 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276|277|279|280|281|282|283|284|285)
+    274|276|277|279|280|281|282|283|284|285|286)
+        if [[ $version == 286 ]]; then cp "$lab/probe281.c" .; fi
         if [[ $version == 282 || $version == 283 || $version == 284 || $version == 285 ]]; then
             cp "$archive/slot-b-v53-wifi/src/scpsys/restore47.h" "$lab/probe281.c" .
             echo "b4558fd19527d01b224aa938aaccc68c211832cbeb22cbd49ce317c6dd0092d0  restore47.h" | sha256sum -c -
@@ -99,7 +100,7 @@ for mode in "${modes[@]}"; do
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
-    if [[ $version == 274 || $version == 276 || $version == 277 || $version == 279 || $version == 280 || $version == 281 || $version == 282 || $version == 283 || $version == 284 || $version == 285 ]]; then
+    if [[ $version != 271 && $version != 272 ]]; then
         grep -Exq "V271 errno=19 regions=0(reboot: Power down)?" "$mode.log"
         sed -n "s/^.*PROBE$version /V$version $mode /p" "$mode.log" >>result
         continue
