@@ -34,6 +34,10 @@ p.write_text(s)
 p = Path("expected.txt")
 p.write_text("V19_VM_DISK=readonly_files=14_unmounted=1\n" + p.read_text())
 PY
+if [[ "$mode" == 310 ]]; then
+    source "$lab/guest310.sh"
+    return
+fi
 if [[ "$mode" == 309 ]]; then
     source "$lab/guest309.sh"
     return

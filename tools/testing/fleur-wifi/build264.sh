@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 mode=${4:-264}
-[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 || "$mode" == 278 || "$mode" == 307 || "$mode" == 308 || "$mode" == 309 ]]
+[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 || "$mode" == 270 || "$mode" == 273 || "$mode" == 275 || "$mode" == 278 || "$mode" == 307 || "$mode" == 308 || "$mode" == 309 || "$mode" == 310 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
@@ -33,7 +33,7 @@ while read -r digest name; do
 done <"$kit/tests/ram.sha256"
 cp "$kit"/{vm-init,expected.txt,run-vm.sh} .
 cp "$kit/src/lab/once.c" src/lab/
-if [[ "$mode" == 308 || "$mode" == 309 ]]; then
+if [[ "$mode" == 308 || "$mode" == 309 || "$mode" == 310 ]]; then
     source "$lab/guest308.sh"
     exit 0
 fi

@@ -30,7 +30,7 @@ grep -Fq "'/miel-pwrap.ko': No such device" vm.log
 if grep -E 'V19_VM_ABORT""").replace("UNEXPECTED_PMIC|Unknown symbol|", "UNEXPECTED_PMIC|")
 p.write_text(s)
 PY
-cp "$lab/checks/pwrap309.log" expected.txt
+cp "$lab/checks/pwrap${mode}.log" expected.txt
 bash run-vm.sh "$archive/slot-b-v18-wifi" "$out" "$KDIR/usr/gen_init_cpio"
 sha256sum -c disk308.sha256
-echo V309_OK
+echo "V${mode}_OK"
