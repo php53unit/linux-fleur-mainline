@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+lab=$(cd "$(dirname "$0")" && pwd)
+cd "$1"
+opts=(-L "$QEMU_SHARE" -cpu cortex-a55 -accel tcg -smp 2 -m 8448M -nodefaults
+      -display none -monitor none -serial stdio -nic none -kernel Image344
+      -machine virt,gic-version=3 -dtb v343/vm/virt.dtb)
+args='console=ttyAMA0 panic=-1 mem=8192M'
+# Дополнительный init существует только в виртуальной машине.
+printf 'file /test344 %s/test344 0700 0 0\n' "$lab" >extra.list
+"$KDIR/usr/gen_init_cpio" -t 1797379200 extra.list | gzip -n >extra.gz
+cat ram344.gz extra.gz >vm344.gz
+slot=androidboot.slot_suffix=_b
+for mode in B DUPLICATE; do
+    flags=$slot
+    if [[ $mode == DUPLICATE ]]; then flags="$slot $slot duplicate344"; fi
+    timeout -k 3 60 qemu-system-aarch64 "${opts[@]}" -initrd vm344.gz \
+        -append "$args rdinit=/test344 $flags" >"$mode.log" 2>&1
+    grep "V344_${mode}_OK" "$mode.log"
+    grep -q 'reboot: Power down' "$mode.log"
+done
+# Без дисков штатный init остаётся в резервном режиме RAM.
+rc=0
+timeout -k 3 25 qemu-system-aarch64 "${opts[@]}" -initrd ram344.gz \
+    -append "$args rdinit=/init" >fallback.log 2>&1 || rc=$?
+test "$rc" = 124
+grep 'MIEL-SD RAM_FALLBACK' fallback.log
+grep -q "MIEL-USB INIT" fallback.log
+if grep -E 'MIEL344|MIEL-WMT' fallback.log; then exit 1; fi
+if grep -E 'V344_ABORT|Unknown symbol|Kernel panic|BUG:|WARNING: CPU|Oops:|Call trace:|invalid module format|wlan_drv_gen4m' B.log DUPLICATE.log fallback.log; then exit 1; fi
+echo QEMU_V344_OK
