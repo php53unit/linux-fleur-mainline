@@ -6,7 +6,8 @@ struct release201 {
 	struct mutex *lock;
 	struct hold200 *hold;
 	unsigned int irq, cpu;
-	bool accepted;
+	bool accepted, stopping;
+	unsigned int runs;
 };
 
 static void worker201(struct work_struct *work)
@@ -17,7 +18,9 @@ static void worker201(struct work_struct *work)
 	put_cpu();
 	complete(&r->ready);
 	mutex_lock(r->lock);
-	r->accepted = change200(r->irq, r->hold, 1, false);
+	r->runs++;
+	if (!r->stopping)
+		r->accepted = change200(r->irq, r->hold, 1, false);
 	mutex_unlock(r->lock);
 }
 

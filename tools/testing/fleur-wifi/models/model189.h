@@ -15,6 +15,7 @@ static irqreturn_t handler189(int irq, void *cookie)
 #include "model198.h"
 #include "model200.h"
 #include "model201.h"
+#include "model202.h"
 
 static int run189(const char *args)
 {
@@ -89,6 +90,10 @@ static int run189(const char *args)
 		ret = run200(irq);
 	if (!ret)
 		ret = run201(irq);
+	if (!ret)
+		ret = cycle202(irq, false);
+	if (!ret)
+		ret = cycle202(irq, true);
 	irq_set_irqchip_state(irq, IRQCHIP_STATE_PENDING, false);
 dispose:
 	irq_clear_status_flags(irq, IRQ_DISABLE_UNLAZY);
