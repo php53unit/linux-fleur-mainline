@@ -26,6 +26,11 @@ for top in c b; do
         grep -Fx "source=virt conn=${conn}000000 size=0x0000000000500000 wifi=${wifi}000000 size=0x0000000000600000 emi=unknown" serial311
         grep -F "${conn}000000..${conn}4fffff (5120 KiB) nomap non-reusable consys-reserve-memory" serial311
         grep -F "${wifi}000000..${wifi}5fffff (6144 KiB) nomap non-reusable wifi-reserve-memory" serial311
+        if [[ "$mode" == 317 ]]; then
+            test "$(grep -cx "GEN4M_INIT errno=5" vm/summary.txt)" = 2
+            test "$(grep -cx "GEN4M_INIT errno=13" vm/summary.txt)" = 2
+            exit 0
+        fi
         if [[ "$mode" == 312 ]]; then
             python3 "$lab/decode312.py" serial311
             test "$(grep -cx 'GEN4M_INIT errno=0' vm/summary.txt)" = 2
@@ -35,4 +40,7 @@ for top in c b; do
     )
 done
 if [[ "$mode" == 311 ]]; then sha256sum -c disk308.sha256; fi
+if [[ "$mode" == 317 ]]; then
+    python3 "$lab/replay317.py" "$archive/slot-b-v18-wifi-emi-v3/tests/board.txt" case-{c,b}/serial311
+fi
 echo "V${mode}_OK"
