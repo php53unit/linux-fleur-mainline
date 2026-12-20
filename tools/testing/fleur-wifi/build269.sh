@@ -2,6 +2,8 @@
 # Сборка только копии Gen4m v19, без изменения исходного комплекта.
 set -euo pipefail
 umask 077
+lab=$(cd "$(dirname "$0")" && pwd)
+mode=${3:-269}
 work=$(realpath -e "$1")
 dest=$(realpath -e "$2")
 : "${KDIR:?}"
@@ -24,7 +26,7 @@ cp -r refs/xiaomi "$dest/refs/"
 cd "$dest"
 # Не используем объекты и команды предыдущей сборки.
 find "$gen" -type f \( -name '*.o' -o -name '*.ko' -o -name '*.cmd' -o -name '*.mod' -o -name '*.mod.c' -o -name Module.symvers -o -name modules.order \) -delete
-python3 - "$file" <<'PY'
+python3 - "$file" "$mode" "$lab" <<'PY'
 from pathlib import Path
 import sys
 p = Path(sys.argv[1])
@@ -41,6 +43,19 @@ s = s.replace(old, "").replace(anchor, """	/* Не публикуем устро
 
 """ + anchor)
 p.write_text(s)
+if sys.argv[2] == "270":
+    from hashlib import sha256
+    p = p.parents[2] / "gl_init.c"
+    if sha256(p.read_bytes()).hexdigest() != "15dffb3c38bf48b2c7699fecf100dd0c178a0b7ae7065fa40971065a26ecebf6":
+        raise SystemExit("gl_init.c")
+    s = p.read_text()
+    needle = "\t\tret = miel_wmt_require_emi();"
+    if s.count(needle) != 1:
+        raise SystemExit("EMI")
+    s = s.replace("static int initWlan(void)\n{", (Path(sys.argv[3]) / "preflight270.h").read_text() + "\nstatic int initWlan(void)\n{")
+    if s.count("static int miel_preflight270(void)") != 1:
+        raise SystemExit("initWlan")
+    p.write_text(s.replace(needle, "\t\tret = miel_preflight270();\n\t\tif (ret)\n\t\t\treturn ret;\n" + needle))
 p = Path("check/modules.sh")
 s = p.read_text().replace("make -s -k", "make -s").replace("for dir in common wlan/adaptor wlan/core/gen4m;do", """
 tree="$base/vendor/mediatek/kernel_modules/connectivity"
