@@ -4,6 +4,7 @@ static unsigned long call318(u32, u32, u32, u32, u32);
 #include "native318.c"
 
 static struct image318 device318;
+static bool locked321;
 static unsigned int fault318, writes318, reads318;
 
 static unsigned long call318(u32 fid, u32 a, u32 b, u32 c, u32 d)
@@ -35,11 +36,13 @@ static unsigned long call318(u32 fid, u32 a, u32 b, u32 c, u32 d)
 	r = b >> 24 == 18;
 	device318.field[r][0] = (b & 0xffffff) - 0x4000;
 	device318.field[r][1] = (c & 0xffffff) - 0x4000;
-	device318.field[r][2 + (c >> 24)] = d;
+	if (writes318 == 1)
+		locked321 = false;
+	if (r == 1 && !(c >> 24) && (d & BIT(31)))
+		locked321 = fault318 != 8;
+	device318.field[r][2 + (c >> 24)] = d & 0xffffff;
 	if (fault318 == 7)
 		device318.field[1 - r][0]++;
-	if (fault318 == 8 && writes318 == 4)
-		device318.field[1][2] &= ~BIT(31);
 	return 0;
 }
 
@@ -47,6 +50,8 @@ static int lease318(struct adapter318 *a, unsigned int step)
 {
 	if (fault318 == 1)
 		return -EACCES;
+	if (step == 4 && !locked321)
+		return -EIO;
 	return fault318 == 9 && step == 4 ? -ENODATA : 0;
 }
 

@@ -90,7 +90,8 @@ static int transfer318(struct session318 *s, const struct miel_packet *p,
 		return -EIO;
 	s->expected.field[r][0] = start - 0x4000;
 	s->expected.field[r][1] = end - 0x4000;
-	s->expected.field[r][2 + g] = rights;
+	/* ATF хранит запрос блокировки отдельно от 24 бит прав. */
+	s->expected.field[r][2 + g] = rights & 0xffffff;
 	ret = verify318(s);
 	if (ret)
 		return ret < 0 ? ret : -EIO;
@@ -100,6 +101,9 @@ static int transfer318(struct session318 *s, const struct miel_packet *p,
 	reply->start = (id << 24) | (s->expected.field[r][0] + 0x4000);
 	reply->end = (g << 24) | (s->expected.field[r][1] + 0x4000);
 	reply->apc = s->expected.field[r][2 + g];
+	/* Возвращаем логический результат только после независимой проверки шага 4. */
+	if (n == 3)
+		reply->apc |= BIT(31);
 	s->step++;
 	return 0;
 }
