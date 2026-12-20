@@ -1,9 +1,9 @@
 #!/bin/bash
-# Изолированная проверка неизменённого Gen4m v19. Нужны локальные комплекты.
+# Изолированная проверка Gen4m v19 и лабораторных вариантов. Нужны локальные комплекты.
 set -euo pipefail
 umask 077
 mode=${4:-264}
-[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 ]]
+[[ "$mode" == 264 || "$mode" == 265 || "$mode" == 266 || "$mode" == 267 || "$mode" == 268 || "$mode" == 269 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
@@ -68,7 +68,8 @@ static struct miel_transport bus264 = { .exchange = exchange264 };
 
 """ + hook)
 src = src.replace("miel_submit(&bounds, r, NULL)", "miel_submit(&bounds, r, &bus264)")
-verify = sys.argv[1] == "268"
+fixed = sys.argv[1] == "269"
+verify = fixed or sys.argv[1] == "268"
 axi = verify or sys.argv[1] == "267"
 if axi:
     src = src.replace("return miel_submit(&bounds, r, &bus264);", "return submit267(r);")
@@ -110,7 +111,7 @@ guest = """    test -z "$(ls /sys/class/ieee80211)"
 if axi:
     guest = guest.replace("    /load-once", "    test -d /sys/bus/platform/devices/CONNAC\n    /load-once")
     guest = guest.replace("    echo V19_VM_PHY", "    test ! -L /sys/bus/platform/devices/CONNAC/driver\n    echo V19_VM_PHY")
-if verify:
+if verify and not fixed:
     guest = guest.replace('test ! -L "$link" ||', 'test "${link##*/}" = CONNAC || test ! -L "$link" ||')
     guest = guest.replace("test ! -L /sys/bus/platform/devices/CONNAC/driver",
                           "test -L /sys/bus/platform/devices/CONNAC/driver\n    test -L /sys/bus/platform/drivers/wlan/CONNAC")
@@ -134,6 +135,8 @@ if axi:
     marker = marker.replace("V19_VM_PHY", "MIEL19 V267 second_wifi=denied stored=4\nV19_VM_PHY")
 if verify:
     marker = marker.replace("V267 second_wifi=denied stored=4", "V268 checked=2 stored=4 reg=absent").replace("axi=unbound", "axi=bound")
+if fixed:
+    marker = marker.replace("axi=bound", "axi=unbound")
 expected = p.read_text().replace("transport=none", "transport=ram264").replace(
     "Gen4m WMT_EMI27=-95 before_wiphy=1", marker)
 if repeat:
@@ -148,8 +151,14 @@ p.write_text(expected)
 PY
 make -s -C "$KDIR" M="$out/emi" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_EXTRA_SYMBOLS="$out/emi/wmt.symvers" W=1 KCFLAGS=-Werror modules
 cp emi/miel-emi.ko stage/
+if [[ "$mode" == 269 ]]; then
+    mkdir patched
+    bash "$lab/build269.sh" "$work" "$out/patched"
+    cp patched/wlan_drv_gen4m.ko stage/
+else
+    cmp "$work/stage/wlan_drv_gen4m.ko" stage/wlan_drv_gen4m.ko
+fi
 (cd stage && sha256sum -- * > SHA256SUMS)
-cmp "$work/stage/wlan_drv_gen4m.ko" stage/wlan_drv_gen4m.ko
 bash run-vm.sh "$archive/slot-b-v18-wifi" "$out" "$KDIR/usr/gen_init_cpio"
 errno=13
 count=2
@@ -174,5 +183,10 @@ if [[ "$mode" == 268 ]]; then
     grep -E 'V268 checked|WIFI-OF:|mtk_axi_probe\(\) done|initWlan::End|GEN4M_INIT errno=0|V19_VM_PHY=' vm/vm.log |
         sed -E 's/^.*(V268 checked|WIFI-OF:|mtk_axi_probe\(\) done|initWlan::End)/\1/;s/\r$//' >vm/axi268.log
     cmp "$lab/checks/axi268.log" vm/axi268.log
+fi
+if [[ "$mode" == 269 ]]; then
+    grep -E 'V268 checked|WIFI-OF:|V269 AXI|mtk_axi_probe\(\) done|initWlan::End|GEN4M_INIT errno=0|V19_VM_PHY=' vm/vm.log |
+        sed -E 's/^.*(V268 checked|WIFI-OF:|V269 AXI|mtk_axi_probe\(\) done|initWlan::End)/\1/;s/\r$//' >vm/axi269.log
+    cmp "$lab/checks/axi269.log" vm/axi269.log
 fi
 echo "V${mode}_OK"
