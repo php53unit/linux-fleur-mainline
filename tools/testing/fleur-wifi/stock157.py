@@ -28,8 +28,8 @@ with tempfile.TemporaryDirectory() as tmp:
     patch.write_bytes(overlay[offset:offset+size])
     subprocess.run(["fdtoverlay", "-i", base, "-o", merged, patch], check=True)
     for tree in (base, merged):
-        def get(key, fmt="x"):
-            return subprocess.check_output(["fdtget", "-t", fmt, tree, node, key], text=True).strip()
+        def get(key, fmt="x", target=node):
+            return subprocess.check_output(["fdtget", "-t", fmt, tree, target, key], text=True).strip()
 
         reg = [int(x, 16) for x in get("reg").split()]
         delta = int(get(prop), 16)
@@ -37,6 +37,15 @@ with tempfile.TemporaryDirectory() as tmp:
                 reg != [0, 0x10208000, 0, 4096, 0, 0x10001000, 0, 4096] or delta != 0x2fc):
             raise SystemExit("V157_REG")
         print(f"V157_MAP {tree.name} CON={reg[1]:#x} INFRA={reg[5]+delta:#x}")
+
+        # Общий диапазон не означает обращение к одному и тому же слову.
+        for peer, index in (("infracfg_ao@10001000", 0), ("dcm@10001000", 0),
+                            ("scpsys@10001000", 0), ("lastbus@10001000", 0),
+                            ("adsp_common@10600000", 0), ("consys@18002000", 2)):
+            cells = [int(x, 16) for x in get("reg", target="/" + peer).split()]
+            if cells[4*index:4*index+4] != reg[4:]:
+                raise SystemExit("V158_RANGE " + peer)
+            print("V158_RANGE", tree.name, peer, index)
 
 # Порядок of_iomap, добавление смещения и запасной путь при NULL.
 check(0x6add98, 0x2a1f03e1, 0x94159d51, 0xb000d215, 0xf9017aa0, 0xb4000340)
