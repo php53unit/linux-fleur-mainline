@@ -21,8 +21,8 @@ version=${3:-271}
 case "$version" in
     271) cp memory65.ko guest.ko ;;
     272) source "$lab/guest272.sh" ;;
-    274|276)
-        cp "$lab"/{probe274.c,probe276.c,preflight270.h,csr274.h} .
+    274|276|277)
+        cp "$lab"/{probe274.c,probe276.c,probe277.c,preflight270.h,csr274.h} .
         echo "obj-m := probe$version.o" >Makefile
         make -s -C "$KDIR" M="$out" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- W=1 KCFLAGS=-Werror modules
         cp "probe$version.ko" guest.ko ;;
@@ -45,9 +45,9 @@ python3 vm-memory.py virt.dtb
 modes=(disabled okay)
 if [[ $version == 272 ]]; then modes+=(reg consys wrongpool); fi
 if [[ $version == 274 ]]; then modes+=(reg short shifted); fi
-if [[ $version == 276 ]]; then
+if [[ $version == 276 || $version == 277 ]]; then
     test "$(fdtget -tx "$archive/slot-b-v65-wifi-boot/files/checked-merged.dtb" /wifi@18000000 interrupts)" = "0 11d 4"
-    modes+=(board control edge)
+    if [[ $version == 277 ]]; then modes+=(board duplicate inactive); else modes+=(board control edge); fi
 fi
 for mode in "${modes[@]}"; do
     cp virt.dtb "$mode.dtb"
@@ -55,7 +55,7 @@ for mode in "${modes[@]}"; do
     status=okay
     case "$mode" in
         disabled) status=disabled ;;
-        board) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 11d 4 ;;
+        board|duplicate|inactive) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 11d 4 ;;
         control) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 70 4 ;;
         edge) fdtput -t x "$mode.dtb" "$wifi" interrupts 0 11d 1 ;;
         reg) fdtput -t x "$mode.dtb" "$wifi" reg 0 18000000 0 100000 ;;
@@ -66,12 +66,21 @@ for mode in "${modes[@]}"; do
             ref=$(fdtget -t x virt.dtb /consys@18002000 memory-region)
             fdtput -t x "$mode.dtb" "$wifi" memory-region "$ref" ;;
     esac
+    if [[ $version == 277 ]]; then
+        fdtput -t x "$mode.dtb" "$wifi" reg 0 18000000 0 100000
+        if [[ $mode == duplicate || $mode == inactive ]]; then
+            fdtput -c "$mode.dtb" /other-wifi
+            fdtput -t s "$mode.dtb" /other-wifi compatible mediatek,wifi
+            fdtput -t x "$mode.dtb" /other-wifi interrupts 0 70 4
+            if [[ $mode == inactive ]]; then fdtput -t s "$mode.dtb" /other-wifi status disabled; fi
+        fi
+    fi
     fdtput -t s "$mode.dtb" "$wifi" status "$status"
     timeout 80 qemu-system-aarch64 "${opts[@]}" -machine virt,gic-version=3 -dtb "$mode.dtb" |
         tr -d '\r' >"$mode.log"
     if grep -Eq 'BUG:|WARNING: CPU|Kernel panic|Oops:|Call trace:' "$mode.log"; then exit 1; fi
     grep -q 'reboot: Power down' "$mode.log"
-    if [[ $version == 274 || $version == 276 ]]; then
+    if [[ $version == 274 || $version == 276 || $version == 277 ]]; then
         grep -qx "V271 errno=19 regions=0" "$mode.log"
         sed -n "s/^.*PROBE$version /V$version $mode /p" "$mode.log" >>result
         continue
