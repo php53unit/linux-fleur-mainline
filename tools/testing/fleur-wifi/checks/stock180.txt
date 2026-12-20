@@ -1,0 +1,10 @@
+SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
+mtk_axi_interrupt halDisableInterrupt @370000a8 kalSetIntEvent
+kalSetIntEvent set_bit __wake_up
+hif_thread @37007668 @37000088 kalIsResetting wlanIST complete
+wlanOffStopWlanThreads wait_for_completion_interruptible @528f8a08 @72a000c8 @8b080260 wait_for_completion_interruptible wait_for_completion_interruptible
+glBusFreeIrq @b946ea60 synchronize_irq @b946ea60 free_irq
+glBusSetIrq @aa0203f3 irq_of_parse_and_map @b906ea60 @b946ea60 @52801003 @aa1f03e2 @aa1303e5 request_threaded_irq @34000240 @2a0003f5 @36280468 @14000015 @b946ea60 @52800021 irq_set_irq_wake @34000200 @362801c8 kalPrintLog @2a1f03f5 @2a1503e0
+wlanProbe glBusSetIrq @34000aa0
+glBusFreeIrq @aa0103f3 @b946ea60 synchronize_irq @b946ea60 @aa1303e1 free_irq
+V180_IRQ handler=mtk_axi_interrupt irq_offset=1768 wake_error_source=ret wake_error_module=0
