@@ -33,5 +33,6 @@ export REFS="$PWD/build/refs"
 | [v128](bus-tracker.md) | Таймеры Bus Tracker и диагностика ARM64 |
 | [v129](stock-hif.md) | Проверка IKCONFIG Xiaomi, обработчиков SysTracker и возвратных значений HIF |
 | [v130](wlan-deadfeed.md) | Штатный модуль WLAN, HOST_BUS_TIMEOUT и запрос сброса после DEADFEED |
+| [v131](wmt-reset.md) | Запрос assert, сброс WMT и повторный запуск WLAN |
 
 Результаты зависят от синтетических входов. Модель не подтверждает безопасность доступа к обесточенному домену и не доказывает возможность автоматического восстановления VCN18.
