@@ -5,6 +5,20 @@ static irqreturn_t halt194(int irq, void *cookie)
 	return IRQ_NONE;
 }
 
+/* Состояние GIC читаем отдельно от программного запрета IRQ в Linux. */
+static int snapshot195(unsigned int irq, bool unlazy, bool enabled)
+{
+	bool masked, pending, active;
+
+	if (irq_get_irqchip_state(irq, IRQCHIP_STATE_MASKED, &masked) ||
+	    irq_get_irqchip_state(irq, IRQCHIP_STATE_PENDING, &pending) ||
+	    irq_get_irqchip_state(irq, IRQCHIP_STATE_ACTIVE, &active))
+		return -EIO;
+	printk(KERN_INFO "V195_GIC %u %u %u %u %u\n",
+	       unlazy, enabled, masked, pending, active);
+	return 0;
+}
+
 static int cycle194(unsigned int irq, bool unlazy)
 {
 	DECLARE_COMPLETION_ONSTACK(halt);
@@ -40,8 +54,15 @@ static int cycle194(unsigned int irq, bool unlazy)
 		goto out;
 	}
 	blocked = !wait_for_completion_timeout(&peer, timeout);
+	ret = snapshot195(irq, unlazy, false);
 	enable_irq(irq);
+	if (ret)
+		goto out;
 	resumed = wait_for_completion_timeout(&peer, timeout) != 0;
+	synchronize_irq(irq);
+	ret = snapshot195(irq, unlazy, true);
+	if (ret)
+		goto out;
 	/* Проверяем работоспособность линии отдельно от повтора старого события. */
 	ret = irq_set_irqchip_state(irq, IRQCHIP_STATE_PENDING, true);
 	if (!ret && !wait_for_completion_timeout(&peer, timeout))
