@@ -1,0 +1,13 @@
+SHA256 4ca66da05017f1179a7f980a3308063592b5276574719ac131ddefba3f815979
+mtk_wcn_wmt_func_on @52800061 @97ffff2f @mtk_wcn_wmt_func_ctrl
+mtk_wcn_wmt_func_ctrl wmt_lib_get_drv_status wmt_lib_get_free_op @5281f409 wmt_lib_put_act_op
+opfunc_func_on wmt_lib_put_worker_op
+wmt_func_wifi_on wmt_detect_get_chip_type @blr osal_set_bit
+SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
+hifAxiProbe mtk_wcn_consys_hw_wifi_paldo_ctrl @blr
+wlanProbe wlanAdapterStart glBusSetIrq wlanAdapterStart
+wlanAdapterStart wlanDownloadFW wlanCheckWifiFunc wlanOnPostFirmwareReady nicEnableInterrupt
+halIsHifStateReady @52800020 @d65f03c0
+wlanIsDriverReady @b9421808 kalIsResetting @1a9f17e0
+wlanCheckWifiFunc @b9403d16 @b9403a81 kalDevRegRead @b9404288 @1ac822da @0a090354 @6b1a029f kalIsCardRemoved glSetRstReason glResetTrigger
+soc2_1x1 sw_sync0=0x81021140 bits=3 shift=1 mask=0x6
