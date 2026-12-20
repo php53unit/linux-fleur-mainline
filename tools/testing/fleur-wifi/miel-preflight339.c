@@ -6,6 +6,7 @@
 #include "../pwrap/miel-wmt.h"
 
 #ifdef EMI340
+static bool bound339(struct device_node *np);
 #include "emi340.h"
 #endif
 

@@ -58,15 +58,26 @@ static int inspect340(const struct miel_wmt_regions *dt)
 }
 #endif
 
+#ifdef EMI341
+#include "owner341.h"
+#endif
+
 static int pools340(struct device_node *c, struct device_node *w)
 {
 	const struct reserved_mem *conn = miel_find_pool(c, 0);
 	const struct reserved_mem *wifi = miel_find_pool(w, 0);
+	struct miel_wmt_regions dt;
 
 	if (miel_emi_check(conn, wifi))
 		return -ENODEV;
-	return inspect340(&(struct miel_wmt_regions) {
+
+	dt = (struct miel_wmt_regions) {
 		.conn = conn->base, .conn_size = conn->size,
 		.wifi = wifi->base, .wifi_size = wifi->size,
-	});
+	};
+#ifdef EMI341
+	return inspect341(&dt);
+#else
+	return inspect340(&dt);
+#endif
 }
