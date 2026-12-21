@@ -1,4 +1,4 @@
-"""Ожидание одного USB ACM образа v351 и сохранение проверенного кадра."""
+"""Ожидание USB ACM с протоколом MIEL351 и сохранение проверенного кадра."""
 import argparse
 import errno
 import os
@@ -59,6 +59,14 @@ def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/
         with tempfile.NamedTemporaryFile(dir=directory, prefix="miel351-", suffix=".txt",
                                          delete=False) as output:
             output.write(frame + b"\n")
+            # Устройство может перезагрузиться сразу после отправки кадра.
+            output.flush()
+            os.fsync(output.fileno())
+        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
         return Path(output.name)
     raise TimeoutError("Не получен кадр MIEL351")
 

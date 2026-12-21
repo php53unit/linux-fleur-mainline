@@ -1,4 +1,4 @@
-"""Проверка v351 или v367, опрос Fastboot и ожидание отчёта на том же USB-порту."""
+"""Проверка v351, v367 или v373, опрос Fastboot и ожидание отчёта на том же USB-порту."""
 import argparse
 import hashlib
 from pathlib import Path

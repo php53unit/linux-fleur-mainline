@@ -1,12 +1,12 @@
 """Производный образ v351 с двумя строго проверяемыми картами mblock."""
 import gzip
-from hashlib import sha1, sha256
+from hashlib import sha256
 from pathlib import Path
 import struct
 import subprocess
 import sys
 
-from boot352 import align, entries, unpack
+from boot352 import align, entries, pack, record, unpack
 from lk355 import inspect_lk, layout, require
 from ready352 import PIN
 
@@ -28,25 +28,8 @@ for pc, code in {
 require(lk.startswith(b"no-map\0", 0x447ea + struct.unpack_from("<I", lk, 0x44908)[0]), "no-map")
 
 
-def record(name, fields, data):
-    head = b"070701" + b"".join(f"{v:08X}".encode() for v in fields) + name.encode() + b"\0"
-    return head.ljust(align(len(head), 4), b"\0") + data.ljust(align(len(data), 4), b"\0")
-
-
-def pack(ram):
-    header = bytearray(source[:2048])
-    struct.pack_into("<I", header, 16, len(ram))
-    # Идентификатор boot v2 включает размеры пустых second и recovery_dtbo.
-    digest = sha1()
-    for part in (kernel, ram, b"", b"", dt):
-        digest.update(part)
-        digest.update(struct.pack("<I", len(part)))
-    header[576:596] = digest.digest()
-    return bytes(header) + b"".join(p.ljust(align(len(p), 2048), b"\0") for p in (kernel, ram, dt))
-
-
 kernel, oldram, dt = unpack(source)
-require(pack(oldram) == source, "v351 roundtrip")
+require(pack(source, kernel, oldram, dt) == source, "v351 roundtrip")
 old, trailer = entries(gzip.decompress(oldram))
 fields, original = old["check-memory"]
 guard = b'test "$#" -eq 24'
@@ -61,7 +44,7 @@ meta[6] = len(check)
 items["check-memory"] = (meta, check)
 raw = b"".join(record(k, *v) for k, v in items.items()) + record("TRAILER!!!", trailer, b"")
 ram = gzip.compress(raw.ljust(align(len(raw), 512), b"\0"), compresslevel=9, mtime=0)
-blob = pack(ram)
+blob = pack(source, kernel, ram, dt)
 layout(blob)
 require(unpack(blob) == [kernel, ram, dt], "components")
 actual, tail = entries(gzip.decompress(unpack(blob)[1]))

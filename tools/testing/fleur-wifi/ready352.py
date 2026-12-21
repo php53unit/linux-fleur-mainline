@@ -1,4 +1,4 @@
-"""Локальная проверка конкретного артефакта v351 или v367. Доступ к устройству не нужен."""
+"""Локальная проверка конкретного артефакта v351, v367 или v373. Доступ к устройству не нужен."""
 import argparse
 import gzip
 import hashlib
@@ -10,7 +10,8 @@ from boot352 import entries, unpack
 PIN = "acfd95ba64c2b8e11c39710424e21d302e78550ad6a95e03a4d2f8cf0d9cb2f6"
 
 
-PINS = {351: PIN, 367: "5412063b51f497f7893ddf53cde19be1b7caf52ac2044e23b42cc1b5f4f1c48d"}
+PINS = {351: PIN, 367: "5412063b51f497f7893ddf53cde19be1b7caf52ac2044e23b42cc1b5f4f1c48d",
+        373: "8ecdeab7545147a54e9ff94879c2b716bcc5fc9b84a220f2a055b2b5df83ab6e"}
 
 
 def verify(image, base, version=351):
@@ -18,10 +19,19 @@ def verify(image, base, version=351):
         raise ValueError(f"Не совпадает SHA-256 проверяемого образа v{version}")
     kernel, ram, dt = unpack(image)
     old_kernel, _, old_dt = unpack(base)
-    if kernel != old_kernel or dt != old_dt or image[64:576] != base[64:576]:
+    cmd = base[64:576]
+    if version == 373:
+        # В v373 допустима только замена тайм-аута в обоих источниках.
+        cmd = cmd.replace(b" panic=0 ", b" panic=5 ")
+        old_dt = old_dt.replace(b" panic=0 ", b" panic=5 ")
+    if kernel != old_kernel or dt != old_dt or image[64:576] != cmd:
         raise ValueError("Изменены ядро, DTB или параметры загрузки")
     files, _ = entries(gzip.decompress(ram))
-    if version == 367:
+    if version == 373:
+        init = files["init"][1]
+        if b"/bin/busybox sleep 90" not in init or b"/bin/busybox reboot -nf" not in init:
+            raise ValueError("Нет лимита диагностики")
+    if version in (367, 373):
         # Формат отчёта общий, поэтому версию определяем до подключения USB.
         rule = files["check-memory"][1]
         if not all(x in rule for x in (b"mblock-*-SCP-reserved", b"000000009fc000000000000000300000",

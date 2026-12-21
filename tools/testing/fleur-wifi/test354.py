@@ -20,7 +20,7 @@ def require(condition):
 
 
 archive, image, *legacy = map(Path, sys.argv[1:])
-version = 367 if legacy else 351
+version = (351, 367, 373)[len(legacy)]
 mock = Path("fixture/fastboot").resolve(strict=True)
 os.environ["PATH"] = f"{mock.parent}:/usr/bin:/bin"
 require(shutil.which("fastboot") == str(mock))
@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
         except ValueError as error:
             require("SHA-256" in str(error))
         else:
-            raise RuntimeError("v367 принят как v351")
+            raise RuntimeError("Новый образ принят как v351")
 
     def run(case, target, timeout):
         os.environ["CASE"] = case
@@ -61,8 +61,8 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
             return
         raise RuntimeError(f"Пропущена ошибка {case}")
 
-    if legacy:
-        reject("normal", legacy[0], 1, ValueError)
+    for previous_image in legacy:
+        reject("normal", previous_image, 1, ValueError)
         require(not trace.exists())
     reject("normal", bad, 1, ValueError)
     require(not trace.exists())
@@ -113,6 +113,8 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
         raise RuntimeError("Не открыт PTY")
     os.write(master, frame)
     report = accepted.result(timeout=5)
+    os.close(master)
+    os.close(slave)
     require(report.read_bytes() == frame)
     status = (report.parent / "status.txt").read_text()
     require(f"sha256={PINS[version]} image=v{version}" in status)
@@ -127,6 +129,4 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     require(report.parent.stat().st_mode & 0o777 == 0o700)
     require(len(list(work.glob("miel354-*/miel351-*"))) == 1)
     require(all("fixture353" not in p.read_text() for p in work.glob("miel354-*/status.txt")))
-    os.close(master)
-    os.close(slave)
 print("V354_FLOW_OK image=blocked slot=blocked timeout=blocked wrong_port=blocked capture=1")

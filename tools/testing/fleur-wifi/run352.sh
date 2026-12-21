@@ -8,12 +8,12 @@ out=$(realpath -e "$3")
 [[ -d "$out" && -z $(ls -A "$out") ]]
 cd "$out"
 (cd "$archive" && sha256sum -c IMAGES.sha256)
-[[ $# == 3 || $# == 4 ]]
+[[ $# == 3 || $# == 4 || $# == 5 ]]
 image="$base/boot-b-v351-wifi.img"
 version=351
-if [[ $# == 4 ]]; then
+if [[ $# -ge 4 ]]; then
     image=$4
-    version=367
+    version=${5:-367}
 fi
 python3 -B "$lab/ready352.py" "$image" "$archive/files/boot-b-v65-wifi.img" --image-version "$version"
 mkdir -p v343/vm v343/guest351
