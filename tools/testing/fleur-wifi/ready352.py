@@ -1,4 +1,4 @@
-"""Локальная проверка конкретного артефакта v351, v367, v373, v375, v377, v378, v381, v383, v384, v385, v386, v387, v388 или v389. Доступ к устройству не нужен."""
+"""Локальная проверка конкретного артефакта v351, v367, v373, v375, v377, v378, v381, v383, v384, v385, v386, v387, v388, v389 или v390. Доступ к устройству не нужен."""
 import argparse
 import gzip
 import hashlib
@@ -22,7 +22,8 @@ PINS = {351: PIN, 367: "5412063b51f497f7893ddf53cde19be1b7caf52ac2044e23b42cc1b5
         386: "0a8b4b116f9ec216ed28a8bb8cd736a01f96b07dca4ca40a0f20ffe05a0e16f1",
         387: "d1c3c43bdeaabe92dc135034185b76c8481fae232766c871df22ee3df51a4e7a",
         388: "76e554090ce3efd8b90d18c9a5e7089a8496186f2b2d70bd8474221c63178ae1",
-        389: "261053a5efc2169e89426e9511b1721114c4616965f45a475e2a0a37dbfe4b9f"}
+        389: "261053a5efc2169e89426e9511b1721114c4616965f45a475e2a0a37dbfe4b9f",
+        390: "cd0d0ebecd26437d7b8d74858157576e0bb6b249b90902399bba7670c91eda52"}
 
 
 def verify(image, base, version=351):
@@ -31,22 +32,22 @@ def verify(image, base, version=351):
     kernel, ram, dt = unpack(image)
     old_kernel, _, old_dt = unpack(base)
     cmd = base[64:576]
-    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389):
+    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390):
         # В v373 допустима только замена тайм-аута в обоих источниках.
         cmd = cmd.replace(b" panic=0 ", b" panic=5 ")
         old_dt = old_dt.replace(b" panic=0 ", b" panic=5 ")
     kernel_ok = kernel == old_kernel
-    if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389):
+    if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390):
         kernel_ok = hashlib.sha256(kernel).hexdigest() == (
             "4f9b584026481fc0a267dc14545391b0eb024d599e493fa8232ee93a212e0c0b")
     if not kernel_ok or dt != old_dt or image[64:576] != cmd:
         raise ValueError("Изменены ядро, DTB или параметры загрузки")
     files, _ = entries(gzip.decompress(ram))
-    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389):
+    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390):
         init = files["init"][1]
         if b"/bin/busybox sleep 90" not in init or b"/bin/busybox reboot -nf" not in init:
             raise ValueError("Нет лимита диагностики")
-    if version in (367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389):
+    if version in (367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390):
         # Формат отчёта общий, поэтому версию определяем до подключения USB.
         rule = files["check-memory"][1]
         if not all(x in rule for x in (b"mblock-*-SCP-reserved", b"000000009fc000000000000000300000",
@@ -114,6 +115,13 @@ def verify(image, base, version=351):
             raise ValueError("v389 old module")
         if b"conn389" not in files["init"][1] or b"MIEL389 " not in files["report345"][1]:
             raise ValueError("v389 profile")
+    if version == 390:
+        if files["vcn390.ko"][1][:4] != b"\x7fELF":
+            raise ValueError("vcn390.ko")
+        if "conn389.ko" in files:
+            raise ValueError("v390 old module")
+        if b"vcn390" not in files["init"][1] or b"MIEL390 " not in files["report345"][1]:
+            raise ValueError("v390 profile")
     usb = files["usb-diag"][1]
     if not all(v in usb for v in (b"Miel v351 ACM", b"/run/frame345", b"/dev/ttyGS0")):
         raise ValueError("USB ACM")
