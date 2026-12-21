@@ -1,4 +1,4 @@
-"""Ожидание USB ACM с протоколом MIEL351, MIEL375, MIEL377, MIEL378, MIEL381, MIEL383, MIEL384, MIEL385, MIEL386, MIEL387, MIEL388, MIEL389, MIEL390, MIEL391, MIEL392, MIEL393, MIEL394, MIEL395, MIEL396, MIEL397, MIEL398, MIEL399, MIEL400, MIEL401 или MIEL402 и сохранение проверенного кадра."""
+"""Ожидание USB ACM с протоколом MIEL351, MIEL375, MIEL377, MIEL378, MIEL381, MIEL383, MIEL384, MIEL385, MIEL386, MIEL387, MIEL388, MIEL389, MIEL390, MIEL391, MIEL392, MIEL393, MIEL394, MIEL395, MIEL396, MIEL397, MIEL398, MIEL399, MIEL400, MIEL401, MIEL402 или MIEL403 и сохранение проверенного кадра."""
 import argparse
 import errno
 import os
@@ -33,7 +33,7 @@ def discover(root, usb_path=None):
 
 
 def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/dev"), usb_path=None, *, protocol=351):
-    if protocol not in (351, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402):
+    if protocol not in (351, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403):
         raise ValueError(protocol)
     if not directory.is_dir():
         raise NotADirectoryError(directory)
@@ -77,7 +77,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--timeout", type=int, default=120)
-    parser.add_argument("--protocol", type=int, choices=(351, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402), default=351)
+    parser.add_argument("--protocol", type=int, choices=(351, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403), default=351)
     args = parser.parse_args()
     try:
         result = collect(args.directory, args.timeout, protocol=args.protocol)
