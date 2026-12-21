@@ -20,12 +20,12 @@ def require(condition):
 
 
 archive, image, *legacy = map(Path, sys.argv[1:])
-version = (351, 367, 373, 375, 377, 378, 381, 383, 384, 385, 386)[len(legacy)]
-protocol = version if version in (375, 377, 378, 381, 383, 384, 385, 386) else 351
+version = (351, 367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387)[len(legacy)]
+protocol = version if version in (375, 377, 378, 381, 383, 384, 385, 386, 387) else 351
 mock = Path("fixture/fastboot").resolve(strict=True)
 os.environ["PATH"] = f"{mock.parent}:/usr/bin:/bin"
 require(shutil.which("fastboot") == str(mock))
-frame = Path(f"received{version}.txt" if version in (375, 377, 378, 381, 383, 384, 385, 386) else "received345.txt").read_bytes()
+frame = Path(f"received{version}.txt" if version in (375, 377, 378, 381, 383, 384, 385, 386, 387) else "received345.txt").read_bytes()
 require(frame.startswith(f"MIEL{protocol} slot=B ".encode()) and b"emi=snapshot" in frame)
 
 with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
@@ -112,10 +112,10 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
         time.sleep(.02)
     else:
         raise RuntimeError("Не открыт PTY")
-    # Кадр v375 длиннее прежнего буфера приёма в 256 байт.
-    os.write(master, frame[:-3])
+    # Кадр v387 длиннее прежнего буфера приёма в 512 байт: разрыв в середине.
+    os.write(master, frame[:200])
     time.sleep(.05)
-    os.write(master, frame[-3:])
+    os.write(master, frame[200:])
     report = accepted.result(timeout=5)
     os.close(master)
     os.close(slave)
