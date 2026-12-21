@@ -76,6 +76,10 @@ symbols="$symbols $tree/common/Module.symvers $tree/wlan/adaptor/Module.symvers"
 for dir in wlan/core/gen4m;do""")
 p.write_text(s)
 PY
+if [[ "$mode" == 406 ]]; then
+    cp "$lab"/{gen4m-live406.h,axi-snapshot406.h} "$(dirname "$file")/"
+    python3 -B "$lab/patch-gen4m406.py" "$file"
+fi
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=local
 export KBUILD_BUILD_TIMESTAMP="Wed Dec 16 00:00:00 UTC 2026" KBUILD_BUILD_VERSION=1
 (cd check && bash modules.sh "$(realpath -e "$KDIR/source")" "$KDIR")

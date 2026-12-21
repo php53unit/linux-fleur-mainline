@@ -45,6 +45,10 @@ cp "$boot/pwrap/miel-pwrap.h" "$dir/"
 cp "$boot/wmt/miel-wmt-memory.h" "$dir/"
 cp "$lab/pulse393-api.h" "$lab/rails401-api.h" "$dir/"
 cp "$lab/conn405.c" "$dir/"
+if [[ ${CONN_LIVE406:-0} == 1 ]]; then
+    cp "$lab"/{gen4m-live406.h,rom-live406.h,axi-snapshot406.h} "$dir/"
+    python3 -B "$lab/patch-conn406.py" "$dir/conn405.c"
+fi
 echo 'obj-m := conn405.o' >"$dir/Makefile"
 if [[ $mode == guest ]]; then
     cp "$lab/mock405.h" "$dir/"

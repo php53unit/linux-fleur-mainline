@@ -13,6 +13,12 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL406 "):
+        pair = rb"(?:unknown|[0-9a-f]{8}:[0-9a-f]{8})"
+        match = re.fullmatch(rb"(MIEL406 .+) axidbg=" + pair + b"/" + pair, body)
+        if not match:
+            return False
+        body = b"MIEL405" + match[1][7:]
     if body.startswith(b"MIEL405 "):
         if re.search(rb" load=(?!unavailable$|blocked:[a-z0-9-]+$)", body):
             body, count = re.subn(rb"(?<= emi=[0-9a-f]) emimap=[0-9a-f]{5}(?::[0-9a-f]{5}){3}(?= wc=)", b"", body)
@@ -38,7 +44,7 @@ def valid(line):
                 rb"pulse-timeout|pwr-fail|act-fail|clear-on-timeout|"
                 rb"rel-fail|ccu-fail|chip-fail|cfg-fail|adie-fail|"
                 rb"key-fail|fw-load-fail|emi-fail|rf-restore-fail|mcu-pre-fail|"
-                rb"mcu-deassert-fail|mcu-timeout|mcu-fault|mcu-assert-fail|"
+                rb"mcu-deassert-fail|mcu-timeout|mcu-fault|wlan-handoff-fail|wlan-drain-fail|mcu-assert-fail|"
                 rb"cfg-restore-fail|ccu-restore-fail|pin-restore-fail|"
                 rb"key-restore-fail|reprotect-timeout|restore-timeout|"
                 rb"v18-off-fail|v28-off-fail|v33-off-fail|verify-fail) "
