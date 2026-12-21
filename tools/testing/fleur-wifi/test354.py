@@ -68,6 +68,8 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     require(not trace.exists())
     reject("slot", image, 1, RuntimeError)
     require(trace.read_text().splitlines() == ["product", "is-userspace", "current-slot"])
+    for case in ("failed_a", "exhausted", "drift"):
+        reject(case, image, 1, RuntimeError)
     reject("normal", image, .05, TimeoutError)
     require(not list(work.glob("miel354-*/miel351-*")))
 
@@ -115,9 +117,13 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     status = (report.parent / "status.txt").read_text()
     require(f"sha256={PINS[version]} image=v{version}" in status)
     require(f"запуск v{version} " in status and "protocol=MIEL351" in status)
-    require(trace.read_text().splitlines()[-10:] == [
+    fields = [f"slot-{key}:{slot}" for slot in "ab"
+              for key in ("successful", "unbootable", "retry-count")]
+    require("V370_SLOTS_OK" in status and "priority-range:a=1-15" in status)
+    require("slot-retry-count:b=2" in status and "priority-range:b=1-15" in status)
+    require(trace.read_text().splitlines()[-22:] == [
         "product", "is-userspace", "current-slot", "unlocked", "slot-count",
-        "has-slot:boot", "partition-size:boot_b", "version-bootloader", "is-userspace", "current-slot"])
+        "has-slot:boot", "partition-size:boot_b", "version-bootloader", *fields, *fields, "is-userspace", "current-slot"])
     require(report.parent.stat().st_mode & 0o777 == 0o700)
     require(len(list(work.glob("miel354-*/miel351-*"))) == 1)
     require(all("fixture353" not in p.read_text() for p in work.glob("miel354-*/status.txt")))

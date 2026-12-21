@@ -11,6 +11,10 @@ case "$4" in
     slot-count) value=2 ;;
     partition-size:boot_b) value=4000000 ;;
     version-bootloader) value=fixture-1.0 ;;
+    slot-successful:a) value=yes ;;
+    slot-successful:b|slot-unbootable:a|slot-unbootable:b) value=no ;;
+    slot-retry-count:a) value=0 ;;
+    slot-retry-count:b) value=2 ;;
     *) exit 99 ;;
 esac
 case "$CASE:$4" in
@@ -29,5 +33,14 @@ case "$CASE:$4" in
     error:product) echo 'FAILED' ;;
     missing:version-bootloader) exit 1 ;;
     empty:product) exit 0 ;;
+    failed_a:slot-successful:a) value=no ;;
+    conflict:slot-unbootable:a|blocked_b:slot-unbootable:b) value=yes ;;
+    exhausted:slot-retry-count:b|confirmed:slot-retry-count:b) value=0 ;;
+    confirmed:slot-successful:b) value=yes ;;
+    limit:slot-retry-count:b) value=7 ;;
+    invalid:slot-retry-count:a) value=8 ;;
+    missing_b:slot-successful:b) exit 1 ;;
+    double:slot-retry-count:a) echo "slot-retry-count:a: 0" ;;
+    drift:slot-retry-count:b) if [ "$(grep -c '^slot-retry-count:b$' "$TRACE")" = 2 ]; then value=1; fi ;;
 esac
 printf '(bootloader) %s: %s\r\nFinished. Total time: 0.001s\n' "$4" "$value" >&2

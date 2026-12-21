@@ -42,7 +42,33 @@ case "$version" in
     unknown|UNKNOWN|*[!a-zA-Z0-9_.+-]*) fail version-bootloader-invalid ;;
 esac
 echo "version-bootloader=$version"
+# В этом LK slot-unbootable отражает только нулевой приоритет.
+snapshot() {
+    for slot in a b; do
+        for field in successful unbootable retry-count; do
+            key=slot-$field:$slot
+            value=$(read_var "$key") || return 1
+            case "$field:$value" in
+                successful:yes|successful:no|unbootable:yes|unbootable:no|retry-count:[0-7]) ;;
+                *) return 1 ;;
+            esac
+            printf '%s=%s\n' "$key" "$value"
+        done
+    done
+}
+first=$(snapshot) || fail slots-unavailable
+second=$(snapshot) || fail slots-unavailable
+[ "$first" = "$second" ] || fail slots-changed
 # Не принимаем снимок, если режим или слот изменился при опросе.
 expect is-userspace no
 expect current-slot b
+printf '%s\n' "$first" | awk -F= '
+    {print}
+    /^slot-unbootable:/ {
+        split($1, parts, ":")
+        print "priority-range:" parts[2] "=" ($2=="yes" ? "0" : "1-15")
+    }'
+result=$(printf '%s\n' "$first" | sh "$(dirname "$0")/slots369.sh") || fail "slots-$result"
+[ "$result" = metadata-only ] || fail slots-unverified
+echo V370_SLOTS_OK
 echo V353_GETVAR_OK

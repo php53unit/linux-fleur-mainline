@@ -61,7 +61,7 @@ def diagnose(archive, image, serial, reports, timeout=180, sysfs=Path("/sys"), d
             result = subprocess.run(["sh", str(Path(__file__).with_name("fastboot353.sh")), serial],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             log(result.stdout.strip())
-            if result.returncode or not result.stdout.endswith("V353_GETVAR_OK\n"):
+            if result.returncode or not result.stdout.endswith("V370_SLOTS_OK\nV353_GETVAR_OK\n"):
                 raise RuntimeError("Профиль Fastboot не подтверждён")
             if location(bus, serial) != port or discover(tty):
                 raise RuntimeError("Устройство изменилось во время проверки")
