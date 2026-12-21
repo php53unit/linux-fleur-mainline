@@ -8,6 +8,13 @@ busybox --install -s /bin
 trap 'echo V349_ABORT; busybox poweroff -f' EXIT
 grep -q linux,dummy-virt /proc/device-tree/compatible
 insmod /miel-wmt-memory.ko
+# Наблюдение на модели не выдаёт разрешения на питание или запись.
+if test -f /model350.ko; then
+    test ! -d /sys/module/miel_gps348
+    insmod /model350.ko
+    rmmod model350
+    echo V350_OK
+fi
 insmod /miel-gps348.ko
 insmod /model349.ko
 for n in 1 2 3 4 5 6 7; do
