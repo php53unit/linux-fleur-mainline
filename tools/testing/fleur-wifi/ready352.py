@@ -37,7 +37,8 @@ PINS = {351: PIN, 367: "5412063b51f497f7893ddf53cde19be1b7caf52ac2044e23b42cc1b5
         401: "a34702b24ccb8440d011c15b2fbdb6f2793bd17b83ffe595f82e6e56730e5037",
         402: "9ff83c88f8bc009ada5d187db9bdc4de6d0c280d14ac077b579f776a3e1b9529",
         403: "a7fdb5409c4d2726d114c43e7f8b11f61a15471dd7b8ba697b60c9e0d24885b7",
-        404: "1bf27bc2df529a188f582319addb793b4b76711cec1c66f5945cdb1531dfbdeb"}
+        404: "1bf27bc2df529a188f582319addb793b4b76711cec1c66f5945cdb1531dfbdeb",
+        405: "c82d376d4d78ecd861d6bb84825e23a0969e37d57243b3c607941102fd395bd5"}
 
 
 def verify(image, base, version=351):
@@ -46,22 +47,22 @@ def verify(image, base, version=351):
     kernel, ram, dt = unpack(image)
     old_kernel, _, old_dt = unpack(base)
     cmd = base[64:576]
-    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404):
+    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405):
         # В v373 допустима только замена тайм-аута в обоих источниках.
         cmd = cmd.replace(b" panic=0 ", b" panic=5 ")
         old_dt = old_dt.replace(b" panic=0 ", b" panic=5 ")
     kernel_ok = kernel == old_kernel
-    if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404):
+    if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405):
         kernel_ok = hashlib.sha256(kernel).hexdigest() == (
             "4f9b584026481fc0a267dc14545391b0eb024d599e493fa8232ee93a212e0c0b")
     if not kernel_ok or dt != old_dt or image[64:576] != cmd:
         raise ValueError("Изменены ядро, DTB или параметры загрузки")
     files, _ = entries(gzip.decompress(ram))
-    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404):
+    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405):
         init = files["init"][1]
         if b"/bin/busybox sleep 90" not in init or b"/bin/busybox reboot -nf" not in init:
             raise ValueError("Нет лимита диагностики")
-    if version in (367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404):
+    if version in (367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405):
         # Формат отчёта общий, поэтому версию определяем до подключения USB.
         rule = files["check-memory"][1]
         if not all(x in rule for x in (b"mblock-*-SCP-reserved", b"000000009fc000000000000000300000",
@@ -152,7 +153,7 @@ def verify(image, base, version=351):
             raise ValueError("v391 init")
         if b"MIEL391 " not in files["report345"][1]:
             raise ValueError("v391 profile")
-    if version in (392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404):
+    if version in (392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405):
         for name in ("vcn390.ko", "prov391.ko", "miel-consys-preflight.ko",
                      "miel-spm-diag.ko", "miel-sspm-link.ko", "miel-sspm-ctrl.ko",
                      "miel-wifi-resources.ko"):
@@ -419,8 +420,8 @@ def verify(image, base, version=351):
                     "conn402.ko" in files or b"insmod /conn402.ko" in init or \
                     "conn403.ko" in files or b"insmod /conn403.ko" in init:
                 raise ValueError("v404 old module")
-            if files["conn404.ko"][1][:4] != b"\x7fELF":
-                raise ValueError("conn404.ko")
+            if files[f"conn{version}.ko"][1][:4] != b"\x7fELF":
+                raise ValueError(f"conn{version}.ko")
             if b"miel_pwrap_vcn33_switch" not in files["miel-pwrap.ko"][1] or \
                     b"miel_pwrap_vcn28_switch" not in files["miel-pwrap.ko"][1] or \
                     b"miel_pwrap_vcn393_switch" not in files["miel-pwrap.ko"][1] or \
@@ -440,12 +441,12 @@ def verify(image, base, version=351):
                 if len(files[name][1]) != size or \
                         hashlib.sha256(files[name][1]).hexdigest() != digest:
                     raise ValueError("v404 firmware hash")
-            if b"insmod /conn404.ko" not in init or \
-                    init.index(b"insmod /conn404.ko") < init.index(b"insmod /prov391.ko"):
+            if f"insmod /conn{version}.ko".encode() not in init or \
+                    init.index(f"insmod /conn{version}.ko".encode()) < init.index(b"insmod /prov391.ko"):
                 raise ValueError("v404 conn init")
             report = files["report345"][1]
-            if b"MIEL404 " not in report or \
-                    b"/sys/module/conn404/parameters/state" not in report:
+            if f"MIEL{version} ".encode() not in report or \
+                    f"/sys/module/conn{version}/parameters/state".encode() not in report:
                 raise ValueError("v404 profile")
     usb = files["usb-diag"][1]
     if not all(v in usb for v in (b"Miel v351 ACM", b"/run/frame345", b"/dev/ttyGS0")):

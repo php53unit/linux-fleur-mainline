@@ -33,7 +33,7 @@ def discover(root, usb_path=None):
 
 
 def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/dev"), usb_path=None, *, protocol=351):
-    if protocol not in (351, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404):
+    if protocol not in (351, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405):
         raise ValueError(protocol)
     if not directory.is_dir():
         raise NotADirectoryError(directory)
@@ -77,7 +77,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--timeout", type=int, default=120)
-    parser.add_argument("--protocol", type=int, choices=(351, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404), default=351)
+    parser.add_argument("--protocol", type=int, choices=(351, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405), default=351)
     args = parser.parse_args()
     try:
         result = collect(args.directory, args.timeout, protocol=args.protocol)

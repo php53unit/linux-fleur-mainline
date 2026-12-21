@@ -13,6 +13,12 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL405 "):
+        if re.search(rb" load=(?!unavailable$|blocked:[a-z0-9-]+$)", body):
+            body, count = re.subn(rb"(?<= emi=[0-9a-f]) emimap=[0-9a-f]{5}(?::[0-9a-f]{5}){3}(?= wc=)", b"", body)
+            if count != 1:
+                return False
+        body = b"MIEL404" + body[7:]
     if body.startswith(b"MIEL404 "):
         vcn = (rb"vcn=(?:unavailable|blocked:[a-z0-9-]+|view-fail|"
                rb"(?:ok|profile-fail) spm=[01]{2}:[0-9a-f]{2} "
@@ -664,7 +670,7 @@ def receive(fd, timeout=30, prefix=b""):
             if not data:
                 raise EOFError("Порт закрыт")
             lines = (pending + data).split(b"\n")
-            pending = lines.pop()[-1024:]
+            pending = lines.pop()[-2048:]
             for line in lines:
                 line = line.removesuffix(b"\r")
                 if line.startswith(prefix) and valid(line):
