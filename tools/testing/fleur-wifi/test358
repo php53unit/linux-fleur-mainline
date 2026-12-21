@@ -8,5 +8,6 @@ busybox mount -t sysfs sysfs /sys
 busybox grep -q linux,dummy-virt /proc/device-tree/compatible
 /model358
 if test -x /model359; then /model359; fi
+if test -x /model360; then /model360 </layout358; fi
 trap - EXIT
 busybox poweroff -f
