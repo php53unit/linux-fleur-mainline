@@ -13,6 +13,14 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL378 "):
+        if b" emi=snapshot " in body:
+            match = re.fullmatch(rb"(MIEL378 .+ apc29=[0-9a-f:]+) control31="
+                                 rb"(?:match|zero|mismatch|changed|invalid)( lock=.+)", body)
+            if not match:
+                return False
+            body = match[1] + match[2]
+        body = b"MIEL377" + body[7:]
     if body.startswith(b"MIEL377 "):
         # Дополнение обязательно только у полного снимка, порядок регионов фиксирован.
         if b" emi=snapshot " in body:

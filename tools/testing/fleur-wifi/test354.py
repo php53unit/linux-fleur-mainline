@@ -20,12 +20,12 @@ def require(condition):
 
 
 archive, image, *legacy = map(Path, sys.argv[1:])
-version = (351, 367, 373, 375, 377)[len(legacy)]
-protocol = version if version in (375, 377) else 351
+version = (351, 367, 373, 375, 377, 378)[len(legacy)]
+protocol = version if version in (375, 377, 378) else 351
 mock = Path("fixture/fastboot").resolve(strict=True)
 os.environ["PATH"] = f"{mock.parent}:/usr/bin:/bin"
 require(shutil.which("fastboot") == str(mock))
-frame = Path(f"received{version}.txt" if version in (375, 377) else "received345.txt").read_bytes()
+frame = Path(f"received{version}.txt" if version in (375, 377, 378) else "received345.txt").read_bytes()
 require(frame.startswith(f"MIEL{protocol} slot=B ".encode()) and b"emi=snapshot" in frame)
 
 with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:

@@ -39,6 +39,11 @@ static void report340(const struct emi_result *r, bool stable)
 }
 #endif
 
+#ifdef REPORT378
+#include <linux/arm-smccc.h>
+#include "control378.h"
+#endif
+
 #ifdef VIRT340
 #include "virt340.h"
 #else
@@ -54,6 +59,9 @@ static int inspect340(const struct miel_wmt_regions *dt)
 {
 	struct miel_wmt_regions before, after;
 	struct emi_result r;
+#ifdef REPORT378
+	struct control378 control = {};
+#endif
 	bool stable;
 
 	if (!confirm_read) {
@@ -65,10 +73,22 @@ static int inspect340(const struct miel_wmt_regions *dt)
 		pr_info("FLEUR340 stop=board-or-pools calls=0 power=untouched\n");
 		return -ENODEV;
 	}
+#ifdef REPORT378
+	/* Обрамляем существующие два прохода независимыми снимками AP. */
+	sample378(&control, read378, NULL);
+#endif
 	r = observe(&before, emi_mpu_smc_read, NULL);
+#ifdef REPORT378
+	if (r.complete)
+		sample378(&control, read378, NULL);
+#endif
 	stable = !miel_wmt_memory_get(&after) && !memcmp(&before, &after, sizeof(after)) &&
 		 board_ok();
+#ifdef REPORT378
+	report378(&control, &r, stable);
+#else
 	report340(&r, stable);
+#endif
 	return -EACCES;
 }
 #endif

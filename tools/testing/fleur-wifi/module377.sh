@@ -11,6 +11,10 @@ echo "ac954f7345a9d477d5f0b41a276096c6138f91a0efaa03983730d7ed2f578d2d  $dir/rea
 cp "$lab"/{lease342.h,context341.h,owner342.h,emi340.h,virt340.h,replay376.h} "$dir/"
 cp "$lab/miel-preflight339.c" "$dir/miel-observe351.c"
 printf 'obj-m := miel-observe351.o\nccflags-y += -DEMI340 -DEMI342 -DOBSERVE351 -DREPORT377\n' >"$dir/Makefile"
+if [[ ${4:-377} == 378 ]]; then
+    cp "$lab"/{control378.h,model378.h} "$dir/"
+    echo 'ccflags-y += -DREPORT378' >>"$dir/Makefile"
+fi
 if [[ $model != native ]]; then
     [[ $model =~ ^[0-4]$ ]]
     echo "ccflags-y += -DVIRT340 -DREPLAY376=$model" >>"$dir/Makefile"

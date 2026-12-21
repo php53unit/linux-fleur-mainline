@@ -10,8 +10,15 @@ grep -q 'calls=24 .*writes=0 power=untouched' report
 cat /run/frame345
 # Утрата строки, повтор, повреждение слова и отзыв сеанса скрывают все APC.
 cp report original
-for fault in missing repeat corrupt stale; do
+faults="missing repeat corrupt stale"
+if grep -q '^MIEL378 ' /run/frame345; then
+    grep -q 'control31=.* reads=8' report
+    faults="$faults control duplicate"
+fi
+for fault in $faults; do
     case "$fault" in
+        control) grep -v 'control31=' original >report ;;
+        duplicate) grep 'control31=' original >report; cat original >>report ;;
         missing) grep -v 'region=29 ' original >report ;;
         repeat) cat original original >report ;;
         corrupt) sed 's/apc1=/apc1=f/' original >report ;;
@@ -19,6 +26,6 @@ for fault in missing repeat corrupt stale; do
     esac
     /report345
     grep -Eq 'emi=(invalid|unread) ' /run/frame345
-    if grep -Eq ' apc| r29=' /run/frame345; then exit 1; fi
+    if grep -Eq ' apc| r29=| control31=' /run/frame345; then exit 1; fi
 done
 echo V377_REPORT_OK

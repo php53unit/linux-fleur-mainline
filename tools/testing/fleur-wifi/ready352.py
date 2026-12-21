@@ -1,4 +1,4 @@
-"""Локальная проверка конкретного артефакта v351, v367, v373, v375 или v377. Доступ к устройству не нужен."""
+"""Локальная проверка конкретного артефакта v351, v367, v373, v375, v377 или v378. Доступ к устройству не нужен."""
 import argparse
 import gzip
 import hashlib
@@ -13,7 +13,8 @@ PIN = "acfd95ba64c2b8e11c39710424e21d302e78550ad6a95e03a4d2f8cf0d9cb2f6"
 PINS = {351: PIN, 367: "5412063b51f497f7893ddf53cde19be1b7caf52ac2044e23b42cc1b5f4f1c48d",
         373: "8ecdeab7545147a54e9ff94879c2b716bcc5fc9b84a220f2a055b2b5df83ab6e",
         375: "ebe946d2464881d04760ff5f9b7888662786db3cedc400413affe0eaf2dcf414",
-        377: "692c0cc567f0043dec1ae789b5ffc9792f5b4881eccc9d2de93cf824e5fe6ea0"}
+        377: "692c0cc567f0043dec1ae789b5ffc9792f5b4881eccc9d2de93cf824e5fe6ea0",
+        378: "5db9a501fe4a16cbe7e27891eff25fe5b4db661aab6b207f659f599cfc906878"}
 
 
 def verify(image, base, version=351):
@@ -22,22 +23,22 @@ def verify(image, base, version=351):
     kernel, ram, dt = unpack(image)
     old_kernel, _, old_dt = unpack(base)
     cmd = base[64:576]
-    if version in (373, 375, 377):
+    if version in (373, 375, 377, 378):
         # В v373 допустима только замена тайм-аута в обоих источниках.
         cmd = cmd.replace(b" panic=0 ", b" panic=5 ")
         old_dt = old_dt.replace(b" panic=0 ", b" panic=5 ")
     kernel_ok = kernel == old_kernel
-    if version in (375, 377):
+    if version in (375, 377, 378):
         kernel_ok = hashlib.sha256(kernel).hexdigest() == (
             "4f9b584026481fc0a267dc14545391b0eb024d599e493fa8232ee93a212e0c0b")
     if not kernel_ok or dt != old_dt or image[64:576] != cmd:
         raise ValueError("Изменены ядро, DTB или параметры загрузки")
     files, _ = entries(gzip.decompress(ram))
-    if version in (373, 375, 377):
+    if version in (373, 375, 377, 378):
         init = files["init"][1]
         if b"/bin/busybox sleep 90" not in init or b"/bin/busybox reboot -nf" not in init:
             raise ValueError("Нет лимита диагностики")
-    if version in (367, 373, 375, 377):
+    if version in (367, 373, 375, 377, 378):
         # Формат отчёта общий, поэтому версию определяем до подключения USB.
         rule = files["check-memory"][1]
         if not all(x in rule for x in (b"mblock-*-SCP-reserved", b"000000009fc000000000000000300000",

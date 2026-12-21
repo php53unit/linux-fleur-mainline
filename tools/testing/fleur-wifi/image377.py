@@ -10,7 +10,9 @@ from lk355 import layout, require
 from ready352 import PINS
 
 source = Path(sys.argv[1]).read_bytes()
-require(sha256(source).hexdigest() == PINS[375], "v375")
+version = int(sys.argv[3]) if len(sys.argv) > 3 else 377
+previous = {377: 375, 378: 377}[version]
+require(sha256(source).hexdigest() == PINS[previous], "base")
 kernel, ram, dt = unpack(source)
 module = Path(sys.argv[2]).read_bytes()
 require(b"apc0=%08x apc1=%08x" in module and b"__arm_smccc_smc" in module, "native")
@@ -19,10 +21,23 @@ fields = files["miel-observe351.ko"][0]
 fields[6] = len(module)
 files["miel-observe351.ko"] = fields, module
 meta, report = files["report345"]
-start = report.index("# Выдаём только".encode())
-end = report.index(b'body="$body $emi', start)
-report = report[:start].replace(b"MIEL375 ", b"MIEL377 ") + (
-    Path(__file__).with_name("fields377").read_bytes() + report[end:])
+if version == 377:
+    start = report.index("# Выдаём только".encode())
+    end = report.index(b'body="$body $emi', start)
+    report = report[:start] + Path(__file__).with_name("fields377").read_bytes() + report[end:]
+else:
+    require(b"control31=%s reads=%u" in module, "control")
+    # Строка контроля относится к тому же сеансу, что и все три региона.
+    marker = b'            if ($1 ~ /^region='
+    require(report.count(marker) == 1, "parser")
+    report = report.replace(marker, b"""            if ($0 ~ /^control31=(match|zero|changed|invalid|mismatch) reads=8$/) {
+                if (count || done || control) bad=1
+                control=substr($1,11)
+            } else if ($1 ~ /^region=""")
+    report = report.replace(b"reason && count==3", b"reason && count==3 && control")
+    report = report.replace(b'words["region=29"]\n', b'words["region=29"], control\n')
+    report = report.replace(b'apc29=$8"', b'apc29=$8 control31=$9"')
+report = report.replace(f"MIEL{previous} ".encode(), f"MIEL{version} ".encode())
 subprocess.run(["dash", "-n"], input=report, check=True)
 meta[6] = len(report)
 files["report345"] = meta, report
@@ -32,7 +47,7 @@ blob = pack(source, kernel, ram, dt)
 layout(blob)
 require(unpack(blob) == [kernel, ram, dt], "components")
 require(entries(gzip.decompress(ram)) == (files, trailer), "archive")
-name = "boot-b-v377-wifi.img"
+name = f"boot-b-v{version}-wifi.img"
 Path(name).write_bytes(blob)
 Path("SHA256SUMS").write_text(f"{sha256(blob).hexdigest()}  {name}\n", encoding="ascii")
-print("V377_IMAGE_OK", len(blob), sha256(blob).hexdigest(), sha256(kernel).hexdigest())
+print(f"V{version}_IMAGE_OK", len(blob), sha256(blob).hexdigest(), sha256(kernel).hexdigest())
