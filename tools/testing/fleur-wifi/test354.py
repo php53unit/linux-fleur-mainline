@@ -1,5 +1,6 @@
 """Сквозная проверка на ПК с кадром QEMU, подменой fastboot и PTY."""
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 import os
 from pathlib import Path
 import pty
@@ -20,12 +21,15 @@ def require(condition):
 
 
 archive, image, *legacy = map(Path, sys.argv[1:])
-version = (351, 367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406)[len(legacy)]
-protocol = version if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406) else 351
+# Определяем версию по образу, чтобы для повторной проверки v408
+# не требовалось держать все старые образы в одном каталоге.
+digest = sha256(image.read_bytes()).hexdigest()
+version, = [v for v, pin in PINS.items() if digest == pin]
+protocol = version if version >= 375 else 351
 mock = Path("fixture/fastboot").resolve(strict=True)
 os.environ["PATH"] = f"{mock.parent}:/usr/bin:/bin"
 require(shutil.which("fastboot") == str(mock))
-frame = Path(f"received{version}.txt" if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406) else "received345.txt").read_bytes()
+frame = Path(f"received{protocol}.txt" if protocol != 351 else "received345.txt").read_bytes()
 require(frame.startswith(f"MIEL{protocol} slot=B ".encode()) and b"emi=snapshot" in frame)
 
 with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:

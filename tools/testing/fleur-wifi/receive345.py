@@ -13,6 +13,45 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL408 "):
+        match = re.fullmatch(
+            rb"MIEL408 (slot=B .+) smc408=([0-5]):([0-4]):"
+            rb"(absent|idle|conduit|control|gps|initial|lease|mismatch|order|set|partial|unproven|reject4)", body)
+        if not match:
+            return False
+        previous, calls, groups, state = match.groups()
+        counts = (int(calls), int(groups))
+        if not 0 <= counts[0] - counts[1] <= 1:
+            return False
+        if state in (b"absent", b"idle", b"conduit", b"initial") and counts != (0, 0):
+            return False
+        if state in (b"reject4", b"unproven") and counts != (5, 4):
+            return False
+        if state == b"set" and not (1 <= counts[0] <= 4 and counts[1] == counts[0] - 1):
+            return False
+        if state == b"partial" and not (1 <= counts[0] == counts[1] <= 3):
+            return False
+        if state != b"reject4" and re.search(rb" owner=(wlan0|quarantine):", previous):
+            return False
+        if b" owner=quarantine:" in previous and b" load=wlan-drain-fail " not in previous:
+            return False
+        body = b"MIEL407 " + previous
+    if body.startswith(b"MIEL407 "):
+        match = re.fullmatch(
+            rb"MIEL407 (slot=B .+) step=(none|miel-emi|miel-diag|wmt_build_in_adapter|"
+            rb"btif|wmt_drv|wmt_chrdev_wifi|wlan_drv_gen4m|conn405) "
+            rb"owner=(absent|(?:session|init|emi27|emi18|axi|conn|probe):-[1-9][0-9]{0,3}:0|"
+            rb"quarantine:-117:1|wlan0:0:1) scan=(skipped|error|ok:[0-9]{1,5})", body)
+        if not match:
+            return False
+        previous, step, owner, scan = match.groups()
+        if owner != b"absent" and step != b"conn405":
+            return False
+        if owner != b"wlan0:0:1" and scan != b"skipped":
+            return False
+        if owner == b"wlan0:0:1" and b" load=ok " not in previous:
+            return False
+        body = b"MIEL406 " + previous
     if body.startswith(b"MIEL406 "):
         pair = rb"(?:unknown|[0-9a-f]{8}:[0-9a-f]{8})"
         match = re.fullmatch(rb"(MIEL406 .+) axidbg=" + pair + b"/" + pair, body)

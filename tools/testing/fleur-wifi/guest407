@@ -1,0 +1,47 @@
+#!/bin/sh
+# Этот PID 1 добавляется только к CPIO гостя.
+export PATH=/bin:/usr/sbin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /run
+mode=$(cat /mode407)
+if test "$mode" = native; then insmod /refuse407.ko || exec poweroff -f; fi
+insmod /miel-wmt-memory.ko && insmod /vm-pmic.ko || exec poweroff -f
+# Параметры инъекции существуют только в модельных модулях.
+sed -e 's|    insmod "/$mod.ko"|    case "$mod" in miel-emi) insmod /miel-emi.ko $fault ;; conn405) insmod /conn405.ko $scenario ;; *) insmod "/$mod.ko" ;; esac|' \
+    -e 's/echo "scan=error"/echo "scan=skipped"/' -e '/^ip link set wlan0 up/,$d' /start407 >/run/check407
+fault= scenario=
+case "$mode" in
+    emi27) fault=fault407=1 ;;
+    lock) fault=fault407=2 ;;
+    replay) fault=fault407=3 ;;
+    gps) fault=fault407=4 ;;
+    control) fault=fault407=5 ;;
+    torn) fault=fault407=6 ;;
+    denied) fault=fault407=7 ;;
+    wrong) fault=fault407=8 ;;
+    changed) fault=fault407=9 ;;
+    emi18) fault=fault407=10 ;;
+    active) scenario=scenario=5 ;;
+    timeout) scenario=scenario=26 ;;
+    quarantine) scenario=scenario=86 ;;
+esac
+export fault scenario
+sh /run/check407
+echo "MIEL407 test=$mode rc=$?"
+if test -e /sys/class/net/wlan0; then
+    echo V407_NETDEV
+    ls -l /sys/class/net/wlan0/phy80211
+    /usr/sbin/iw dev wlan0 info
+fi
+if test -r /sys/module/conn405/parameters/wlan407; then
+    cat /sys/module/conn405/parameters/wlan407
+fi
+if cat /sys/module/miel_wmt_memory/parameters/regions >/dev/null 2>&1; then
+    echo V407_RESERVES_AVAILABLE
+else
+    echo V407_RESERVES_BLOCKED
+fi
+if /report345; then cat /run/frame345; fi
+poweroff -f

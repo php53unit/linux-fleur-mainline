@@ -19,6 +19,8 @@ if probe.count("!inherited") != 4:
 wrapper = '''#include <linux/mutex.h>
 #include "gen4m-live406.h"
 #include "axi-snapshot406.h"
+#include "stop-dma406.h"
+#include <linux/delay.h>
 
 static DEFINE_MUTEX(miel_live406_lock);
 static bool miel_live406_ready;
@@ -39,8 +41,35 @@ static int live_read_axi406(void *ctx, u32 off, u32 *value)
 	return 0;
 }
 
+static int live_dma_read406(void *ctx, u32 off, u32 *value)
+{
+	if (!CSRBaseAddress || g_u4CsrSize < off + sizeof(*value) ||
+	    off != MIEL_WFDMA_CFG406)
+		return -ENODEV;
+	*value = readl((u8 __iomem *)CSRBaseAddress + off);
+	return 0;
+}
+
+static int live_dma_write406(void *ctx, u32 off, u32 value)
+{
+	if (!CSRBaseAddress || g_u4CsrSize < off + sizeof(value) ||
+	    off != MIEL_WFDMA_CFG406)
+		return -ENODEV;
+	writel(value, (u8 __iomem *)CSRBaseAddress + off);
+	return 0;
+}
+
+static void live_dma_delay406(void *ctx)
+{
+	usleep_range(1000, 1500);
+}
+
 static int stop_live_axi406(const struct miel_gen4m_live406 *owner)
 {
+	const struct stop_dma406 dma = {
+		.read = live_dma_read406, .write = live_dma_write406,
+		.delay = live_dma_delay406,
+	};
 	struct axi_capture406 *snapshot = owner->axi_debug;
 	int ret;
 
@@ -49,6 +78,10 @@ static int stop_live_axi406(const struct miel_gen4m_live406 *owner)
 	if (snapshot && !owner->check(owner->ctx))
 		axi_snapshot406_read(&snapshot->before, live_read_axi406, NULL);
 	ret = owner->quiesce(owner->ctx);
+	if (!ret)
+		ret = owner->check(owner->ctx);
+	if (!ret)
+		ret = stop_dma406_run(&dma);
 	if (snapshot && !owner->check(owner->ctx))
 		axi_snapshot406_read(&snapshot->after, live_read_axi406, NULL);
 	return ret ?: owner->stopped(owner->ctx);
@@ -106,4 +139,10 @@ text = text.replace(marker, """
 		miel_live406_ready = true;
 	}
 """ + marker)
+if len(sys.argv) == 3:
+    marker = "static int stop_live_axi406("
+    fixture = Path(sys.argv[2]).read_text(encoding="utf-8")
+    if text.count(marker) != 1:
+        sys.exit("Не найдена точка включения тестового чтения")
+    text = text.replace(marker, fixture + "\n" + marker)
 path.write_text(text, encoding="utf-8")

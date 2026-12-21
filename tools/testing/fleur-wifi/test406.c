@@ -10,6 +10,7 @@
 #include "axi-drain406.h"
 #include "live-owner406.h"
 #include "axi-snapshot406.h"
+#include "stop-dma406.h"
 #include "rom-live406.h"
 
 struct trial406 {
@@ -251,6 +252,100 @@ static int check_axi_snapshot406(void)
 	return strcmp(buf, "axidbg=00001234:00000080/unknown") ? -EINVAL : 0;
 }
 
+int miel_gen4m_test_read_axi406(struct axi_snapshot406 *out);
+int miel_gen4m_test_stop_axi406(struct axi_capture406 *out);
+
+static bool axi_fixture;
+module_param(axi_fixture, bool, 0400);
+
+static int check_axi_fixture406(const struct miel_wmt_regions *pools, void *ctx)
+{
+	int (*read_axi)(struct axi_snapshot406 *out);
+	struct axi_snapshot406 sample = {};
+	struct axi_capture406 capture = {};
+	int (*stop_axi)(struct axi_capture406 *);
+	char report[43];
+	int ret;
+
+	read_axi = symbol_get(miel_gen4m_test_read_axi406);
+	if (!read_axi)
+		return -ENOENT;
+	ret = read_axi(&sample);
+	symbol_put(miel_gen4m_test_read_axi406);
+	if (ret || !sample.valid || sample.gals != 0x12345678 || sample.busy != 0xa5a50003)
+		return -EINVAL;
+	pr_info("V406_AXI_MMIO_READ gals=%08x busy=%08x\n", sample.gals, sample.busy);
+	stop_axi = symbol_get(miel_gen4m_test_stop_axi406);
+	if (!stop_axi)
+		return -ENOENT;
+	ret = stop_axi(&capture);
+	symbol_put(miel_gen4m_test_stop_axi406);
+	axi_snapshot406_format(report, sizeof(report), &capture);
+	if (ret || strcmp(report, "axidbg=12345678:a5a50003/12345678:a5a50003"))
+		return -EINVAL;
+	pr_info("V406_AXI_STOP_MMIO cfg=00100005:00100000 %s\n", report);
+	return 0;
+}
+
+struct stop_fixture406 {
+	u32 cfg;
+	unsigned int delays, writes;
+	bool stuck, ignore_write;
+};
+
+static int stop_read406(void *ctx, u32 off, u32 *value)
+{
+	struct stop_fixture406 *m = ctx;
+
+	if (off != MIEL_WFDMA_CFG406)
+		return -EINVAL;
+	*value = m->cfg;
+	return 0;
+}
+
+static int stop_write406(void *ctx, u32 off, u32 value)
+{
+	struct stop_fixture406 *m = ctx;
+
+	if (off != MIEL_WFDMA_CFG406 || (value & MIEL_WFDMA_EN406))
+		return -EINVAL;
+	m->writes++;
+	if (!m->ignore_write)
+		m->cfg = value;
+	return 0;
+}
+
+static void stop_delay406(void *ctx)
+{
+	struct stop_fixture406 *m = ctx;
+
+	if (++m->delays == 2 && !m->stuck)
+		m->cfg &= ~MIEL_WFDMA_BUSY406;
+}
+
+static int check_stop_dma406(void)
+{
+	const u32 initial = BIT(20) | MIEL_WFDMA_EN406 | MIEL_WFDMA_BUSY406;
+	struct stop_fixture406 m = { .cfg = initial };
+	const struct stop_dma406 io = {
+		.ctx = &m, .read = stop_read406, .write = stop_write406, .delay = stop_delay406,
+	};
+
+	if (stop_dma406_run(&io) || m.cfg != BIT(20) || m.writes != 1 || m.delays != 2)
+		return -EINVAL;
+	m = (struct stop_fixture406){ .cfg = initial, .stuck = true };
+	if (stop_dma406_run(&io) != -ETIMEDOUT || m.writes != 1 || m.delays != 100)
+		return -EINVAL;
+	m = (struct stop_fixture406){ .cfg = initial, .ignore_write = true };
+	if (stop_dma406_run(&io) != -EAGAIN || m.delays)
+		return -EINVAL;
+	m = (struct stop_fixture406){ .cfg = U32_MAX };
+	if (stop_dma406_run(&io) != -EIO || m.writes)
+		return -EINVAL;
+	pr_info("V406_WFDMA_STOP idle=ok timeout=blocked readback=checked\n");
+	return 0;
+}
+
 static int __init test406_init(void)
 {
 	const int expected[] = { 0, -EIO, -ETIMEDOUT, -EIO, -EUCLEAN };
@@ -264,7 +359,9 @@ static int __init test406_init(void)
 	    rom_live406_run(NULL, 0x1d1e, 0xf, 0) != -ENODATA)
 		return -EINVAL;
 	pr_info("V406_ROM_GATE stale=blocked provider=required\n");
-	if (check_axi_snapshot406() || check_axi_drain406() || check_dma406())
+	if (axi_fixture && miel_wmt_memory_session(check_axi_fixture406, NULL))
+		return -EINVAL;
+	if (check_stop_dma406() || check_axi_snapshot406() || check_axi_drain406() || check_dma406())
 		return -EINVAL;
 	if (live_guard && miel_wmt_memory_session(check_gen4m406, NULL))
 		return -EINVAL;

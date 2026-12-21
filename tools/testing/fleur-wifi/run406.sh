@@ -11,7 +11,13 @@ if [[ $# -ge 4 ]]; then emi_module=$(realpath -e "$4"); fi
 stage=
 if [[ $# -ge 6 ]]; then stage=$(realpath -e "$5"); pmic=$(realpath -e "$6"); fi
 cd "$out"
-if [[ ${7:-negative} == mmio || ${7:-negative} == live || ${7:-negative} == report ]]; then
+loader=()
+if [[ ${7:-negative} == axiread ]]; then
+    loader=(-device loader,addr=0x2401bc018,data=0x12345678,data-len=4
+            -device loader,addr=0x2401bc020,data=0xa5a50003,data-len=4
+            -device loader,addr=0x240104208,data=0x00100005,data-len=4)
+fi
+if [[ ${7:-negative} == mmio || ${7:-negative} == live || ${7:-negative} == report || ${7:-negative} == axiread ]]; then
     cp "$dt" axi.dtb
     fdtput -tx axi.dtb /wifi@18000000 reg 2 40100000 0 100000
     dt="$out/axi.dtb"
@@ -34,7 +40,7 @@ if report:
     Path("report345").write_bytes(files["report345"][1])
 Path("Image").write_bytes(gzip.decompress(kernel))
 PY
-cp "$lab"/{test406.c,probe406.h,lease406.h,lease342.h,owner406.h,handoff406.h,gen4m-live406.h,dma406.h,rom-live406.h,axi-drain406.h,live-owner406.h,axi-snapshot406.h} .
+cp "$lab"/{test406.c,probe406.h,lease406.h,lease342.h,owner406.h,handoff406.h,gen4m-live406.h,dma406.h,rom-live406.h,axi-drain406.h,live-owner406.h,axi-snapshot406.h,stop-dma406.h} .
 cp "$WMT406/miel-wmt-memory.h" .
 mkdir wmt pwrap
 cp "$WMT406"/{miel-wmt-memory.c,miel-wmt-memory.h,Makefile} wmt/
@@ -67,7 +73,7 @@ if /bin/busybox insmod /miel-wmt-memory.ko; then
             done
             if /bin/busybox insmod ./wlan_drv_gen4m.ko; then
                 test -n "$(/bin/busybox ls /sys/class/ieee80211)" || exec /bin/busybox poweroff -f
-                if test "$mode" = mmio || test "$mode" = live || test "$mode" = report; then
+                if test "$mode" = mmio || test "$mode" = live || test "$mode" = report || test "$mode" = axiread; then
                     test -L /sys/bus/platform/devices/CONNAC/driver || exec /bin/busybox poweroff -f
                     echo V406_AXI_BOUND
                 elif test "$mode" = fixed; then
@@ -75,8 +81,8 @@ if /bin/busybox insmod /miel-wmt-memory.ko; then
                     echo V406_AXI_UNBOUND
                 fi
                 echo V406_GEN4M_PHY_OK
-                if test "$mode" = live; then
-                    /bin/busybox insmod /test406.ko live_guard=1 || exec /bin/busybox poweroff -f
+                if test "$mode" = live || test "$mode" = axiread; then
+                    /bin/busybox insmod /test406.ko live_guard=1 "axi_fixture=$([ "$mode" = axiread ] && echo 1 || echo 0)" || exec /bin/busybox poweroff -f
                     tested=1
                     echo V406_GUEST_OK
                 fi
@@ -120,9 +126,10 @@ fi
 "$KDIR/usr/gen_init_cpio" -t 1797379200 guest.list | gzip -n >guest.gz
 timeout -k 3 60 qemu-system-aarch64 -L "$QEMU_SHARE" -cpu cortex-a55 -accel tcg \
     -smp 2 -m 8448M -nodefaults -display none -monitor none -serial stdio -nic none \
-    -kernel Image -machine virt,gic-version=3 -dtb "$dt" -initrd guest.gz \
+    "${loader[@]}" -kernel Image -machine virt,gic-version=3 -dtb "$dt" -initrd guest.gz \
     -append 'console=ttyAMA0 panic=-1 mem=8192M rdinit=/init androidboot.slot_suffix=_b' >guest.log 2>&1
 grep 'V406_ROM_GATE stale=blocked provider=required' guest.log
+grep 'V406_WFDMA_STOP idle=ok timeout=blocked readback=checked' guest.log
 grep 'V406_AXI_DEBUG axidbg=00001234:00000080/00000000:00000000' guest.log
 grep 'V406_AXI_DRAIN ack_only=blocked fresh_and_drained=accepted' guest.log
 grep 'V406_DMA stopped=verified busy=blocked drain=required' guest.log
@@ -162,4 +169,9 @@ fi
 
 if [[ ${7:-negative} == report ]]; then
     python3 -B "$lab/verify-report406.py" guest.log
+fi
+
+if [[ ${7:-negative} == axiread ]]; then
+    grep V406_AXI_MMIO_READ guest.log
+    grep V406_AXI_STOP_MMIO guest.log
 fi
