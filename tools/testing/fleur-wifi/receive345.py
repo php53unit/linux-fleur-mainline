@@ -13,6 +13,25 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL383 "):
+        # Полные слова передаются вместе; краткая сводка получается из них.
+        full = re.fullmatch(
+            rb"MIEL383 (slot=B .+) passive=ok raw=((?:[0-9a-f]{8}:){7}[0-9a-f]{8}) "
+            rb"mcu_reset=([01]) vcn18=([01]{3})", body)
+        if full:
+            prefix, raw, reset, vcn = full.groups()
+            words = [int(word, 16) for word in raw.split(b":")]
+            prot = (words[0] & 0x16000) | (words[2] & 0x40000)
+            ack = (words[1] & 0x16000) | (words[3] & 0x40000)
+            state = (b"ok spm=%d%d:%02x bus=%05x:%05x ccif_gated=%d mcu_reset=%s vcn18=%s" %
+                     ((words[5] >> 1) & 1, (words[6] >> 1) & 1, words[7] & 0x1f,
+                      prot, ack, (words[4] >> 24) & 1, reset, vcn))
+            body = b"MIEL381 " + prefix + b" passive=" + state
+        else:
+            short = re.fullmatch(rb"MIEL383 (slot=B .+) passive=(changed|unavailable)", body)
+            if not short:
+                return False
+            body = b"MIEL381 " + short[1] + b" passive=" + short[2]
     if body.startswith(b"MIEL381 "):
         # Поля одного снимка передаются вместе. Нестабильность не равна нулю.
         match = re.fullmatch(rb"MIEL381 (slot=B .+) passive=(?:unavailable|changed|"
