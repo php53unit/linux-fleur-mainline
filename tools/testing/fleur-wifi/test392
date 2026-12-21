@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd /run/miel-v344
+rc=0
+/once351 >result || rc=$?
+test "$rc" = 13
+dmesg | grep -E 'FLEUR34[02]' >report
+grep -q 'control31=match reads=8' report
+/report345
+cat /run/frame345
+echo V392_REPORT_OK

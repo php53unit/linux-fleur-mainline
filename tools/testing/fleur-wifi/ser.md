@@ -7223,3 +7223,78 @@ volt=1800000 en=0 v18=000 mods=1111
 [Разбор кадра](analyze391.py) печатает `V391_LIVE_OK vcn=ok prof=ok
 v18=000 spm=00:12 bus=00000:50000 ccif=0 rst=1 prov=ok dev=11
 gate=1fff preg=1 volt=1800000 en=0 mods=1111`.
+
+
+## v392
+
+Загрузка реальных модулей SSPM и проверка привязки поставщика VCN18
+без включения регулятора. VCN18, CONNSYS, WLAN и EMI не включались;
+записей в PMIC, SPM, SSPM и INFRA не было. Прошит только boot_b, слот A
+не трогался.
+
+Образ v392 собран из v391: временная заглушка sspm391 удалена, в init
+добавлены miel-sspm-link и miel-sspm-ctrl. Порядок выбран по зависимостям
+модулей: vcn390, miel-consys-preflight, miel-spm-diag, miel-charger,
+miel-adc, miel-lvts, miel-freq, затем проверка режима CPU, после неё
+miel-sspm-link, miel-sspm-ctrl, miel-wifi-resources и prov391. Модуль
+sspm-ctrl требует рабочий драйвер miel-div и все восемь CPU, поэтому
+загружается только после miel-freq и термальной проверки. В отчёт
+добавлено поле sspm из /sys/bus/platform/devices/10400000.sspm/status,
+протокол кадра — MIEL392.
+
+### Проверка на ПК
+
+```sh
+bash run392.sh "$build351" "$boot65" "$image391" "$out" "$archive65" \
+    "$image367" "$image373" "$image375" "$image377" "$image378" \
+    "$image381" "$image383" "$image384" "$image385" "$image386" \
+    "$image387" "$image388" "$image389" "$image390"
+```
+
+Образ занимает `18520064` байт, SHA-256
+`1996bb2ec08ac618ab12a9442b33a9241bc2b51570f05905d8c3072fb89cdb5e`.
+Проходят V392_IMAGE_OK, V352_IMAGE_OK, V392_SYMBOLS_OK (9 модулей в
+порядке загрузки), V392_REPORT_OK, [сверка кадров](compare392.py) с
+двумя кадрами, V392_FIELDS_OK, V354_FLOW_OK и QEMU_V392_OK. На ПК
+устройств SSPM и VCN18 нет, поэтому кадры содержат штатные значения
+`vcn=unavailable prov=unavailable mods=0000 sspm=missing:0:0:0`;
+дополнительно проверяется отказ укороченного поля sspm.
+
+### Показания телефона
+
+```text
+vcn=ok spm=00:12 bus=00000:50000 ccif=0 rst=1 v18=000 wmt=5:6
+prof=ok xo=3:630 raw=0000:0000:0001:0000:0c00:4edd
+prov=ok spm=0 dev=11 gate=1fff rst=0 vcn=1 wifi=1 reg=1
+volt=1800000 en=0 v18=000 mods=1111 sspm=present:-61:0:0
+```
+
+* `mods=1111` подтверждает загрузку miel-consys-preflight,
+  miel-spm-diag, miel-wifi-resources и prov391; модули SSPM отражены
+  отдельным полем sspm.
+* `sspm=present:-61:0:0` означает, что платформенное устройство
+  `10400000.sspm` привязано к реальному miel-sspm-ctrl, его статус:
+  `registered=1 resources=17 irq=6 irq_claimed=0 owner=internal mapped=0
+  rc=-61 blocked=0 sent=0 ... pmic_tx=0 rf_allowed=0`. Код -61 —
+  `-ENODATA` от owner_check: в этой невиртуальной сборке `owner.live`
+  не заполняется независимыми фактами владельца. Handshake остановился
+  на owner_take до prepare и exchange, почтовые ящики и регистры не
+  трогались, `mapped=0 sent=0 blocked=0`.
+* Привязка реального sspm-ctrl снимает ожидание fw_devlink, поэтому
+  miel-wifi-resources теперь загружается без заглушки, а prov391
+  подтверждает привязку поставщика и потребителя (`spm=0 dev=11
+  gate=1fff rst=0 vcn=1 wifi=1 reg=1 volt=1800000 en=0 v18=000`).
+* Кадр VCN18 не изменился: SPM-домен в 00:12, шина `00000:50000`,
+  CCIF открыт, сброс MCU удерживается, VCN18 выключен. Реальных
+  записей в PMIC, SPM, SSPM и INFRA не было; CONNSYS и WLAN не
+  запускались.
+
+Загрузка и привязка реального контроллера SSPM на железе подтверждены.
+Сам handshake не выполнялся: для него нужны заполненные факты владельца
+и канал PMIC, что требует отдельного согласованного этапа. Результат не
+является допуском к CONNSYS или WLAN.
+
+[Разбор кадра](analyze392.py) печатает `V392_LIVE_OK vcn=ok prof=ok
+v18=000 spm=00:12 bus=00000:50000 ccif=0 rst=1 prov=ok dev=11
+gate=1fff preg=1 volt=1800000 en=0 mods=1111
+sspm=present:-61:0:0`.
