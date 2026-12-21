@@ -11,5 +11,6 @@ if test -x /model359; then /model359; fi
 if test -x /model360; then /model360 </layout358; fi
 if test -x /model361; then /model361 </layout358; fi
 if test -x /model362; then /model362 </layout358; fi
+if test -x /model363; then /model363 </layout358; fi
 trap - EXIT
 busybox poweroff -f

@@ -7,7 +7,7 @@ base=$(realpath -e "$2")
 out=$(realpath -e "$3")
 lk=$(realpath -e "$4")
 mode=${5:-358}
-[[ "$mode" == 358 || "$mode" == 359 || "$mode" == 360 || "$mode" == 361 || "$mode" == 362 ]]
+[[ "$mode" == 358 || "$mode" == 359 || "$mode" == 360 || "$mode" == 361 || "$mode" == 362 || "$mode" == 363 ]]
 bash "$lab/run357.sh" "$1" "$2" "$3" "$4"
 cd "$out"
 python3 -B "$lab/lk358.py" "$lk" "$base/boot-b-v351-wifi.img"
