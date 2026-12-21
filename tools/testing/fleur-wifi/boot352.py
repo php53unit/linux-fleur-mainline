@@ -50,6 +50,7 @@ def record(name, fields, data):
 
 def pack(source, kernel, ram, dt):
     header = bytearray(source[:2048])
+    struct.pack_into("<I", header, 8, len(kernel))
     struct.pack_into("<I", header, 16, len(ram))
     # Идентификатор boot v2 включает размеры пустых second и recovery_dtbo.
     digest = sha1()

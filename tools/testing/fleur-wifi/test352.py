@@ -3,6 +3,7 @@ import hashlib
 import os
 from pathlib import Path
 import pty
+import sys
 import tempfile
 import termios
 import time
@@ -33,7 +34,8 @@ else:
     raise RuntimeError("Принят чужой образ")
 
 frame = Path("received345.txt").read_bytes()
-require(frame.startswith(b"MIEL351 ") and b"emi=snapshot" in frame)
+protocol = 375 if sys.argv[1:] == ["375"] else 351
+require(frame.startswith(f"MIEL{protocol} ".encode()) and b"emi=snapshot" in frame)
 with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     work = Path(tmp)
     root, dev, usb = work / "sys", work / "dev", work / "usb"
@@ -62,7 +64,7 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
         return master, slave
 
     first, old = connect()
-    future = pool.submit(collect, work, 10, root, dev)
+    future = pool.submit(collect, work, 10, root, dev, protocol=protocol)
     (usb / "product").write_text(USB["product"])
     wait_raw(old)
     os.write(first, frame[:16])

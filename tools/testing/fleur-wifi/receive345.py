@@ -13,6 +13,13 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL375 "):
+        # Нельзя смешивать данные разных снимков или принимать половину пары.
+        match = re.fullmatch(rb"MIEL375 (slot=B .+) (?:wdt_mode=unknown wdt_length=unknown|"
+                             rb"wdt_mode=[0-9a-f]{8} wdt_length=[0-9a-f]{8})", body)
+        if not match:
+            return False
+        body = b"MIEL351 " + match[1]
     if body.startswith(b"MIEL348 "):
         if body.endswith(b" stop=gps-owner-absent"):
             return bool(re.fullmatch(rb"MIEL348 slot=B errno=61 wmt=1 log=1 emi=unread r27=unknown r18=unknown lock=unknown gps_dt=(absent|[01]{2}) gps=unknown dma=unknown stop=gps-owner-absent", body))
@@ -55,7 +62,7 @@ def receive(fd, timeout=30, prefix=b""):
             if not data:
                 raise EOFError("Порт закрыт")
             lines = (pending + data).split(b"\n")
-            pending = lines.pop()[-256:]
+            pending = lines.pop()[-512:]
             for line in lines:
                 line = line.removesuffix(b"\r")
                 if line.startswith(prefix) and valid(line):

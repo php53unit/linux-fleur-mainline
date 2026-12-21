@@ -20,6 +20,8 @@ mkdir -p v343/vm v343/guest351
 cp "$base/v343/vm/virt.dtb" v343/vm/
 cp "$base/v343/guest351/miel-observe351.ko" v343/guest351/
 cp "$base/once351" .
-bash "$lab/check344.sh" "$out" 351
-python3 -B "$lab/test352.py"
+protocol=351
+if [[ $version == 375 ]]; then protocol=375; fi
+bash "$lab/check344.sh" "$out" "$protocol"
+python3 -B "$lab/test352.py" "$protocol"
 echo QEMU_V352_OK

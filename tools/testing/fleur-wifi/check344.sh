@@ -8,7 +8,7 @@ opts=(-L "$QEMU_SHARE" -cpu cortex-a55 -accel tcg -smp 2 -m 8448M -nodefaults
 args='console=ttyAMA0 panic=-1 mem=8192M'
 # Дополнительный init существует только в виртуальной машине.
 printf 'file /test344 %s/test344 0700 0 0\n' "$lab" >extra.list
-if [[ ${2:-344} == 351 ]]; then
+if [[ ${2:-344} == 351 || ${2:-344} == 375 ]]; then
     cat >>extra.list <<EOF
 file /test351 $lab/test351 0700 0 0
 file /guest351.ko $PWD/v343/guest351/miel-observe351.ko 0600 0 0
@@ -46,10 +46,10 @@ grep 'MIEL-SD RAM_FALLBACK' fallback.log
 grep -q "MIEL-USB INIT" fallback.log
 if grep -E 'MIEL344|MIEL-WMT' fallback.log; then exit 1; fi
 if grep -E 'V344_ABORT|Unknown symbol|Kernel panic|BUG:|WARNING: CPU|Oops:|Call trace:|invalid module format|wlan_drv_gen4m' B.log DUPLICATE.log fallback.log; then exit 1; fi
-if [[ ${2:-344} == 351 ]]; then
+if [[ ${2:-344} == 351 || ${2:-344} == 375 ]]; then
     grep V351_REPORT_OK B.log
     grep 'V340 cases=12' B.log
-    python3 -B "$lab/test345.py" 351
+    python3 -B "$lab/test345.py" "$2"
     echo QEMU_V351_OK
 elif [[ ${2:-344} == 348 ]]; then
     grep V348_PROVIDER_OK B.log

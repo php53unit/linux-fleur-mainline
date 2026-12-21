@@ -1,4 +1,4 @@
-"""Ожидание USB ACM с протоколом MIEL351 и сохранение проверенного кадра."""
+"""Ожидание USB ACM с протоколом MIEL351 или MIEL375 и сохранение проверенного кадра."""
 import argparse
 import errno
 import os
@@ -32,7 +32,9 @@ def discover(root, usb_path=None):
     return ports[0] if ports else None
 
 
-def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/dev"), usb_path=None):
+def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/dev"), usb_path=None, *, protocol=351):
+    if protocol not in (351, 375):
+        raise ValueError(protocol)
     if not directory.is_dir():
         raise NotADirectoryError(directory)
     deadline = time.monotonic() + timeout
@@ -47,7 +49,7 @@ def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/
                 # После переподключения номер tty может быть назначен другому устройству.
                 if os.fstat(fd).st_rdev != port[1] or discover(root, usb_path) != port:
                     raise OSError(errno.ENODEV, "Порт изменился")
-                frame = receive(fd, deadline - time.monotonic(), b"MIEL351 ")
+                frame = receive(fd, deadline - time.monotonic(), f"MIEL{protocol} ".encode())
             finally:
                 os.close(fd)
         except (OSError, termios.error, EOFError) as exc:
@@ -56,7 +58,7 @@ def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/
                 raise
             time.sleep(.1)
             continue
-        with tempfile.NamedTemporaryFile(dir=directory, prefix="miel351-", suffix=".txt",
+        with tempfile.NamedTemporaryFile(dir=directory, prefix=f"miel{protocol}-", suffix=".txt",
                                          delete=False) as output:
             output.write(frame + b"\n")
             # Устройство может перезагрузиться сразу после отправки кадра.
@@ -68,16 +70,17 @@ def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/
         finally:
             os.close(directory_fd)
         return Path(output.name)
-    raise TimeoutError("Не получен кадр MIEL351")
+    raise TimeoutError(f"Не получен кадр MIEL{protocol}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--protocol", type=int, choices=(351, 375), default=351)
     args = parser.parse_args()
     try:
-        result = collect(args.directory, args.timeout)
+        result = collect(args.directory, args.timeout, protocol=args.protocol)
     except (OSError, RuntimeError, termios.error) as exc:
         parser.exit(1, f"{exc}\n")
     print(result)

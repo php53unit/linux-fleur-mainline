@@ -20,12 +20,13 @@ def require(condition):
 
 
 archive, image, *legacy = map(Path, sys.argv[1:])
-version = (351, 367, 373)[len(legacy)]
+version = (351, 367, 373, 375)[len(legacy)]
+protocol = 375 if version == 375 else 351
 mock = Path("fixture/fastboot").resolve(strict=True)
 os.environ["PATH"] = f"{mock.parent}:/usr/bin:/bin"
 require(shutil.which("fastboot") == str(mock))
-frame = Path("received345.txt").read_bytes()
-require(frame.startswith(b"MIEL351 slot=B ") and b"emi=snapshot" in frame)
+frame = Path("received375.txt" if version == 375 else "received345.txt").read_bytes()
+require(frame.startswith(f"MIEL{protocol} slot=B ".encode()) and b"emi=snapshot" in frame)
 
 with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     work = Path(tmp).resolve()
@@ -71,7 +72,7 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     for case in ("failed_a", "exhausted", "drift"):
         reject(case, image, 1, RuntimeError)
     reject("normal", image, .05, TimeoutError)
-    require(not list(work.glob("miel354-*/miel351-*")))
+    require(not list(work.glob(f"miel354-*/miel{protocol}-*")))
 
     def wait_for_acm():
         previous = set(work.glob("miel354-*"))
@@ -111,14 +112,17 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
         time.sleep(.02)
     else:
         raise RuntimeError("Не открыт PTY")
-    os.write(master, frame)
+    # Кадр v375 длиннее прежнего буфера приёма в 256 байт.
+    os.write(master, frame[:-3])
+    time.sleep(.05)
+    os.write(master, frame[-3:])
     report = accepted.result(timeout=5)
     os.close(master)
     os.close(slave)
     require(report.read_bytes() == frame)
     status = (report.parent / "status.txt").read_text()
     require(f"sha256={PINS[version]} image=v{version}" in status)
-    require(f"запуск v{version} " in status and "protocol=MIEL351" in status)
+    require(f"запуск v{version} " in status and f"protocol=MIEL{protocol}" in status)
     fields = [f"slot-{key}:{slot}" for slot in "ab"
               for key in ("successful", "unbootable", "retry-count")]
     require("V370_SLOTS_OK" in status and "priority-range:a=1-15" in status)
@@ -127,6 +131,6 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
         "product", "is-userspace", "current-slot", "unlocked", "slot-count",
         "has-slot:boot", "partition-size:boot_b", "version-bootloader", *fields, *fields, "is-userspace", "current-slot"])
     require(report.parent.stat().st_mode & 0o777 == 0o700)
-    require(len(list(work.glob("miel354-*/miel351-*"))) == 1)
+    require(len(list(work.glob(f"miel354-*/miel{protocol}-*"))) == 1)
     require(all("fixture353" not in p.read_text() for p in work.glob("miel354-*/status.txt")))
 print("V354_FLOW_OK image=blocked slot=blocked timeout=blocked wrong_port=blocked capture=1")
