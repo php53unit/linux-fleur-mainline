@@ -13,13 +13,15 @@ USB = {"idVendor": "1d6b", "idProduct": "0104", "manufacturer": "Miel lab",
        "product": "Miel v351 ACM"}
 
 
-def discover(root):
+def discover(root, usb_path=None):
     ports = []
     for tty in root.glob("ttyACM[0-9]*"):
         try:
             for parent in (tty / "device").resolve(strict=True).parents:
                 if (parent / "idVendor").exists():
                     if all((parent / k).read_text().strip() == v for k, v in USB.items()):
+                        if usb_path is not None and parent != usb_path:
+                            raise RuntimeError("ACM появился на другом USB-порту")
                         major, minor = map(int, (tty / "dev").read_text().split(":"))
                         ports.append((tty.name, os.makedev(major, minor)))
                     break
@@ -30,12 +32,12 @@ def discover(root):
     return ports[0] if ports else None
 
 
-def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/dev")):
+def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/dev"), usb_path=None):
     if not directory.is_dir():
         raise NotADirectoryError(directory)
     deadline = time.monotonic() + timeout
     while (left := deadline - time.monotonic()) > 0:
-        port = discover(root)
+        port = discover(root, usb_path)
         if not port:
             time.sleep(min(.2, left))
             continue
@@ -43,7 +45,7 @@ def collect(directory, timeout=120, root=Path("/sys/class/tty"), devices=Path("/
             fd = os.open(devices / port[0], os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
             try:
                 # После переподключения номер tty может быть назначен другому устройству.
-                if os.fstat(fd).st_rdev != port[1] or discover(root) != port:
+                if os.fstat(fd).st_rdev != port[1] or discover(root, usb_path) != port:
                     raise OSError(errno.ENODEV, "Порт изменился")
                 frame = receive(fd, deadline - time.monotonic(), b"MIEL351 ")
             finally:

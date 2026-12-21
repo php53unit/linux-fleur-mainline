@@ -1,0 +1,105 @@
+"""Сквозная проверка на ПК с кадром QEMU, подменой fastboot и PTY."""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import pty
+import shutil
+import sys
+import tempfile
+import termios
+import time
+
+from collect352 import USB
+from diagnose354 import diagnose
+
+
+def require(condition):
+    if not condition:
+        raise RuntimeError("Нарушена последовательность v354")
+
+
+archive, image = map(Path, sys.argv[1:])
+mock = Path("fixture/fastboot").resolve(strict=True)
+os.environ["PATH"] = f"{mock.parent}:/usr/bin:/bin"
+require(shutil.which("fastboot") == str(mock))
+frame = Path("received345.txt").read_bytes()
+require(frame.startswith(b"MIEL351 slot=B ") and b"emi=snapshot" in frame)
+
+with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
+    work = Path(tmp).resolve()
+    devices = work / "dev"
+    devices.mkdir()
+    port = work / "bus/usb/devices/1-2"
+    port.mkdir(parents=True)
+    (port / "serial").write_text("fixture353")
+    trace = work / "trace"
+    os.environ["TRACE"] = str(trace)
+    bad = work / "wrong.img"
+    bad.write_bytes(b"bad")
+
+    def run(case, target, timeout):
+        os.environ["CASE"] = case
+        return diagnose(archive, target, "fixture353", work, timeout, work, devices)
+
+    def reject(case, target, timeout, error):
+        trace.unlink(missing_ok=True)
+        try:
+            run(case, target, timeout)
+        except error:
+            return
+        raise RuntimeError(f"Пропущена ошибка {case}")
+
+    reject("normal", bad, 1, ValueError)
+    require(not trace.exists())
+    reject("slot", image, 1, RuntimeError)
+    require(trace.read_text().splitlines() == ["product", "is-userspace", "current-slot"])
+    reject("normal", image, .05, TimeoutError)
+    require(not list(work.glob("miel354-*/miel351-*")))
+
+    def wait_for_acm():
+        previous = set(work.glob("miel354-*"))
+        future = pool.submit(run, "normal", image, 8)
+        for _ in range(300):
+            for folder in set(work.glob("miel354-*")) - previous:
+                status = folder / "status.txt"
+                if status.exists() and "V354_WAIT_ACM" in status.read_text():
+                    return future
+            time.sleep(.02)
+        raise RuntimeError("Нет перехода к ACM")
+
+    tty = work / "class/tty/ttyACM2"
+    tty.mkdir(parents=True)
+    master, slave = pty.openpty()
+    number = os.fstat(slave).st_rdev
+    (tty / "dev").write_text(f"{os.major(number)}:{os.minor(number)}")
+    (devices / tty.name).symlink_to(os.ttyname(slave))
+
+    def attach(parent):
+        interface = parent / "interface"
+        interface.mkdir(parents=True)
+        for name, value in USB.items():
+            (parent / name).write_text(value)
+        (tty / "device").symlink_to(interface)
+
+    rejected = wait_for_acm()
+    attach(port.with_name("1-3"))
+    require(isinstance(rejected.exception(timeout=5), RuntimeError))
+    (tty / "device").unlink()
+    accepted = wait_for_acm()
+    (port / "serial").unlink()
+    attach(port)
+    for _ in range(200):
+        if not termios.tcgetattr(slave)[3] & termios.ICANON:
+            break
+        time.sleep(.02)
+    else:
+        raise RuntimeError("Не открыт PTY")
+    os.write(master, frame)
+    report = accepted.result(timeout=5)
+    require(report.read_bytes() == frame)
+    require(report.parent.stat().st_mode & 0o777 == 0o700)
+    require(len(list(work.glob("miel354-*/miel351-*"))) == 1)
+    require(all("fixture353" not in p.read_text() for p in work.glob("miel354-*/status.txt")))
+    os.close(master)
+    os.close(slave)
+print("V354_FLOW_OK image=blocked slot=blocked timeout=blocked wrong_port=blocked capture=1")
