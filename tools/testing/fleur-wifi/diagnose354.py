@@ -1,4 +1,4 @@
-"""Проверка v351, v367, v373, v375, v377, v378, v381, v383, v384, v385, v386, v387, v388, v389 или v390, опрос Fastboot и ожидание отчёта на том же USB-порту."""
+"""Проверка v351, v367, v373, v375, v377, v378, v381, v383, v384, v385, v386, v387, v388, v389, v390 или v391, опрос Fastboot и ожидание отчёта на том же USB-порту."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -66,7 +66,7 @@ def diagnose(archive, image, serial, reports, timeout=180, sysfs=Path("/sys"), d
             if location(bus, serial) != port or discover(tty):
                 raise RuntimeError("Устройство изменилось во время проверки")
             log(f"V354_WAIT_ACM Ожидается внешний запуск v{version} на том же USB-порту")
-            protocol = version if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390) else 351
+            protocol = version if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391) else 351
             report = collect(session, timeout, tty, devices, port, protocol=protocol)
             log(f"V354_CAPTURE_OK file={report.name} protocol=MIEL{protocol}")
             return report

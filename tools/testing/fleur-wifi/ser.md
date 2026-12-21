@@ -7150,3 +7150,76 @@ prof=ok xo=3:630 raw=0000:0000:0001:0000:0c00:4edd
 [Разбор кадра](analyze390.py) печатает `V390_LIVE_OK vcn=ok spm=00:12
 bus=00000:50000 ccif=0 rst=1 v18=000 wmt=5:6 prof=ok xo=3:630
 raw=0000:0000:0001:0000:0c00:4edd`.
+
+
+## v391
+
+Проверка привязки поставщика VCN18 без включения регулятора. VCN18,
+CONNSYS, WLAN и EMI не включались; записей в PMIC, SPM и INFRA не было.
+Прошит только boot_b, слот A не трогался.
+
+В образ добавлены существующие модули miel-consys-preflight,
+miel-spm-diag и miel-wifi-resources, а также [prov391](prov391.c).
+Первая проверка без заглушки показала, что supply_probe и регистрация
+трёх регуляторов проходят, но miel-wifi-resources не загружается:
+wifi_probe не вызывался из-за device link fw_devlink на узел
+/sspm@10400000, у которого не было привязанного драйвера. Для проверки
+самой привязки поставщика добавлен [sspm391](sspm391.c) — временный
+platform-драйвер с пустым probe на compatible xiaomi,miel-v23-sspm.
+Он только связывает устройство SSPM, не отображает регистры, не
+обращается к mailbox и не отправляет IPI.
+
+[prov391](prov391.c) проверяет узлы и platform-устройства, условия gate
+(включая дочерние vcn18/vcn28/vcn33), снимок SCPSYS через
+miel_scpsys_snapshot, получение reset-контроля, привязку драйверов
+miel-vcn и miel-wifi-resources, наличие регулятора vcn18 через
+regulator_get_optional, его напряжение и is_enabled. Включение
+regulator_enable не выполняется.
+
+### Проверка на ПК
+
+```sh
+bash run391.sh "$build351" "$boot65" "$image390" "$out" "$archive65" \
+    "$image367" "$image373" "$image375" "$image377" "$image378" \
+    "$image381" "$image383" "$image384" "$image385" "$image386" \
+    "$image387" "$image388" "$image389"
+```
+
+Образ занимает `18522112` байт, SHA-256
+`fd173e8ded257155ed18077c121310008428d82b57323d077c3e7dad37984ecc`.
+Проходят V391_IMAGE_OK, V352_IMAGE_OK, V391_SYMBOLS_OK (8 модулей),
+V391_REPORT_OK, [сверка кадров](compare391.py) с 12 кадрами и 11
+сценариями ([mock391.h](mock391.h)), V391_FIELDS_OK, V354_FLOW_OK и
+QEMU_V391_OK. Сценарии покрывают привязку, отсутствие поставщика или
+потребителя, отсутствие регулятора, неверное напряжение, включённый
+регулятор, ошибки PMIC/SCPSYS и блокировки платы и узлов.
+
+### Показания телефона
+
+```text
+vcn=ok spm=00:12 bus=00000:50000 ccif=0 rst=1 v18=000 wmt=5:6
+prof=ok xo=3:630 raw=0000:0000:0001:0000:0c00:4edd
+prov=ok spm=0 dev=11 gate=1fff rst=0 vcn=1 wifi=1 reg=1
+volt=1800000 en=0 v18=000 mods=1111
+```
+
+* `mods=1111` подтверждает загрузку miel-consys-preflight,
+  miel-spm-diag, miel-wifi-resources и prov391; sspm391 загружен
+  отдельно как заглушка device link.
+* `spm=0`, `dev=11`, `gate=1fff`, `rst=0` означают успешный снимок
+  SCPSYS, наличие обоих platform-устройств, прохождение всех 13 условий
+  gate (включая vcn18/vcn28/vcn33) и успешное получение reset-контроля.
+* `vcn=1 wifi=1 reg=1 volt=1800000 en=0 v18=000`: драйверы miel-vcn и
+  miel-wifi-resources привязаны, регулятор vcn18 найден, его напряжение
+  1.8 В, он выключен; VCN18, SPM-домен, защита шин и сброс остались
+  в исходном состоянии.
+
+Привязка поставщика и потребителя VCN18 подтверждена без включения.
+Настоящий контроллер SSPM и канал PMIC не загружались; заглушка не
+подтверждает их работу. Включение VCN18 через regulator_enable/change50
+потребует реального SSPM handshake и отдельного решения. Результат не
+является допуском к CONNSYS или WLAN.
+
+[Разбор кадра](analyze391.py) печатает `V391_LIVE_OK vcn=ok prof=ok
+v18=000 spm=00:12 bus=00000:50000 ccif=0 rst=1 prov=ok dev=11
+gate=1fff preg=1 volt=1800000 en=0 mods=1111`.
