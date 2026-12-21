@@ -16,7 +16,7 @@ static int held342(const struct miel_wmt_regions *pools, void *arg)
 	rc = context341(dt);
 	if (rc)
 		return rc;
-#if defined(GPS343) && defined(VIRT340)
+#if defined(GPS343) && defined(VIRT340) && !defined(TEST348)
 	rc = test343(dt);
 #elif defined(GPS343)
 	rc = live343(dt);
@@ -85,6 +85,11 @@ static int inspect342(struct miel_wmt_regions *dt)
 #endif
 	rc = miel_wmt_memory_session(held342, dt);
 #ifdef VIRT340
+#ifdef TEST348
+	pr_info("FLEUR342 session-rc=%d iomem=untouched power=untouched\n", rc);
+	if (rc == -ENODATA)
+		return rc;
+#endif
 	if (rc != -EACCES || miel_wmt_memory_session(race342, NULL))
 		return -EINVAL;
 	pr_info("MIEL19 V342 pools=2 nested=blocked worker=blocked retry=ok iomem=untouched power=denied\n");

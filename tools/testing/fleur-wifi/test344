@@ -28,6 +28,7 @@ else
         cat /run/frame345
         if test -x /test346; then /test346; fi
         if test -x /test347; then /test347; fi
+        if test -x /test348; then /test348; fi
     fi
     rmmod miel_wmt_memory
     echo V344_B_OK

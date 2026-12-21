@@ -66,6 +66,6 @@ static int live343(const struct miel_wmt_regions *dt)
 	return rc;
 }
 
-#ifdef VIRT340
+#if defined(VIRT340) && !defined(TEST348)
 #include "virt343.h"
 #endif

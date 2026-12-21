@@ -11,6 +11,12 @@ import tty
 
 def valid(line):
     body, _, digest = line.partition(b" sha256=")
+    if hashlib.sha256(body).hexdigest().encode() != digest:
+        return False
+    if body.startswith(b"MIEL348 "):
+        if body.endswith(b" stop=gps-owner-absent"):
+            return bool(re.fullmatch(rb"MIEL348 slot=B errno=61 wmt=1 log=1 emi=unread r27=unknown r18=unknown lock=unknown gps_dt=(absent|[01]{2}) gps=unknown dma=unknown stop=gps-owner-absent", body))
+        body = b"MIEL347" + body[7:]
     common = rb" slot=B errno=(missing|1|13|16|19|61|116) wmt=[01] log=[01]"
     extended = (rb" emi=unread gps_dt=(unknown|absent|[01]{2}) gps=unknown dma=unknown"
                 rb" stop=(unknown|no-result|board-or-resources|busy|stale|denied|no-data|"
@@ -27,8 +33,7 @@ def valid(line):
     return bool((re.fullmatch(snapshot, body) or re.fullmatch(failed, body)
                  or re.fullmatch(b"MIEL347" + common + unread, body)
                  or re.fullmatch(b"MIEL345" + common, body)
-                 or re.fullmatch(b"MIEL346" + common + extended, body))
-                and hashlib.sha256(body).hexdigest().encode() == digest)
+                 or re.fullmatch(b"MIEL346" + common + extended, body)))
 
 
 def receive(fd, timeout=30):

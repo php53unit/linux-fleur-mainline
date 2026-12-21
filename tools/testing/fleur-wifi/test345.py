@@ -10,7 +10,10 @@ import termios
 from receive345 import valid
 
 frames = [line for line in Path("B.log").read_bytes().splitlines() if valid(line)]
-if sys.argv[1:] == ["347"]:
+if sys.argv[1:] == ["348"]:
+    blocked, frame = frames
+    assert b"stop=board-or-resources " in blocked and b"stop=gps-owner-absent " in frame
+elif sys.argv[1:] == ["347"]:
     blocked, frame, failed = frames
     assert b"emi=unread " in blocked and b"stop=board-or-resources " in blocked
     assert b"emi=snapshot " in frame and b"emi=failed " in failed

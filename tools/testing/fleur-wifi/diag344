@@ -1,5 +1,5 @@
 #!/bin/sh
-# Только однократная проверка описания платы. Не передаём confirm_read.
+# Однократная проверка с параметрами выбранной сборки.
 set -eu
 umask 077
 awk '{for(i=1;i<=NF;i++) if ($i ~ /^androidboot[.]slot_suffix=/) {n++;slot=$i}}

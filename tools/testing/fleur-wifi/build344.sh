@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 mode=${4:-344}
-[[ "$mode" == 344 || "$mode" == 345 || "$mode" == 346 || "$mode" == 347 ]]
+[[ "$mode" == 344 || "$mode" == 345 || "$mode" == 346 || "$mode" == 347 || "$mode" == 348 ]]
 lab=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e "$1")
 work=$(realpath -e "$2")
@@ -12,9 +12,10 @@ mkdir "$out/v343"
 bash "$lab/build264.sh" "$archive" "$work" "$out/v343" 343
 cd "$out"
 cp "$lab/diag344" .
+if [[ "$mode" == 348 ]]; then source "$lab/build348.sh"; fi
 dash -n diag344
 sed 's/V19_VM_PREFLIGHT343/MIEL344/' v343/once343.c >once344.c
-if [[ "$mode" == 347 ]]; then
+if [[ "$mode" == 347 || "$mode" == 348 ]]; then
     # Запрашиваем только чтение, сохраняя проверки GPS и сеанса WMT.
     sed -i 's/fd, "", 0/fd, "confirm_read=1", 0/' once344.c
     grep -q 'SYS_finit_module, fd, "confirm_read=1", 0' once344.c

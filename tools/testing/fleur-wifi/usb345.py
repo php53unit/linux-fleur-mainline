@@ -29,11 +29,14 @@ done
     for script in (init, usb):
         subprocess.run(["dash", "-n"], input=script, check=True)
     report = Path(__file__).with_name("report345").read_bytes()
-    if version in ("346", "347"):
+    if version in ("346", "347", "348"):
         # Вставляем поля до вычисления суммы, сохраняя прежний путь в RAM.
         extra = Path(__file__).with_name("fields346").read_bytes()
-        if version == "347":
+        if version in ("347", "348"):
             extra = extra[:extra.index(b'body="')]+Path(__file__).with_name("fields347").read_bytes()
+        if version == "348":
+            marker = b'body="$body $emi'
+            extra = extra.replace(marker, Path(__file__).with_name("fields348").read_bytes() + marker)
         report = report.replace(b"MIEL345", f"MIEL{version}".encode()).replace(b"\nsum=", b"\n" + extra + b"\nsum=")
         usb = usb.replace(b"Miel v345", f"Miel v{version}".encode())
         init = init.replace(b"MIEL345", f"MIEL{version}".encode())
