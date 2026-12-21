@@ -42,7 +42,7 @@ def valid(line):
                  or re.fullmatch(b"MIEL346" + common + extended, body)))
 
 
-def receive(fd, timeout=30):
+def receive(fd, timeout=30, prefix=b""):
     previous = termios.tcgetattr(fd)
     try:
         tty.setraw(fd)
@@ -58,7 +58,7 @@ def receive(fd, timeout=30):
             pending = lines.pop()[-256:]
             for line in lines:
                 line = line.removesuffix(b"\r")
-                if valid(line):
+                if line.startswith(prefix) and valid(line):
                     return line
         raise TimeoutError("За отведённое время корректный отчёт не получен")
     finally:
