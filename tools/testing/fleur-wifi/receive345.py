@@ -22,8 +22,14 @@ def valid(line):
                 rb" stop=(unknown|no-result|board-or-resources|busy|stale|denied|no-data|"
                 rb"gps-provider-absent|read-not-requested)")
     region = rb"(?:exact:(?:matches|unexpected)|(?:zero|reversed|mismatch):unknown)"
-    tail = rb" lock=unknown gps_dt=(?:absent|[01]{2}) gps=unknown dma=unknown stop="
-    checked = (rb"MIEL347 slot=B errno=13 wmt=1 log=1 emi=")
+    # Наблюдатель v351 не собирает сведения об узле GPS.
+    observation = body.startswith(b"MIEL351 ")
+    if observation and b" gps_dt=unknown gps=unknown dma=unknown " not in body:
+        return False
+    gps_dt = b"unknown" if observation else rb"(?:absent|[01]{2})"
+    tail = rb" lock=unknown gps_dt=" + gps_dt + rb" gps=unknown dma=unknown stop="
+    prefix = b"MIEL351" if observation else b"MIEL347"
+    checked = prefix + rb" slot=B errno=13 wmt=1 log=1 emi="
     snapshot = (checked + rb"snapshot r27=" + region + rb" r18=" + region + tail
                 + rb"(?:owner-lock-unverified|gps-conflict|profile-mismatch)")
     failed = (checked + rb"failed r27=unknown r18=unknown" + tail
@@ -31,7 +37,7 @@ def valid(line):
                 rb"out_of_dram|apc_format|offset_echo|command_echo)")
     unread = extended.replace(b"emi=unread", rb"emi=(?:unread|invalid) r27=unknown r18=unknown lock=unknown")
     return bool((re.fullmatch(snapshot, body) or re.fullmatch(failed, body)
-                 or re.fullmatch(b"MIEL347" + common + unread, body)
+                 or re.fullmatch(prefix + common + unread, body)
                  or re.fullmatch(b"MIEL345" + common, body)
                  or re.fullmatch(b"MIEL346" + common + extended, body)))
 

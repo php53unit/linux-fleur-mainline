@@ -2,6 +2,9 @@
 #include "lease342.h"
 #include "context341.h"
 
+#if defined(OBSERVE351) && defined(GPS343)
+#error "Observation must be independent of the GPS guard"
+#endif
 #ifdef GPS343
 #include "gps343.h"
 #endif
@@ -85,7 +88,7 @@ static int inspect342(struct miel_wmt_regions *dt)
 #endif
 	rc = miel_wmt_memory_session(held342, dt);
 #ifdef VIRT340
-#ifdef TEST348
+#if defined(TEST348) || defined(OBSERVE351)
 	pr_info("FLEUR342 session-rc=%d iomem=untouched power=untouched\n", rc);
 	if (rc == -ENODATA)
 		return rc;

@@ -60,6 +60,11 @@ static int inspect340(const struct miel_wmt_regions *w)
 		if (i == 11)
 			m.words[0][2] |= BIT(30);
 		r = observe(w, read340, &m);
+#ifdef OBSERVE351
+		/* Публикуем только контрольный снимок, остальные случаи проверяют ошибки. */
+		if (!i)
+			report340(&r, true);
+#endif
 		if (r.calls != cases[i].calls || r.calls != m.calls ||
 		    strcmp(reason340(&r, i != 10), cases[i].reason))
 			return -EINVAL;

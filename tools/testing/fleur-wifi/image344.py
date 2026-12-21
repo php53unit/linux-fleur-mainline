@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 version = sys.argv[3] if len(sys.argv) == 4 else "344"
-if version not in ("344", "345", "346", "347", "348"):
+if version not in ("344", "345", "346", "347", "348", "351"):
     raise ValueError("version")
 base, build = map(Path, sys.argv[1:3])
 original = base.read_bytes()
@@ -84,11 +84,14 @@ payloads = {
     "once344": Path("once344").read_bytes(),
     "diag344": Path("diag344").read_bytes(),
 }
-if version in ("345", "346", "347", "348"):
+if version in ("345", "346", "347", "348", "351"):
     from usb345 import prepare
     prepare(payloads, items, version)
 if version == "348":
     payloads["miel-gps348.ko"] = Path("gps348/miel-gps348.ko").read_bytes()
+if version == "351":
+    del payloads["miel-preflight343.ko"]
+    payloads["miel-observe351.ko"] = (build / "native351/miel-observe351.ko").read_bytes()
 ino = max(f[0] for f, _ in items.values())
 for name, data in payloads.items():
     if name in ("init", "miel-wmt-memory.ko", "usb-diag"):

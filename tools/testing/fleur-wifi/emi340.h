@@ -18,6 +18,20 @@ static const char *reason340(const struct emi_result *r, bool stable)
 	return "owner-lock-unverified";
 }
 
+#if !defined(VIRT340) || defined(OBSERVE351)
+static void report340(const struct emi_result *r, bool stable)
+{
+	unsigned int i;
+
+	if (stable && r->complete)
+		for (i = 0; i < COUNT; i++)
+			pr_info("FLEUR340 region=%u range=%s apc=%s\n",
+				regions[i], r->range[i], r->policy[i]);
+	pr_info("FLEUR340 calls=%u stop=%s lock=unknown owner=unknown writes=0 power=untouched\n",
+		r->calls, reason340(r, stable));
+}
+#endif
+
 #ifdef VIRT340
 #include "virt340.h"
 #else
@@ -34,7 +48,6 @@ static int inspect340(const struct miel_wmt_regions *dt)
 	struct miel_wmt_regions before, after;
 	struct emi_result r;
 	bool stable;
-	unsigned int i;
 
 	if (!confirm_read) {
 		pr_info("FLEUR340 stop=read-not-requested calls=0 power=untouched\n");
@@ -48,12 +61,7 @@ static int inspect340(const struct miel_wmt_regions *dt)
 	r = observe(&before, emi_mpu_smc_read, NULL);
 	stable = !miel_wmt_memory_get(&after) && !memcmp(&before, &after, sizeof(after)) &&
 		 board_ok();
-	if (stable && r.complete)
-		for (i = 0; i < COUNT; i++)
-			pr_info("FLEUR340 region=%u range=%s apc=%s\n",
-				regions[i], r.range[i], r.policy[i]);
-	pr_info("FLEUR340 calls=%u stop=%s lock=unknown owner=unknown writes=0 power=untouched\n",
-		r.calls, reason340(&r, stable));
+	report340(&r, stable);
 	return -EACCES;
 }
 #endif

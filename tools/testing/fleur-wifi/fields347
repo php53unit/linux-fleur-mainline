@@ -1,6 +1,6 @@
 # Выдаём только классификацию двух проходов, без адресов и сырых APC.
 emi="emi=unread r27=unknown r18=unknown"
-if test "$rc" = 13 && test "$gps" != unknown; then
+if test "$rc" = 13 && { test "${session:-0}" = 1 || test "$gps" != unknown; }; then
     emi="emi=invalid r27=unknown r18=unknown"
     snapshot=$(awk '
         /FLEUR340 / {
