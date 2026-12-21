@@ -10,5 +10,7 @@ grep -q linux,dummy-virt /proc/device-tree/compatible
 cd /run
 export PATH="/run:$PATH"
 sh ./cases353
+# Даём виртуальному UART передать обе итоговые строки до выключения.
+sleep 1
 trap - EXIT
 busybox poweroff -f
