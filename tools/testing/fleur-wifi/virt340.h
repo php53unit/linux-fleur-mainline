@@ -24,6 +24,10 @@ static unsigned long read340(void *ctx, u32 offset)
 	return m->words[region][field];
 }
 
+#ifdef REPLAY376
+#include "replay376.h"
+#endif
+
 static int inspect340(const struct miel_wmt_regions *w)
 {
 	static const struct {
@@ -62,8 +66,13 @@ static int inspect340(const struct miel_wmt_regions *w)
 		r = observe(w, read340, &m);
 #ifdef OBSERVE351
 		/* Публикуем только контрольный снимок, остальные случаи проверяют ошибки. */
+#ifdef REPLAY376
+		if (!i && replay376(w, &m))
+			return -EINVAL;
+#else
 		if (!i)
 			report340(&r, true);
+#endif
 #endif
 		if (r.calls != cases[i].calls || r.calls != m.calls ||
 		    strcmp(reason340(&r, i != 10), cases[i].reason))
