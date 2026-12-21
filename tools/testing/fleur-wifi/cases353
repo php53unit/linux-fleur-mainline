@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+export TRACE="$PWD/trace353"
+export CASE
+for CASE in normal prefix small large bad device userspace slot changed locked single unslotted duplicate error missing empty; do
+    : >"$TRACE"
+    result=reject
+    if sh ./fastboot353.sh fixture353 >result353 2>&1; then result=pass; fi
+    case "$CASE" in
+        normal|prefix)
+            test "$result" = pass
+            grep -qx V353_GETVAR_OK result353
+            test "$(wc -l <"$TRACE")" -eq 10 ;;
+        *)
+            test "$result" = reject
+            grep -q '^V353_STOP ' result353 ;;
+    esac
+    if [ "$CASE" = slot ]; then test "$(wc -l <"$TRACE")" -eq 3; fi
+done
+echo V353_CASES_OK
