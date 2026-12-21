@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+cd /run/miel-v344
+rc=0
+/once351 >result || rc=$?
+test "$rc" = 13
+dmesg | grep -E 'FLEUR34[02]' >report
+grep -q 'calls=24 .*writes=0 power=untouched' report
+/report345
+cat /run/frame345
+# Утрата строки, повтор, повреждение слова и отзыв сеанса скрывают все APC.
+cp report original
+for fault in missing repeat corrupt stale; do
+    case "$fault" in
+        missing) grep -v 'region=29 ' original >report ;;
+        repeat) cat original original >report ;;
+        corrupt) sed 's/apc1=/apc1=f/' original >report ;;
+        stale) sed 's/session-rc=-13/session-rc=-116/' original >report ;;
+    esac
+    /report345
+    grep -Eq 'emi=(invalid|unread) ' /run/frame345
+    if grep -Eq ' apc| r29=' /run/frame345; then exit 1; fi
+done
+echo V377_REPORT_OK

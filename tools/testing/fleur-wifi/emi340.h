@@ -25,8 +25,15 @@ static void report340(const struct emi_result *r, bool stable)
 
 	if (stable && r->complete)
 		for (i = 0; i < COUNT; i++)
+#ifdef REPORT377
+			/* Оба слова берём из уже проверенного снимка без новых SMC. */
+			pr_info("FLEUR340 region=%u range=%s apc=%s apc0=%08x apc1=%08x\n",
+				regions[i], r->range[i], r->policy[i],
+				r->words[i][APC0], r->words[i][APC1]);
+#else
 			pr_info("FLEUR340 region=%u range=%s apc=%s\n",
 				regions[i], r->range[i], r->policy[i]);
+#endif
 	pr_info("FLEUR340 calls=%u stop=%s lock=unknown owner=unknown writes=0 power=untouched\n",
 		r->calls, reason340(r, stable));
 }

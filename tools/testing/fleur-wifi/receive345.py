@@ -13,6 +13,17 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL377 "):
+        # Дополнение обязательно только у полного снимка, порядок регионов фиксирован.
+        if b" emi=snapshot " in body:
+            pair = rb"[08]0[0-9a-f]{6}:00[0-9a-f]{6}"
+            extra = (rb" r29=(?:exact:(?:matches|unexpected)|(?:zero|reversed|mismatch):unknown)"
+                     + b"".join(b" apc" + key + b"=" + pair for key in (b"18", b"27", b"29")))
+            match = re.fullmatch(rb"(MIEL377 .+ r18=[a-z:]+)" + extra + rb"( lock=.+)", body)
+            if not match:
+                return False
+            body = match[1] + match[2]
+        body = b"MIEL375" + body[7:]
     if body.startswith(b"MIEL375 "):
         # Нельзя смешивать данные разных снимков или принимать половину пары.
         match = re.fullmatch(rb"MIEL375 (slot=B .+) (?:wdt_mode=unknown wdt_length=unknown|"
