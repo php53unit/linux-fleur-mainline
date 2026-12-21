@@ -1,24 +1,33 @@
-"""Локальная проверка конкретного артефакта v351. Доступ к устройству не нужен."""
+"""Локальная проверка конкретного артефакта v351 или v367. Доступ к устройству не нужен."""
+import argparse
 import gzip
 import hashlib
 from pathlib import Path
 import subprocess
-import sys
 
 from boot352 import entries, unpack
 
 PIN = "acfd95ba64c2b8e11c39710424e21d302e78550ad6a95e03a4d2f8cf0d9cb2f6"
 
 
-def verify(image, base):
-    if hashlib.sha256(image).hexdigest() != PIN:
-        raise ValueError("Не совпадает SHA-256 проверяемого образа v351")
+PINS = {351: PIN, 367: "5412063b51f497f7893ddf53cde19be1b7caf52ac2044e23b42cc1b5f4f1c48d"}
+
+
+def verify(image, base, version=351):
+    if hashlib.sha256(image).hexdigest() != PINS.get(version):
+        raise ValueError(f"Не совпадает SHA-256 проверяемого образа v{version}")
     kernel, ram, dt = unpack(image)
     old_kernel, _, old_dt = unpack(base)
     if kernel != old_kernel or dt != old_dt or image[64:576] != base[64:576]:
         raise ValueError("Изменены ядро, DTB или параметры загрузки")
     files, _ = entries(gzip.decompress(ram))
-    for name in ("init", "diag344", "report345", "usb-diag"):
+    if version == 367:
+        # Формат отчёта общий, поэтому версию определяем до подключения USB.
+        rule = files["check-memory"][1]
+        if not all(x in rule for x in (b"mblock-*-SCP-reserved", b"000000009fc000000000000000300000",
+                                       b'no-map"', b'reusable"', b"/memory-layout")):
+            raise ValueError("Нет строгой проверки SCP")
+    for name in ("init", "diag344", "report345", "usb-diag", "check-memory"):
         if not files[name][0][1] & 0o100:
             raise ValueError(name)
         subprocess.run(["dash", "-n"], input=files[name][1], check=True)
@@ -39,8 +48,13 @@ def verify(image, base):
 
 
 if __name__ == "__main__":
-    image, base = (Path(arg).read_bytes() for arg in sys.argv[1:])
-    kernel, ram = verify(image, base)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("base", type=Path)
+    parser.add_argument("--image-version", type=int, choices=PINS, default=351)
+    args = parser.parse_args()
+    image = args.image.read_bytes()
+    kernel, ram = verify(image, args.base.read_bytes(), args.image_version)
     Path("Image344").write_bytes(kernel)
     Path("ram344.gz").write_bytes(ram)
-    print(f"V352_IMAGE_OK bytes={len(image)} sha256={PIN}")
+    print(f"V352_IMAGE_OK bytes={len(image)} sha256={PINS[args.image_version]}")

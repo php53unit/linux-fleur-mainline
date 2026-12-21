@@ -1,4 +1,4 @@
-"""Проверка v351, опрос Fastboot и ожидание отчёта на том же USB-порту."""
+"""Проверка v351 или v367, опрос Fastboot и ожидание отчёта на том же USB-порту."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -7,7 +7,7 @@ import tempfile
 import termios
 
 from collect352 import collect, discover
-from ready352 import PIN, verify
+from ready352 import PINS, verify
 
 ARCHIVE = {
     "files/boot-b-v65-wifi.img": "22a1fd08681745e631426f8e9efe0edb9058e342f975370137afb84de0af7e26",
@@ -16,14 +16,14 @@ ARCHIVE = {
 }
 
 
-def images(archive, image):
+def images(archive, image, version=351):
     for name, digest in ARCHIVE.items():
         data = (archive / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"Не совпадает SHA-256 {name}")
         if name.startswith("files/"):
             base = data
-    verify(image.read_bytes(), base)
+    verify(image.read_bytes(), base, version)
 
 
 def location(bus, serial):
@@ -40,7 +40,8 @@ def location(bus, serial):
     return matches.pop()
 
 
-def diagnose(archive, image, serial, reports, timeout=180, sysfs=Path("/sys"), devices=Path("/dev")):
+def diagnose(archive, image, serial, reports, timeout=180, sysfs=Path("/sys"), devices=Path("/dev"),
+             *, version=351):
     if timeout <= 0 or not serial:
         raise ValueError("Нужны серийный номер и положительный тайм-аут")
     session = Path(tempfile.mkdtemp(prefix="miel354-", dir=reports))
@@ -52,8 +53,8 @@ def diagnose(archive, image, serial, reports, timeout=180, sysfs=Path("/sys"), d
             print(message, flush=True)
 
         try:
-            images(archive, image)
-            log(f"V354_IMAGE_OK sha256={PIN}")
+            images(archive, image, version)
+            log(f"V354_IMAGE_OK sha256={PINS[version]} image=v{version}")
             if discover(tty):
                 raise RuntimeError("ACM уже присутствует до проверки Fastboot")
             port = location(bus, serial)
@@ -64,9 +65,9 @@ def diagnose(archive, image, serial, reports, timeout=180, sysfs=Path("/sys"), d
                 raise RuntimeError("Профиль Fastboot не подтверждён")
             if location(bus, serial) != port or discover(tty):
                 raise RuntimeError("Устройство изменилось во время проверки")
-            log("V354_WAIT_ACM Ожидается внешний запуск v351 на том же USB-порту")
+            log(f"V354_WAIT_ACM Ожидается внешний запуск v{version} на том же USB-порту")
             report = collect(session, timeout, tty, devices, port)
-            log(f"V354_CAPTURE_OK file={report.name}")
+            log(f"V354_CAPTURE_OK file={report.name} protocol=MIEL351")
             return report
         except (OSError, ValueError, RuntimeError, termios.error) as exc:
             log(f"V354_STOP {exc}")
@@ -80,9 +81,10 @@ if __name__ == "__main__":
     parser.add_argument("serial")
     parser.add_argument("reports", type=Path)
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--image-version", type=int, choices=PINS, default=351)
     args = parser.parse_args()
     try:
-        frame = diagnose(args.archive65, args.image, args.serial, args.reports, args.timeout)
+        frame = diagnose(args.archive65, args.image, args.serial, args.reports, args.timeout, version=args.image_version)
     except (OSError, ValueError, RuntimeError, termios.error) as error:
         parser.exit(1, f"{error}\n")
     print(frame.read_text().strip())

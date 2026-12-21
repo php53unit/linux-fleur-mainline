@@ -11,6 +11,7 @@ import time
 
 from collect352 import USB
 from diagnose354 import diagnose
+from ready352 import PINS, verify
 
 
 def require(condition):
@@ -18,7 +19,8 @@ def require(condition):
         raise RuntimeError("Нарушена последовательность v354")
 
 
-archive, image = map(Path, sys.argv[1:])
+archive, image, *legacy = map(Path, sys.argv[1:])
+version = 367 if legacy else 351
 mock = Path("fixture/fastboot").resolve(strict=True)
 os.environ["PATH"] = f"{mock.parent}:/usr/bin:/bin"
 require(shutil.which("fastboot") == str(mock))
@@ -35,11 +37,21 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     trace = work / "trace"
     os.environ["TRACE"] = str(trace)
     bad = work / "wrong.img"
-    bad.write_bytes(b"bad")
+    damaged = bytearray(image.read_bytes())
+    damaged[len(damaged) // 2] ^= 1
+    bad.write_bytes(damaged)
+    if legacy:
+        # Формат кадра не доказывает, какой файл был загружен.
+        try:
+            verify(image.read_bytes(), b"")
+        except ValueError as error:
+            require("SHA-256" in str(error))
+        else:
+            raise RuntimeError("v367 принят как v351")
 
     def run(case, target, timeout):
         os.environ["CASE"] = case
-        return diagnose(archive, target, "fixture353", work, timeout, work, devices)
+        return diagnose(archive, target, "fixture353", work, timeout, work, devices, version=version)
 
     def reject(case, target, timeout, error):
         trace.unlink(missing_ok=True)
@@ -49,6 +61,9 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
             return
         raise RuntimeError(f"Пропущена ошибка {case}")
 
+    if legacy:
+        reject("normal", legacy[0], 1, ValueError)
+        require(not trace.exists())
     reject("normal", bad, 1, ValueError)
     require(not trace.exists())
     reject("slot", image, 1, RuntimeError)
@@ -97,6 +112,12 @@ with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     os.write(master, frame)
     report = accepted.result(timeout=5)
     require(report.read_bytes() == frame)
+    status = (report.parent / "status.txt").read_text()
+    require(f"sha256={PINS[version]} image=v{version}" in status)
+    require(f"запуск v{version} " in status and "protocol=MIEL351" in status)
+    require(trace.read_text().splitlines()[-10:] == [
+        "product", "is-userspace", "current-slot", "unlocked", "slot-count",
+        "has-slot:boot", "partition-size:boot_b", "version-bootloader", "is-userspace", "current-slot"])
     require(report.parent.stat().st_mode & 0o777 == 0o700)
     require(len(list(work.glob("miel354-*/miel351-*"))) == 1)
     require(all("fixture353" not in p.read_text() for p in work.glob("miel354-*/status.txt")))

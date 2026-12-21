@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 lab=$(cd "$(dirname "$0")" && pwd)
 out=$(realpath -e "$3")
-bash "$lab/run352.sh" "$1" "$2" "$out"
+bash "$lab/run352.sh" "$1" "$2" "$out" "${@:4}"
 cd "$out"
 mkdir fixture
 cp "$lab"/{cases353,fastboot353.sh} fixture/

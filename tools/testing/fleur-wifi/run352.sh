@@ -8,7 +8,14 @@ out=$(realpath -e "$3")
 [[ -d "$out" && -z $(ls -A "$out") ]]
 cd "$out"
 (cd "$archive" && sha256sum -c IMAGES.sha256)
-python3 -B "$lab/ready352.py" "$base/boot-b-v351-wifi.img" "$archive/files/boot-b-v65-wifi.img"
+[[ $# == 3 || $# == 4 ]]
+image="$base/boot-b-v351-wifi.img"
+version=351
+if [[ $# == 4 ]]; then
+    image=$4
+    version=367
+fi
+python3 -B "$lab/ready352.py" "$image" "$archive/files/boot-b-v65-wifi.img" --image-version "$version"
 mkdir -p v343/vm v343/guest351
 cp "$base/v343/vm/virt.dtb" v343/vm/
 cp "$base/v343/guest351/miel-observe351.ko" v343/guest351/
