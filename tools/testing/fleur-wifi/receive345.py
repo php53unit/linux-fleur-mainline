@@ -13,6 +13,16 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL384 "):
+        conn = (rb"conn=(?:unavailable|blocked:[a-z0-9-]+|"
+                rb"(?:ok|prot-timeout|pulse-timeout|restore-timeout|verify-fail) "
+                rb"pre=[01]{2}:[0-9a-f]{2} pulse=[01]{2} mid=[0-9a-f]{5}:[0-9a-f]{5} "
+                rb"post=[01]{2}:[0-9a-f]{2} bus=[0-9a-f]{5}:[0-9a-f]{5}~"
+                rb"[0-9a-f]{5}:[0-9a-f]{5} rst=[01]:[01] v18=(?:off|on|unknown):(?:off|on|unknown))")
+        match = re.fullmatch(rb"MIEL384 (slot=B .+) " + conn, body)
+        if not match:
+            return False
+        body = b"MIEL383 " + match[1] + b" passive=unavailable"
     if body.startswith(b"MIEL383 "):
         # Полные слова передаются вместе; краткая сводка получается из них.
         full = re.fullmatch(
