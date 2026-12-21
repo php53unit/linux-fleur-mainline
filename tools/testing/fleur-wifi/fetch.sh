@@ -16,6 +16,8 @@ fetch() {
 }
 fetch "https://codeload.github.com/MiCode/MTK_kernel_modules/tar.gz/$mtk" mtk.tar.gz
 for path in drivers/clk/mediatek/clk-mt6781-pg.c \
+            drivers/clk/mediatek/clk-mt6781.c \
+            include/dt-bindings/clock/mt6781-clk.h \
             drivers/misc/mediatek/debug_latch/lastbus/{Makefile,lastbus.c,mt6781/plat_lastbus.c} \
             drivers/misc/mediatek/devapc/devapc-mt6781.{c,h} \
             drivers/misc/mediatek/emi/mt6785/{Makefile,mpu_platform.c,mpu_platform.h} \
