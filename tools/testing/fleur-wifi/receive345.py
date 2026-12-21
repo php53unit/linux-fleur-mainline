@@ -13,6 +13,31 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL394 "):
+        vcn = (rb"vcn=(?:unavailable|blocked:[a-z0-9-]+|view-fail|"
+               rb"(?:ok|profile-fail) spm=[01]{2}:[0-9a-f]{2} "
+               rb"bus=[0-9a-f]{5}:[0-9a-f]{5} ccif=[01] rst=[01] "
+               rb"v18=[01]{3} wmt=[0-9]{1,3}:[0-9]{1,3} prof=(?:ok|bad) "
+               rb"xo=[0-3]:[0-9]{1,4} "
+               rb"raw=[0-9a-f]{4}(?::[0-9a-f]{4}){5})")
+        prov = (rb"prov=(?:unavailable|blocked:[a-z0-9-]+|"
+                rb"(?:ok|fail) spm=-?[0-9]+ dev=[01]{2} gate=[0-9a-f]{4} "
+                rb"rst=-?[0-9]+ vcn=[01] wifi=[01] reg=[01] "
+                rb"volt=-?[0-9]+ en=-?[0-9]+ v18=[01]{3})")
+        sspm = rb"sspm=(?:missing:0:0:0|present:-?[0-9]+:[0-9]+:[0-9]+)"
+        load = (rb"load=(?:unavailable|blocked:[a-z0-9-]+|"
+                rb"(?:ok|prot-timeout|v18-on-fail|v18-verify-fail|pulse-timeout|"
+                rb"act-fail|restore-timeout|v18-off-fail|verify-fail) "
+                rb"pre=[01]{2}:[0-9a-f]{2} bus=[0-9a-f]{5}:[0-9a-f]{5} "
+                rb"mid=[0-9a-f]{5}:[0-9a-f]{5} v18=[01]{3}:[01]{3}:[01]{3} "
+                rb"pulse=[01]{2} act=[01]{2}:[0-9a-f]{2}:[0-9a-f]{5}:[0-9a-f]{5}:[01]{3} "
+                rb"r=[01]{2}:[0-9a-f]{2}:[01]{3} post=[01]{2}:[0-9a-f]{2} "
+                rb"bus=[0-9a-f]{5}:[0-9a-f]{5} rst=[01]:[01])")
+        match = re.fullmatch(rb"MIEL394 (slot=B .+) " + vcn + rb" " + prov +
+                             rb" mods=[01]{4} " + sspm + rb" " + load, body)
+        if not match:
+            return False
+        body = b"MIEL383 " + match[1] + b" passive=unavailable"
     if body.startswith(b"MIEL393 "):
         vcn = (rb"vcn=(?:unavailable|blocked:[a-z0-9-]+|view-fail|"
                rb"(?:ok|profile-fail) spm=[01]{2}:[0-9a-f]{2} "
