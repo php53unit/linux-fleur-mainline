@@ -13,6 +13,14 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    if body.startswith(b"MIEL381 "):
+        # Поля одного снимка передаются вместе. Нестабильность не равна нулю.
+        match = re.fullmatch(rb"MIEL381 (slot=B .+) passive=(?:unavailable|changed|"
+                             rb"ok spm=[01]{2}:[01][0-9a-f] bus=[0145][0246]000:[0145][0246]000 "
+                             rb"ccif_gated=[01] mcu_reset=[01] vcn18=[01]{3})", body)
+        if not match:
+            return False
+        body = b"MIEL378 " + match[1]
     if body.startswith(b"MIEL378 "):
         if b" emi=snapshot " in body:
             match = re.fullmatch(rb"(MIEL378 .+ apc29=[0-9a-f:]+) control31="
