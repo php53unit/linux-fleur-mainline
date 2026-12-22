@@ -8,7 +8,9 @@ import sys
 from boot352 import align, entries, pack, record, unpack
 from lk355 import layout, require
 
-src, root, dest = map(Path, sys.argv[1:])
+src, root, dest = map(Path, sys.argv[1:4])
+sd = sys.argv[4:] == ["--sd"]
+require(len(sys.argv) == (5 if sd else 4), "аргументы")
 blob = src.read_bytes()
 require(sha256(blob).hexdigest() ==
         "30f078236bb5381e2d786be9d342ebd681b52b38c714446ecd35631823ed0848", "v410")
@@ -37,6 +39,22 @@ for name in ("net410", "dhcp410"):
 put("wpa-trace410.awk", (lab / "wpa-trace410.awk").read_bytes(), 0o100644)
 put("etc/resolv.conf", b"/run/resolv410", 0o120777)
 
+init = files["init"][1]
+start = init.index(b'if /bin/busybox awk')
+stop = init.index(b'busybox mkdir -p /dev/pts', start)
+require(init[start:stop].count(b'/bin/busybox reboot -nf') == 1, "reboot timer")
+init = init[:start] + init[stop:]
+if sd:
+    for name in ("sd-handoff410", "sd-wifi410"):
+        data = (lab / name).read_bytes()
+        subprocess.run(["dash", "-n"], input=data, check=True)
+        put(name, data, 0o100700)
+    marker = b"while :; do busybox sleep 60; done"
+    require(init.count(marker) == 1, "ожидание init")
+    init = init.replace(marker, b'if test -f /run/sd410/ready; then\n'
+                        b'    exec /sd-handoff410\nfi\n' + marker)
+put("init", init, 0o100700)
+
 name = "usb-diag"
 usb = files[name][1]
 needle = b'            busybox cat /run/frame345 >&3 || break\n'
@@ -44,6 +62,7 @@ require(usb.count(needle) == 1, name)
 usb = usb.replace(needle, needle + b'''            if [ ! -e /run/net410-attempt ] &&
                grep -q ' owner=wlan0:0:1 scan=' /run/frame345; then
                 sh /net410 <&3 >&3 || :
+                if [ -f /run/sd410/ready ]; then exit 0; fi
             fi
 ''')
 put(name, usb, 0o100700)

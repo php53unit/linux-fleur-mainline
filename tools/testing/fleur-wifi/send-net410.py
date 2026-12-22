@@ -17,6 +17,7 @@ from receive345 import valid
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("password_file", type=Path)
 parser.add_argument("usb_path", type=Path)
+parser.add_argument("--sd", action="store_true")
 args = parser.parse_args()
 credential = None
 deadline = time.monotonic() + 130
@@ -59,7 +60,8 @@ try:
                     sys.exit("Файл должен содержать одну фразу WPA длиной 8–63 байта")
                 psk = hashlib.pbkdf2_hmac("sha1", credential, b"Radio", 4096, 32)
                 del credential
-                packet = b"PSK410:" + psk.hex().encode() + b"\n"
+                prefix = f"SD410:{int(time.time())}:".encode() if args.sd else b"PSK410:"
+                packet = prefix + psk.hex().encode() + b"\n"
                 if os.write(fd, packet) != len(packet):
                     sys.exit("Неполная передача ключа по USB")
                 print("MNET410 KEY sent", flush=True)
@@ -68,7 +70,7 @@ try:
                 continue
             if not sent:
                 continue
-            if re.fullmatch(rb"MNET410 (?:CLOCK [0-9]+|WEB [a-z-]+ [0-9]+ [0-9]{3}|EAPOL(?: [0-9]+){7}|STATE [A-Z0-9_]+|(?:BSS|CACHE) [0-9]+ [0-9]+ [0-9]+|LINK (?:yes|no|unknown))", line):
+            if re.fullmatch(rb"MNET410 (?:SSH (?:ok SHA256:[A-Za-z0-9+/]{43}|fail)|CLOCK [0-9]+|WEB [a-z-]+ [0-9]+ [0-9]{3}|EAPOL(?: [0-9]+){7}|STATE [A-Z0-9_]+|(?:BSS|CACHE) [0-9]+ [0-9]+ [0-9]+|LINK (?:yes|no|unknown))", line):
                 print(line.decode(), flush=True)
                 continue
             if re.fullmatch(rb"MNET410 REASON (start|association):(?:[A-Z_-]+|unknown)", line):

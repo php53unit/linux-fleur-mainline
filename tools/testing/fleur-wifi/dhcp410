@@ -14,9 +14,10 @@ gateway=${router%% *}
 ipv4 "$ip"
 ipv4 "$gateway"
 ipv4 "$subnet"
-ifconfig wlan0 "$ip" netmask "$subnet" up
-route add default gw "$gateway" dev wlan0
+busybox ifconfig wlan0 "$ip" netmask "$subnet" up
+ip route replace default via "$gateway" dev wlan0
 : >/run/resolv410
+chmod 0644 /run/resolv410
 for server in ${dns:-}; do
     if ipv4 "$server"; then printf 'nameserver %s\n' "$server" >>/run/resolv410; fi
 done

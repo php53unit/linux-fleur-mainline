@@ -43,7 +43,7 @@ PINS = {351: PIN, 367: "5412063b51f497f7893ddf53cde19be1b7caf52ac2044e23b42cc1b5
         407: "4c9dcfdcc44a91d08c06e242ba0c11de86062f94d8763239fa6d8db33cb0972e",
         408: "9a0decb6184b69ddc1ae9b08b17a62b51c2b62c6ce6157e1701ce017f74fd9da",
         409: "bfa36e28d9bcd82ef34db597d3602852054dce2329b28bd3543bb445de2882fb",
-        410: "06da7aae7eee067f90f767e18032881f638595da889582c69010ed6fff21f454"}
+        410: "49e68bd60995335dd65a11d5f429fecff6af746f67cb0292b12c33632db32895"}
 
 
 def verify(image, base, version=351):
@@ -65,7 +65,13 @@ def verify(image, base, version=351):
     files, _ = entries(gzip.decompress(ram))
     if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410):
         init = files["init"][1]
-        if b"/bin/busybox sleep 90" not in init or b"/bin/busybox reboot -nf" not in init:
+        wifi_ssh = version == 410 and b"/root/authorized_keys410" in files.get(
+            "net410", (None, b""))[1]
+        timer = (b"/bin/busybox sleep 90" in init, b"/bin/busybox reboot -nf" in init)
+        if wifi_ssh:
+            if any(timer):
+                raise ValueError("Лишняя перезагрузка в образе SSH")
+        elif not all(timer):
             raise ValueError("Нет лимита диагностики")
     if version in (367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410):
         # Формат отчёта общий, поэтому версию определяем до подключения USB.
@@ -494,6 +500,12 @@ def verify(image, base, version=351):
     usb = files["usb-diag"][1]
     if not all(v in usb for v in (b"Miel v351 ACM", b"/run/frame345", b"/dev/ttyGS0")):
         raise ValueError("USB ACM")
+    if "sd-handoff410" in files:
+        if version != 410 or "sd-wifi410" not in files or \
+                b"exec /sd-handoff410" not in files["init"][1]:
+            raise ValueError("Профиль SD")
+        for name in ("sd-handoff410", "sd-wifi410"):
+            subprocess.run(["dash", "-n"], input=files[name][1], check=True)
     if any(v in usb + files["init"][1] for v in (b"/ssh-up", b"/handoff", b"/sd-root", b"ecm.usb0")):
         raise ValueError("Нарушен профиль RAM")
     return gzip.decompress(kernel), ram
