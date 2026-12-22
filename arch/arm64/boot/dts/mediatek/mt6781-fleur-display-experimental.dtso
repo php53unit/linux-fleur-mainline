@@ -228,4 +228,27 @@
 		};
 	};
 
+	fragment@30 {
+		target-path = "/";
+		__overlay__ {
+			/* Для первичной проверки используем GPIO без настройки шлюзов I²C. */
+			i2c-gpio-fleur {
+				compatible = "i2c-gpio";
+				sda-gpios = <0x32 145 6>;
+				scl-gpios = <0x32 144 6>;
+				i2c-gpio,delay-us = <10>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				touchscreen@38 {
+					compatible = "focaltech,ft3418-fleur";
+					reg = <0x38>;
+					interrupt-parent = <0x32>;
+					interrupts = <15 2>;
+					reset-gpios = <0x32 16 1>;
+					avdd-gpios = <0x32 58 0>;
+				};
+			};
+		};
+	};
 };

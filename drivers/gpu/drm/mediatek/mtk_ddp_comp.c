@@ -204,7 +204,14 @@ static void mtk_dsc_config(struct device *dev, unsigned int w,
 		};
 		unsigned int i;
 
-		mtk_ddp_write(cmdq_pkt, DSC_UFOE_SEL, &priv->cmdq_reg,
+		/* Сбрасываем DSC до настройки, чтобы очистить состояние FIFO,
+		 * которое могло остаться после перезагрузки.
+		 */
+		writel(BIT(8), priv->regs + DISP_REG_DSC_CON);
+		readl(priv->regs + DISP_REG_DSC_CON);
+		writel(0, priv->regs + DISP_REG_DSC_CON);
+		/* Для MT6781 штатный драйвер держит флаг пустого FIFO высоким. */
+		mtk_ddp_write(cmdq_pkt, DSC_UFOE_SEL | BIT(14), &priv->cmdq_reg,
 			      priv->regs, DISP_REG_DSC_CON);
 		/* Режим рассчитан на штатное разрешение панели. */
 		if (w != 1080 || h != 2400)
@@ -219,9 +226,10 @@ static void mtk_dsc_config(struct device *dev, unsigned int w,
 		writel_relaxed(0x22, priv->regs + 0x34);
 		writel_relaxed(0, priv->regs + 0x38);
 		writel_relaxed(BIT(9), priv->regs + 0x60);
-		/* MT6781 требует выбора теневого режима DSC 1.1 перед запуском. */
-		writel_relaxed((readl_relaxed(priv->regs + 0x200) & ~0x60) | 0x20,
-			       priv->regs + 0x200);
+		/* Выбираем DSC 1.1 и фиксируем настройки, не наследуя режим
+		 * теневых регистров от загрузчика.
+		 */
+		writel(0x20 | BIT(0) | BIT(1), priv->regs + 0x200);
 		for (i = 0; i < ARRAY_SIZE(pps); i++)
 			writel_relaxed(pps[i], priv->regs + 0x80 + 4 * i);
 		return;

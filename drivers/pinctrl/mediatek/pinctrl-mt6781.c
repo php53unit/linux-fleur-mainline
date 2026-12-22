@@ -1220,13 +1220,76 @@ static const struct of_device_id mt6781_pinctrl_of_match[] = {
 	{ }
 };
 
+/* Для штатной последовательности Wi-Fi используем тот же замок регистров,
+ * что и pinctrl. Доступ ограничен тремя регистрами платы. */
+static struct mtk_pinctrl *fleur_wifi_pctl;
+
+int mt6781_fleur_wifi_reg(unsigned int reg, u32 *value, bool write);
+
+static int mt6781_fleur_pinctrl_probe(struct platform_device *pdev)
+{
+	int ret = mtk_paris_pinctrl_probe(pdev);
+
+	if (!ret && of_machine_is_compatible("xiaomi,miel") &&
+	    of_node_name_eq(pdev->dev.of_node, "pinctrl"))
+		WRITE_ONCE(fleur_wifi_pctl, platform_get_drvdata(pdev));
+	return ret;
+}
+
+int mt6781_fleur_wifi_reg(unsigned int reg, u32 *value, bool write)
+{
+	struct mtk_pinctrl *hw = READ_ONCE(fleur_wifi_pctl);
+	struct pin_desc *pins[9];
+	u32 mask;
+	unsigned int bank, offset, i, locked = 0;
+	int ret = 0;
+
+	if (!hw || !value)
+		return -ENODEV;
+	switch (reg) {
+	case 0x470:
+		bank = 0; offset = 0x470; mask = 0x70000000; break;
+	case 0x480:
+		bank = 0; offset = 0x480; mask = 0x77777777; break;
+	case 0xc00:
+		/* IOCFG 0x10002c00 входит в банк rt. */
+		bank = 7; offset = 0; mask = 0x07ffffff; break;
+	default:
+		return -EINVAL;
+	}
+
+	/* Не менять выводы, занятые другим потребителем pinctrl. */
+	for (i = 0; i < ARRAY_SIZE(pins); i++) {
+		pins[i] = pin_desc_get(hw->pctrl, 23 + i);
+		if (!pins[i]) {
+			ret = -ENODEV;
+			goto out;
+		}
+		mutex_lock(&pins[i]->mux_lock);
+		locked++;
+		if (pins[i]->mux_owner || pins[i]->gpio_owner) {
+			ret = -EBUSY;
+			goto out;
+		}
+	}
+	if (write)
+		mtk_rmw(hw, bank, offset, mask, *value & mask);
+	else
+		*value = readl(hw->base[bank] + offset);
+out:
+	while (locked)
+		mutex_unlock(&pins[--locked]->mux_lock);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(mt6781_fleur_wifi_reg);
+
 static struct platform_driver mt6781_pinctrl_driver = {
 	.driver = {
 		.name = "mt6781-pinctrl",
 		.of_match_table = mt6781_pinctrl_of_match,
 		.pm = pm_sleep_ptr(&mtk_paris_pinctrl_pm_ops),
 	},
-	.probe = mtk_paris_pinctrl_probe,
+	.probe = mt6781_fleur_pinctrl_probe,
 };
 
 static int __init mt6781_pinctrl_init(void)

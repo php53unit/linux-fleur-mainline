@@ -45,17 +45,38 @@ static int fleur_panel_prepare(struct drm_panel *panel)
 	if (ctx->prepared)
 		return 0;
 
+	/* На miel загрузчик может оставить панель включённой. Снимаем питание
+	 * перед повторной инициализацией, чтобы сброс не зависел от прошлой загрузки.
+	 */
+	if (of_machine_is_compatible("xiaomi,miel")) {
+		if (ctx->reset_gpio)
+			gpiod_set_value_cansleep(ctx->reset_gpio, 0);
+		if (ctx->vci_enable)
+			gpiod_set_value_cansleep(ctx->vci_enable, 0);
+		if (ctx->vddi_enable)
+			gpiod_set_value_cansleep(ctx->vddi_enable, 0);
+		msleep(50);
+	}
+
 	if (ctx->vddi_enable)
 		gpiod_set_value_cansleep(ctx->vddi_enable, 1);
+	if (of_machine_is_compatible("xiaomi,miel"))
+		usleep_range(2000, 3000);
 	if (ctx->vci_enable)
 		gpiod_set_value_cansleep(ctx->vci_enable, 1);
 	usleep_range(5000, 10000);
 
 	if (ctx->reset_gpio) {
 		gpiod_set_value_cansleep(ctx->reset_gpio, 0);
-		usleep_range(2000, 3000);
+		if (of_machine_is_compatible("xiaomi,miel"))
+			msleep(10);
+		else
+			usleep_range(2000, 3000);
 		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
-		usleep_range(12000, 15000);
+		if (of_machine_is_compatible("xiaomi,miel"))
+			msleep(20);
+		else
+			usleep_range(12000, 15000);
 	}
 
 	/* Панель получает команды до старта видеопотока, когда DSI уже включён. */
