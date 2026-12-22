@@ -4,6 +4,7 @@
  * Author: Flora Fu, MediaTek
  */
 #include <linux/clk.h>
+#include <linux/mfd/mt6358/registers.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/kernel.h>
@@ -1316,6 +1317,7 @@ enum pwrap_type {
 	PWRAP_MT2701,
 	PWRAP_MT6765,
 	PWRAP_MT6779,
+	PWRAP_MT6781,
 	PWRAP_MT6785,
 	PWRAP_MT6795,
 	PWRAP_MT6797,
@@ -1840,6 +1842,9 @@ static int pwrap_init_cipher(struct pmic_wrapper *wrp)
 	pwrap_writel(wrp, 0x2, PWRAP_CIPHER_IV_SEL);
 
 	switch (wrp->master->type) {
+	case PWRAP_MT6781:
+		/* Инициализация MT6781 выполняется загрузчиком. */
+		return -EOPNOTSUPP;
 	case PWRAP_MT8135:
 		pwrap_writel(wrp, 1, PWRAP_CIPHER_LOAD);
 		pwrap_writel(wrp, 1, PWRAP_CIPHER_START);
@@ -2309,6 +2314,12 @@ static const struct pmic_wrapper_type pwrap_mt6779 = {
 	.init_soc_specific = NULL,
 };
 
+/* MT6781 использует уже настроенный загрузчиком WACS2. */
+static const struct pmic_wrapper_type pwrap_mt6781 = {
+	.regs = mt6779_regs,
+	.type = PWRAP_MT6781,
+};
+
 static const struct pmic_wrapper_type pwrap_mt6785 = {
 	.regs = mt6779_regs,
 	.type = PWRAP_MT6785,
@@ -2468,6 +2479,7 @@ static const struct of_device_id of_pwrap_match_tbl[] = {
 	{ .compatible = "mediatek,mt2701-pwrap", .data = &pwrap_mt2701 },
 	{ .compatible = "mediatek,mt6765-pwrap", .data = &pwrap_mt6765 },
 	{ .compatible = "mediatek,mt6779-pwrap", .data = &pwrap_mt6779 },
+	{ .compatible = "mediatek,mt6781-pwrap", .data = &pwrap_mt6781 },
 	{ .compatible = "mediatek,mt6785-pwrap", .data = &pwrap_mt6785 },
 	{ .compatible = "mediatek,mt6795-pwrap", .data = &pwrap_mt6795 },
 	{ .compatible = "mediatek,mt6797-pwrap", .data = &pwrap_mt6797 },
@@ -2544,6 +2556,32 @@ static int pwrap_probe(struct platform_device *pdev)
 		return dev_err_probe(wrp->dev, ret,
 				     "failed to get clocks\n");
 
+	/*
+	 * На miel PMIC уже настроен LK. Не сбрасываем шину и не меняем
+	 * арбитраж, тактирование, watchdog и маски прерываний загрузчика.
+	 */
+	if (wrp->master->type == PWRAP_MT6781) {
+		u32 value;
+
+		if (!of_machine_is_compatible("xiaomi,miel"))
+			return -ENODEV;
+		if (pwrap_readl(wrp, PWRAP_WACS2_EN) != 1 ||
+		    pwrap_readl(wrp, PWRAP_INIT_DONE2) != 1 ||
+		    !(pwrap_readl(wrp, PWRAP_WACS2_RDATA) & BIT(22)))
+			return dev_err_probe(wrp->dev, -ENODEV,
+					     "WACS2 not initialized by firmware\n");
+
+		ret = pwrap_read16(wrp, 0x040e, &value);
+		if (ret || value != PWRAP_DEW_READ_TEST_VAL)
+			return dev_err_probe(wrp->dev, ret ?: -ENODEV,
+					     "PMIC read test failed\n");
+		ret = pwrap_read16(wrp, MT6358_SWCID, &value);
+		if (ret || value != 0x6610)
+			return dev_err_probe(wrp->dev, ret ?: -ENODEV,
+					     "unexpected PMIC ID\n");
+		goto init_regmap;
+	}
+
 	/* Enable internal dynamic clock */
 	if (HAS_CAP(wrp->master->caps, PWRAP_CAP_DCM)) {
 		pwrap_writel(wrp, 1, PWRAP_DCM_EN);
@@ -2609,6 +2647,7 @@ static int pwrap_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
+init_regmap:
 	wrp->regmap = devm_regmap_init(wrp->dev, NULL, wrp, wrp->slave->regops->regmap);
 	if (IS_ERR(wrp->regmap))
 		return PTR_ERR(wrp->regmap);

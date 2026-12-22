@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+/plugin/;
+
+/* Экспериментальный вариант только для miel. */
+&{/pwrap@1000d000} {
+	status = "okay";
+};
+
+&{/pwrap@1000d000/mt6358-pmic} {
+	compatible = "xiaomi,miel-mt6358-keys-pmic", "mediatek,mt6358";
+	interrupts = <144 4>;
+
+	keys {
+		compatible = "mediatek,mt6358-keys";
+
+		power {
+			linux,keycodes = <116>;
+			wakeup-source;
+		};
+	};
+};
