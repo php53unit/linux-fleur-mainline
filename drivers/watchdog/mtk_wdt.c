@@ -206,7 +206,27 @@ static int toprgu_reset(struct reset_controller_dev *rcdev,
 	return toprgu_reset_deassert(rcdev, id);
 }
 
+/* Только состояние линии CONSYS на Miel. Чтение разделяет блокировку
+ * с обновлением SWSYSRST, не затрагивая ключ и обслуживание watchdog.
+ */
+static int toprgu_conn_status(struct reset_controller_dev *rcdev, unsigned long id)
+{
+	struct mtk_wdt_dev *data = container_of(rcdev, struct mtk_wdt_dev, rcdev);
+	unsigned long flags;
+	u32 val;
+
+	if (id != MT6785_TOPRGU_CONN_MCU_RST ||
+	    !of_device_is_compatible(rcdev->of_node, "mediatek,mt6785-wdt") ||
+	    !of_property_read_bool(rcdev->of_node, "xiaomi,miel-v21-conn-reset"))
+		return -EOPNOTSUPP;
+	spin_lock_irqsave(&data->lock, flags);
+	val = readl(data->wdt_base + WDT_SWSYSRST);
+	spin_unlock_irqrestore(&data->lock, flags);
+	return val == U32_MAX ? -EIO : !!(val & BIT(id));
+}
+
 static const struct reset_control_ops toprgu_reset_ops = {
+	.status = toprgu_conn_status,
 	.assert = toprgu_reset_assert,
 	.deassert = toprgu_reset_deassert,
 	.reset = toprgu_reset,

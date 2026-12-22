@@ -672,7 +672,66 @@ static void scpsys_domain_cleanup(struct scpsys *scpsys)
 	}
 }
 
+/* Последовательность DIS из clk-mt6781-pg.c производителя. */
+static const struct scpsys_domain_data mt6781_domains[] = {
+	{
+		.name = "dis",
+		.sta_mask = BIT(21),
+		.ctl_offs = 0x354,
+		.pwr_sta_offs = 0x16c,
+		.pwr_sta2nd_offs = 0x170,
+		.sram_pdn_bits = BIT(8),
+		.sram_pdn_ack_bits = BIT(12),
+		.bp_cfg = {
+			BUS_PROT_WR_IGN(INFRA, BIT(11) | BIT(12),
+					0x2a8, 0x2ac, 0x258),
+			BUS_PROT_WR_IGN(INFRA, BIT(1) | BIT(2) | BIT(10) | BIT(11),
+					0x2a0, 0x2a4, 0x228),
+		},
+	},
+	/* MFG0..3 следуют друг за другом в дереве питания MT6781.
+	 * Смещения и защита шины взяты из clk-mt6781-pg.c Xiaomi.
+	 */
+	{
+		.name = "mfg0",
+		.sta_mask = BIT(2), .ctl_offs = 0x308,
+		.pwr_sta_offs = 0x16c, .pwr_sta2nd_offs = 0x170,
+		.sram_pdn_bits = BIT(8), .sram_pdn_ack_bits = BIT(12),
+	},
+	{
+		.name = "mfg1",
+		.sta_mask = BIT(3), .ctl_offs = 0x30c,
+		.pwr_sta_offs = 0x16c, .pwr_sta2nd_offs = 0x170,
+		.sram_pdn_bits = BIT(8), .sram_pdn_ack_bits = BIT(12),
+		.bp_cfg = {
+			BUS_PROT_WR_IGN(INFRA, BIT(27) | BIT(28), 0x2a8, 0x2ac, 0x258),
+			BUS_PROT_WR_IGN(INFRA, BIT(21) | BIT(22), 0x2a0, 0x2a4, 0x228),
+			BUS_PROT_WR_IGN(INFRA, BIT(25), 0x2a0, 0x2a4, 0x228),
+			BUS_PROT_WR_IGN(INFRA, BIT(29), 0x2a8, 0x2ac, 0x258),
+		},
+	},
+	{
+		.name = "mfg2",
+		.sta_mask = BIT(4), .ctl_offs = 0x310,
+		.pwr_sta_offs = 0x16c, .pwr_sta2nd_offs = 0x170,
+		.sram_pdn_bits = BIT(8), .sram_pdn_ack_bits = BIT(12),
+	},
+	{
+		.name = "mfg3",
+		.sta_mask = BIT(5), .ctl_offs = 0x314,
+		.pwr_sta_offs = 0x16c, .pwr_sta2nd_offs = 0x170,
+		.sram_pdn_bits = BIT(8), .sram_pdn_ack_bits = BIT(12),
+	},
+};
+
+static const struct scpsys_soc_data mt6781_scpsys_data = {
+	.domains_data = mt6781_domains,
+	.num_domains = ARRAY_SIZE(mt6781_domains),
+};
+
 static const struct of_device_id scpsys_of_match[] = {
+	{ .compatible = "mediatek,mt6781-power-controller",
+	  .data = &mt6781_scpsys_data },
 	{
 		.compatible = "mediatek,mt6735-power-controller",
 		.data = &mt6735_scpsys_data,
@@ -760,6 +819,13 @@ static int scpsys_probe(struct platform_device *pdev)
 	if (IS_ERR(scpsys->base)) {
 		dev_err(dev, "no regmap available\n");
 		return PTR_ERR(scpsys->base);
+	}
+
+	/* MT6781 требует ключ перед записью регистров SPM. */
+	if (of_device_is_compatible(np, "mediatek,mt6781-power-controller")) {
+		ret = regmap_write(scpsys->base, 0, 0x0b160001);
+		if (ret)
+			return ret;
 	}
 
 	ret = -ENODEV;

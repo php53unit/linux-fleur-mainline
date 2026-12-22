@@ -175,3 +175,132 @@ const struct mtk_mipitx_data mt8183_mipitx_data = {
 	.mipi_tx_enable_signal = mtk_mipi_tx_power_on_signal,
 	.mipi_tx_disable_signal = mtk_mipi_tx_power_off_signal,
 };
+
+
+/* MT6781 powers the analogue lanes before starting the PLL. */
+static int mt6781_mipi_tx_pll_prepare(struct clk_hw *hw)
+{
+	struct mtk_mipi_tx *tx = mtk_mipi_tx_from_clk_hw(hw);
+	void __iomem *base = tx->regs;
+	unsigned int div, posdiv;
+	static const u32 lanes[] = {
+		MIPITX_D0_SW_CTL_EN, MIPITX_D1_SW_CTL_EN,
+		MIPITX_D2_SW_CTL_EN, MIPITX_D3_SW_CTL_EN,
+		MIPITX_CK_SW_CTL_EN,
+	};
+	int i;
+	u64 pcw;
+
+	if (tx->data_rate >= 2000000000) {
+		div = 1;
+		posdiv = 0;
+	} else if (tx->data_rate >= 1000000000) {
+		div = 2;
+		posdiv = 1;
+	} else if (tx->data_rate >= 500000000) {
+		div = 4;
+		posdiv = 2;
+	} else if (tx->data_rate > 250000000) {
+		div = 8;
+		posdiv = 3;
+	} else if (tx->data_rate >= 125000000) {
+		div = 16;
+		posdiv = 4;
+	} else {
+		return -EINVAL;
+	}
+
+	writel(0, base + 0x14);
+	writel(0x00ff12e0, base + MIPITX_PLL_CON4);
+	writel(0x3fff0180, base + MIPITX_LANE_CON);
+	usleep_range(500, 600);
+	writel(0x3fff0080, base + MIPITX_LANE_CON);
+	for (i = 0; i < ARRAY_SIZE(lanes); i++)
+		mtk_phy_set_bits(base + lanes[i], DSI_SW_CTL_EN);
+
+	mtk_phy_set_bits(base + MIPITX_PLL_PWR, AD_DSI_PLL_SDM_PWR_ON);
+	usleep_range(30, 100);
+	mtk_phy_clear_bits(base + MIPITX_PLL_PWR, AD_DSI_PLL_SDM_ISO_EN);
+	pcw = div_u64(((u64)tx->data_rate * div) << 24, 26000000);
+	writel(pcw, base + MIPITX_PLL_CON0);
+	mtk_phy_update_field(base + MIPITX_PLL_CON1, RG_DSI_PLL_POSDIV, posdiv);
+	mtk_phy_set_bits(base + MIPITX_PLL_CON1, RG_DSI_PLL_EN);
+	usleep_range(50, 100);
+	mtk_phy_set_bits(base + 0x60, BIT(0));
+	return 0;
+}
+
+static void mt6781_mipi_tx_pll_unprepare(struct clk_hw *hw)
+{
+	struct mtk_mipi_tx *tx = mtk_mipi_tx_from_clk_hw(hw);
+	void __iomem *base = tx->regs;
+
+	mtk_phy_clear_bits(base + MIPITX_PLL_CON1, RG_DSI_PLL_EN);
+	mtk_phy_clear_bits(base + 0x60, BIT(0));
+	mtk_phy_set_bits(base + MIPITX_PLL_PWR, AD_DSI_PLL_SDM_ISO_EN);
+	mtk_phy_clear_bits(base + MIPITX_PLL_PWR, AD_DSI_PLL_SDM_PWR_ON);
+	writel(0x3fff0180, base + MIPITX_LANE_CON);
+	writel(0x3fff0100, base + MIPITX_LANE_CON);
+}
+
+static void mt6781_mipi_tx_pre_oe(struct mtk_mipi_tx *tx, bool enable)
+{
+	static const u32 offsets[] = {
+		0x148, 0x168, 0x248, 0x268, 0x348, 0x368,
+		0x448, 0x468, 0x548, 0x568,
+	};
+	int i;
+
+	/* Штатный выход из ULPS включает LP-драйверы до передачи управления DSI. */
+	for (i = 0; i < ARRAY_SIZE(offsets); i++) {
+		if (enable)
+			mtk_phy_set_bits(tx->regs + offsets[i], BIT(0));
+		else
+			mtk_phy_clear_bits(tx->regs + offsets[i], BIT(0));
+	}
+}
+
+static void mt6781_mipi_tx_enable_signal(struct phy *phy)
+{
+	struct mtk_mipi_tx *tx = phy_get_drvdata(phy);
+
+	mt6781_mipi_tx_pre_oe(tx, true);
+
+	/* После настройки PLL линии переходят под управление DSI при выходе из ULPS. */
+	mtk_phy_clear_bits(tx->regs + MIPITX_D0_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_clear_bits(tx->regs + MIPITX_D1_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_clear_bits(tx->regs + MIPITX_D2_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_clear_bits(tx->regs + MIPITX_D3_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_clear_bits(tx->regs + MIPITX_CK_SW_CTL_EN, DSI_SW_CTL_EN);
+}
+
+static void mt6781_mipi_tx_disable_signal(struct phy *phy)
+{
+	struct mtk_mipi_tx *tx = phy_get_drvdata(phy);
+
+	mtk_phy_set_bits(tx->regs + MIPITX_D0_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_set_bits(tx->regs + MIPITX_D1_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_set_bits(tx->regs + MIPITX_D2_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_set_bits(tx->regs + MIPITX_D3_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_set_bits(tx->regs + MIPITX_CK_SW_CTL_EN, DSI_SW_CTL_EN);
+	mt6781_mipi_tx_pre_oe(tx, false);
+	mtk_phy_set_bits(tx->regs + MIPITX_D0_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_set_bits(tx->regs + MIPITX_D1_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_set_bits(tx->regs + MIPITX_D2_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_set_bits(tx->regs + MIPITX_D3_SW_CTL_EN, DSI_SW_CTL_EN);
+	mtk_phy_set_bits(tx->regs + MIPITX_CK_SW_CTL_EN, DSI_SW_CTL_EN);
+}
+
+static const struct clk_ops mt6781_mipi_tx_pll_ops = {
+	.prepare = mt6781_mipi_tx_pll_prepare,
+	.unprepare = mt6781_mipi_tx_pll_unprepare,
+	.round_rate = mtk_mipi_tx_pll_round_rate,
+	.set_rate = mtk_mipi_tx_pll_set_rate,
+	.recalc_rate = mtk_mipi_tx_pll_recalc_rate,
+};
+
+const struct mtk_mipitx_data mt6781_mipitx_data = {
+	.mipi_tx_clk_ops = &mt6781_mipi_tx_pll_ops,
+	.mipi_tx_enable_signal = mt6781_mipi_tx_enable_signal,
+	.mipi_tx_disable_signal = mt6781_mipi_tx_disable_signal,
+};

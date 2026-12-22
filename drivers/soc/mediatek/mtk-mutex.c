@@ -379,6 +379,21 @@ static const u8 mt2712_mutex_mod[DDP_COMPONENT_ID_MAX] = {
 	[DDP_COMPONENT_WDMA1] = MT2712_MUTEX_MOD_DISP_WDMA1,
 };
 
+/* MT6781 assigns display modules to different bits than MT6785. */
+static const u8 mt6781_mutex_mod[DDP_COMPONENT_ID_MAX] = {
+	[DDP_COMPONENT_OVL0] = 0,
+	[DDP_COMPONENT_OVL_2L0] = 1,
+	[DDP_COMPONENT_RDMA0] = 2,
+	[DDP_COMPONENT_COLOR0] = 4,
+	[DDP_COMPONENT_CCORR] = 5,
+	[DDP_COMPONENT_AAL0] = 7,
+	[DDP_COMPONENT_GAMMA] = 8,
+	[DDP_COMPONENT_POSTMASK0] = 9,
+	[DDP_COMPONENT_DITHER0] = 10,
+	[DDP_COMPONENT_DSC0] = 13,
+	[DDP_COMPONENT_WDMA0] = 15,
+};
+
 static const u8 mt6785_mutex_mod[DDP_COMPONENT_ID_MAX] = {
 	[DDP_COMPONENT_AAL0] = MT8183_MUTEX_MOD_DISP_AAL0,
 	[DDP_COMPONENT_CCORR] = MT8183_MUTEX_MOD_DISP_CCORR0,
@@ -739,6 +754,13 @@ static const struct mtk_mutex_data mt2712_mutex_driver_data = {
 	.mutex_sof = mt2712_mutex_sof,
 	.mutex_mod_reg = MT2701_MUTEX0_MOD0,
 	.mutex_sof_reg = MT2701_MUTEX0_SOF0,
+};
+
+static const struct mtk_mutex_data mt6781_mutex_driver_data = {
+	.mutex_mod = mt6781_mutex_mod,
+	.mutex_sof = mt8183_mutex_sof,
+	.mutex_mod_reg = MT8183_MUTEX0_MOD0,
+	.mutex_sof_reg = MT8183_MUTEX0_SOF0,
 };
 
 static const struct mtk_mutex_data mt6785_mutex_driver_data = {
@@ -1154,6 +1176,7 @@ static int mtk_mutex_probe(struct platform_device *pdev)
 static const struct of_device_id mutex_driver_dt_match[] = {
 	{ .compatible = "mediatek,mt2701-disp-mutex", .data = &mt2701_mutex_driver_data },
 	{ .compatible = "mediatek,mt2712-disp-mutex", .data = &mt2712_mutex_driver_data },
+	{ .compatible = "mediatek,mt6781-disp-mutex", .data = &mt6781_mutex_driver_data },
 	{ .compatible = "mediatek,mt6785-disp-mutex", .data = &mt6785_mutex_driver_data },
 	{ .compatible = "mediatek,mt6795-disp-mutex", .data = &mt6795_mutex_driver_data },
 	{ .compatible = "mediatek,mt8167-disp-mutex", .data = &mt8167_mutex_driver_data },
