@@ -18,7 +18,7 @@ from receive345 import receive, valid
 
 archive, image, build, guest = map(Path, sys.argv[1:5])
 version = int(sys.argv[5]) if len(sys.argv) > 5 else 407
-require(version in (407, 408), "version")
+require(version in (407, 408, 409, 410), "version")
 images(archive, image, version)
 files = entries(gzip.decompress(unpack(image.read_bytes())[1]))[0]
 available = {line.split()[1] for line in (build / "Module.symvers").read_text().splitlines()
@@ -47,7 +47,35 @@ def check_usb(frame):
     scanned = data.replace(b"scan=skipped", b"scan=ok:1")
     require(valid(scanned + b" sha256=" + sha256(scanned).hexdigest().encode())
             == (b"owner=wlan0:0:1" in data), "scan state")
-    if version == 408 and b"owner=wlan0:0:1" in data:
+    if version >= 409:
+        value = data.rsplit(b" probe409=", 1)[1].split()[0]
+        if version == 410:
+            for field in (b"ready:0:0f", b"cal:-110:1f", b"query:0:00", b"mode:-5:03"):
+                bad = data.rsplit(b" stp410=", 1)[0] + b" stp410=" + field
+                require(not valid(bad + b" sha256=" + sha256(bad).hexdigest().encode()), "stp")
+            if b" owner=wlan0:" in data:
+                bad = data.replace(b"stp410=ready:0:1ff", b"stp410=cal:-110:ff")
+                require(not valid(bad + b" sha256=" + sha256(bad).hexdigest().encode()), "cal")
+                for field in (b"none", b"w021402000101", b"w021402000002", b"h924006d8"):
+                    bad = data.rsplit(b" cal410=", 1)[0] + b" cal410=" + field
+                    require(not valid(bad + b" sha256=" + sha256(bad).hexdigest().encode()), "cal payload")
+        if value.startswith((b"txpending:", b"startpoll:")):
+            for field in (b"txpending:-110:00010001", b"txpending:-110:02000000",
+                          b"startpoll:-5:060308c0", b"rxdesc:-110:00000010"):
+                bad = data.replace(value, field)
+                require(not valid(bad + b" sha256=" + sha256(bad).hexdigest().encode()), "rings")
+        if value.startswith(b"own:-110:"):
+            bad = data.replace(value, b"own:-110:000003c0")
+            require(not valid(bad + b" sha256=" + sha256(bad).hexdigest().encode()), "timeout flag")
+        for prefix in (b"starteid:", b"startseq:", b"startstatus:"):
+            if value.startswith(prefix):
+                bad = data.replace(value, value[:-8] + b"07010700")
+                require(not valid(bad + b" sha256=" + sha256(bad).hexdigest().encode()), "ack")
+        fake = b"irq:-16:0000013d" if value.startswith(b"ready:") else b"ready:0:00000000"
+        for replacement in (fake, b"ready:-1:00000000", b"other:0:00000000", b"irq:-16:001"):
+            bad = data.replace(b"probe409=" + value, b"probe409=" + replacement)
+            require(not valid(bad + b" sha256=" + sha256(bad).hexdigest().encode()), "probe mismatch")
+    if version >= 408 and b"owner=wlan0:0:1" in data:
         for proof in (b"5:4:unproven", b"4:4:reject4", b"5:3:reject4", b"0:0:idle"):
             bad = data.replace(b"5:4:reject4", proof)
             require(not valid(bad + b" sha256=" + sha256(bad).hexdigest().encode()), "lock")
@@ -69,8 +97,14 @@ def check_usb(frame):
 
 
 modes = ["ok", "emi27", "lock", "replay", "timeout", "quarantine", "native", "duplicate"]
-if version == 408:
+if version >= 408:
     modes += ["gps", "emi18", "control", "torn", "denied", "wrong", "changed", "active"]
+if version >= 409:
+    modes += ["irq", "own", "fwmap", "startseq", "startstatus", "startlen", "starteid",
+              "startpoll", "txpending"]
+stp_modes = ["btif", "query", "mode", "full", "chip", "cal", "ackonly", "restore", "logonly", "logshort", "calcrc", "calop", "calstatus", "calsub"]
+if version == 410:
+    modes += stp_modes + ["calzero", "callog", "callong"]
 for mode in modes:
     path = (image.parent if mode == "native" else guest) / (mode + ".log")
     data = path.read_bytes()
@@ -82,11 +116,18 @@ for mode in modes:
     frame, = frames
     check_usb(frame)
     require(b" scan=skipped " in frame, mode)
-    if mode == "ok":
+    if mode in ("ok", "calzero", "callog", "callong"):
         require(b"owner=wlan0:0:1" in frame and b"type managed" in data and
                 b"MIEL407 MODEL" in data and b"V407_RESERVES_BLOCKED" in data, mode)
-    elif mode == "quarantine":
+    elif mode in stp_modes:
+        require(b"owner=quarantine:-117:1" in frame and b"V407_RESERVES_BLOCKED" in data and
+                b"probe409=idle:0:00000000" in frame and b"V407_NETDEV" not in data and
+                b"MIEL408 WMT wifi_on=" not in data, mode)
+    elif mode in ("quarantine", "irq", "own", "fwmap", "startseq", "startstatus", "startlen",
+                  "starteid", "startpoll", "txpending"):
         require(b"owner=quarantine:-117:1" in frame and b"V407_RESERVES_BLOCKED" in data, mode)
+        if mode != "quarantine":
+            require(b"V407_NETDEV" not in data and b"probe409=" + mode.encode() + b":-" in frame, mode)
     else:
         require(b"V407_NETDEV" not in data, mode)
 print(f"V{version}_REPORT_OK cases={len(modes)} pty={len(modes)-1}")

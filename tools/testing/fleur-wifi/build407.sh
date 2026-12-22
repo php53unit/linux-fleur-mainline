@@ -8,7 +8,7 @@ kind=$2
 [[ "$kind" == guest || "$kind" == native ]]
 gen=$(realpath -e "$3")
 version=${4:-407}
-[[ $version == 407 || $version == 408 ]]
+[[ $version == 407 || $version == 408 || $version == 409 ]]
 [[ -z $(ls -A "$out") ]]
 cd "$out"
 mkdir wmt emi pwrap conn
@@ -24,7 +24,7 @@ build wmt ""
 ln -s "$PORT/refs" refs
 cp "$PORT"/emi/{miel-emi.c,*.h,Makefile} emi/
 cp "$lab"/{lease342.h,owner406.h,session407.h,transport406.h,transport406.inc,emi407.inc} emi/
-if [[ $version == 408 ]]; then
+if [[ $version -ge 408 ]]; then
     cp "$lab"/{smc408.inc,virt408.inc} emi/
     echo 'ccflags-y += -DMIEL408' >>emi/Makefile
     sed -i 's/without EMI writes/with verified EMI SET/;s/Транспорт для записи в EMI отсутствует./Транспорт в сеансе владельца./' emi/miel-emi.c
@@ -47,7 +47,7 @@ cp "$lab"/{conn405.c,gen4m-live406.h,rom-live406.h,axi-snapshot406.h,mock405.h,l
 python3 -B "$lab/patch-conn406.py" conn/conn405.c
 python3 -B "$lab/patch-conn407.py" conn/conn405.c
 echo 'obj-m := conn405.o' >conn/Makefile
-if [[ $version == 408 ]]; then
+if [[ $version -ge 408 ]]; then
     cp "$lab/wmt408.h" conn/
     echo 'ccflags-y += -DMIEL408' >>conn/Makefile
     sed -i '/^\s*r->pre_rst = 1;$/a\	if (preflight408)\n		goto out;' conn/conn405.c
@@ -60,8 +60,8 @@ if [[ "$kind" == guest ]]; then
     extra=""
 fi
 build emi "$out/wmt/Module.symvers"
-if [[ $version == 408 ]]; then
-    EMI408="$out/emi" bash "$lab/build269.sh" "$PORT" "$gen" "408-$kind"
+if [[ $version -ge 408 ]]; then
+    EMI408="$out/emi" bash "$lab/build269.sh" "$PORT" "$gen" "$version-$kind"
     cp "$gen/wmt_drv.ko" .
     extra+=" $gen/check/vendor/mediatek/kernel_modules/connectivity/common/Module.symvers"
 fi

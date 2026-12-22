@@ -9,9 +9,9 @@ mode=$(cat /mode407)
 if test "$mode" = native; then insmod /refuse407.ko || exec poweroff -f; fi
 insmod /miel-wmt-memory.ko && insmod /vm-pmic.ko || exec poweroff -f
 # Параметры инъекции существуют только в модельных модулях.
-sed -e 's|    insmod "/$mod.ko"|    case "$mod" in miel-emi) insmod /miel-emi.ko $fault ;; conn405) insmod /conn405.ko $scenario ;; *) insmod "/$mod.ko" ;; esac|' \
+sed -e 's|    insmod "/$mod.ko"|    case "$mod" in miel-emi) insmod /miel-emi.ko $fault ;; conn405) insmod /conn405.ko $scenario ;; wlan_drv_gen4m) insmod /wlan_drv_gen4m.ko $failure ;; *) insmod "/$mod.ko" ;; esac|' \
     -e 's/echo "scan=error"/echo "scan=skipped"/' -e '/^ip link set wlan0 up/,$d' /start407 >/run/check407
-fault= scenario=
+fault= scenario= failure=
 case "$mode" in
     emi27) fault=fault407=1 ;;
     lock) fault=fault407=2 ;;
@@ -26,8 +26,34 @@ case "$mode" in
     active) scenario=scenario=5 ;;
     timeout) scenario=scenario=26 ;;
     quarantine) scenario=scenario=86 ;;
+    irq) failure=fail409=1 ;;
+    own) failure=fail409=2 ;;
+    fwmap) failure=fail409=3 ;;
+    startseq) failure=fail409=4 ;;
+    startstatus) failure=fail409=5 ;;
+    startlen) failure=fail409=6 ;;
+    starteid) failure=fail409=7 ;;
+    startpoll) failure=fail409=8 ;;
+    txpending) failure=fail409=9 ;;
+    btif) scenario=fault410=1 ;;
+    query) scenario=fault410=2 ;;
+    mode) scenario=fault410=3 ;;
+    full) scenario=fault410=4 ;;
+    chip) scenario=fault410=5 ;;
+    cal) scenario=fault410=6 ;;
+    ackonly) scenario=fault410=7 ;;
+    calzero) scenario=fault410=8 ;;
+    restore) scenario=fault410=9 ;;
+    callog) scenario=fault410=10 ;;
+    logonly) scenario=fault410=11 ;;
+    callong) scenario=fault410=13 ;;
+    calcrc) scenario=fault410=14 ;;
+    calop) scenario=fault410=15 ;;
+    calstatus) scenario=fault410=16 ;;
+    calsub) scenario=fault410=17 ;;
+    logshort) scenario=fault410=12 ;;
 esac
-export fault scenario
+export fault scenario failure
 sh /run/check407
 echo "MIEL407 test=$mode rc=$?"
 if test -e /sys/class/net/wlan0; then
@@ -43,5 +69,10 @@ if cat /sys/module/miel_wmt_memory/parameters/regions >/dev/null 2>&1; then
 else
     echo V407_RESERVES_BLOCKED
 fi
-if /report345; then cat /run/frame345; fi
+if /report345; then
+    cat /run/frame345
+    # Дать виртуальному UART передать конец строки до сообщения ядра о выключении.
+    echo
+    sleep 1
+fi
 poweroff -f

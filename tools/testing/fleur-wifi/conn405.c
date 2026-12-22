@@ -1698,7 +1698,19 @@ static int board_patch_emi(void *ctx, u16 adie, struct emi405_result *result)
 {
 	struct board_ctx *b = ctx;
 	struct miel_wmt_regions res;
+	#ifdef MIEL410
+	/* BT-код нужен общей RF-калибровке MT6631. */
+	static const u8 bt_hash[SHA256_DIGEST_SIZE] = {
+		0x08, 0x9e, 0x40, 0xcd, 0xc7, 0xfc, 0xb7, 0x84,
+		0x08, 0xf0, 0x56, 0x97, 0x6b, 0x31, 0x79, 0xe9,
+		0xb6, 0x17, 0x64, 0x05, 0x75, 0xfa, 0xa1, 0x75,
+		0x01, 0x4d, 0xc2, 0xeb, 0x93, 0xbe, 0x7b, 0x6f,
+	};
+	struct conn405_emi_part parts[5];
+	const struct firmware *bt = NULL;
+#else
 	struct conn405_emi_part parts[4];
+#endif
 	const struct firmware *mcu = NULL, *wifi = NULL, *ram = NULL;
 	void __iomem *emi;
 	int ret, i;
@@ -1741,6 +1753,21 @@ static int board_patch_emi(void *ctx, u16 adie, struct emi405_result *result)
 	ret = board_fw_ram(ram, &parts[2]);
 	if (ret)
 		goto out;
+#ifdef MIEL410
+	ret = request_firmware(&bt, "soc2_2_ram_bt_2_1_hdr.bin", b->fwdev);
+	if (!ret)
+		ret = board_fw_check(bt, bt_hash, 685740, 0, 0x170000);
+	if (ret)
+		goto out;
+	parts[4].data = bt->data + 48;
+	parts[4].len = bt->size - 48;
+	parts[4].off = 0x170000;
+	if (parts[0].len > parts[4].off ||
+	    parts[4].len > parts[1].off - parts[4].off) {
+		ret = -EBADMSG;
+		goto out;
+	}
+#endif
 	emi = ioremap(res.conn, res.conn_size);
 	if (!emi) {
 		ret = -ENOMEM;
@@ -1766,20 +1793,25 @@ static int board_patch_emi(void *ctx, u16 adie, struct emi405_result *result)
 	for (offset = 0; offset < res.conn_size; offset += sizeof(u32))
 		if (readl(emi + offset))
 			goto unmap;
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < ARRAY_SIZE(parts); i++)
 		memcpy_toio(emi + parts[i].off, parts[i].data, parts[i].len);
-	for (i = 0; i < 4; i++) {
+	for (i = 0; i < ARRAY_SIZE(parts); i++) {
 		ret = board_emi_verify(emi + parts[i].off, &parts[i]);
 		if (ret) {
 			iounmap(emi);
 			goto out;
 		}
-		result->mask |= BIT(i);
+		/* Маска USB по-прежнему описывает исходные четыре секции. */
+		if (i < 4)
+			result->mask |= BIT(i);
 	}
 	ret = 0;
 unmap:
 	iounmap(emi);
 out:
+#ifdef MIEL410
+	release_firmware(bt);
+#endif
 	release_firmware(mcu);
 	release_firmware(wifi);
 	release_firmware(ram);

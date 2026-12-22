@@ -41,7 +41,9 @@ PINS = {351: PIN, 367: "5412063b51f497f7893ddf53cde19be1b7caf52ac2044e23b42cc1b5
         405: "c82d376d4d78ecd861d6bb84825e23a0969e37d57243b3c607941102fd395bd5",
         406: "fc005029e2cfd8f9289da983488d80b2dc5b614ae3b4bbce34888891095e74a7",
         407: "4c9dcfdcc44a91d08c06e242ba0c11de86062f94d8763239fa6d8db33cb0972e",
-        408: "9a0decb6184b69ddc1ae9b08b17a62b51c2b62c6ce6157e1701ce017f74fd9da"}
+        408: "9a0decb6184b69ddc1ae9b08b17a62b51c2b62c6ce6157e1701ce017f74fd9da",
+        409: "bfa36e28d9bcd82ef34db597d3602852054dce2329b28bd3543bb445de2882fb",
+        410: "06da7aae7eee067f90f767e18032881f638595da889582c69010ed6fff21f454"}
 
 
 def verify(image, base, version=351):
@@ -50,22 +52,22 @@ def verify(image, base, version=351):
     kernel, ram, dt = unpack(image)
     old_kernel, _, old_dt = unpack(base)
     cmd = base[64:576]
-    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408):
+    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410):
         # В v373 допустима только замена тайм-аута в обоих источниках.
         cmd = cmd.replace(b" panic=0 ", b" panic=5 ")
         old_dt = old_dt.replace(b" panic=0 ", b" panic=5 ")
     kernel_ok = kernel == old_kernel
-    if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408):
+    if version in (375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410):
         kernel_ok = hashlib.sha256(kernel).hexdigest() == (
             "4f9b584026481fc0a267dc14545391b0eb024d599e493fa8232ee93a212e0c0b")
     if not kernel_ok or dt != old_dt or image[64:576] != cmd:
         raise ValueError("Изменены ядро, DTB или параметры загрузки")
     files, _ = entries(gzip.decompress(ram))
-    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408):
+    if version in (373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410):
         init = files["init"][1]
         if b"/bin/busybox sleep 90" not in init or b"/bin/busybox reboot -nf" not in init:
             raise ValueError("Нет лимита диагностики")
-    if version in (367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408):
+    if version in (367, 373, 375, 377, 378, 381, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410):
         # Формат отчёта общий, поэтому версию определяем до подключения USB.
         rule = files["check-memory"][1]
         if not all(x in rule for x in (b"mblock-*-SCP-reserved", b"000000009fc000000000000000300000",
@@ -156,7 +158,7 @@ def verify(image, base, version=351):
             raise ValueError("v391 init")
         if b"MIEL391 " not in files["report345"][1]:
             raise ValueError("v391 profile")
-    if version in (392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408):
+    if version in (392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410):
         for name in ("vcn390.ko", "prov391.ko", "miel-consys-preflight.ko",
                      "miel-spm-diag.ko", "miel-sspm-link.ko", "miel-sspm-ctrl.ko",
                      "miel-wifi-resources.ko"):
@@ -445,10 +447,10 @@ def verify(image, base, version=351):
                 if len(files[name][1]) != size or \
                         hashlib.sha256(files[name][1]).hexdigest() != digest:
                     raise ValueError("v404 firmware hash")
-            launch = b"/start407" if version in (407, 408) else f"insmod /conn{conn_version}.ko".encode()
+            launch = b"/start407" if version in (407, 408, 409, 410) else f"insmod /conn{conn_version}.ko".encode()
             if init.count(launch) != 1 or init.index(launch) < init.index(b"insmod /prov391.ko"):
                 raise ValueError("v404 conn init")
-            if version in (407, 408):
+            if version in (407, 408, 409, 410):
                 start = files["start407"][1]
                 subprocess.run(["dash", "-n"], input=start, check=True)
                 if not files["start407"][0][1] & 0o100 or b"n==1" not in start or \
@@ -462,13 +464,29 @@ def verify(image, base, version=351):
                         b"MIEL407 MODEL" in files["wlan_drv_gen4m.ko"][1] or \
                         b"fault407" in files["miel-emi.ko"][1] or b"scenario" in files["conn405.ko"][1]:
                     raise ValueError("v407 model")
-                if version == 408:
+                if version >= 408:
                     for module, marker in (("miel-emi", b"smc408"), ("wmt_drv", b"miel_wmt_accept408"),
                                            ("wlan_drv_gen4m", b"miel_wmt_wifi408"), ("conn405", b"miel_wmt_accept408")):
                         if marker not in files[module + ".ko"][1]:
                             raise ValueError(f"v408 {module}")
                     if b" smc408=" not in files["report345"][1]:
                         raise ValueError("v408 report")
+                if version >= 409:
+                    driver = files["wlan_drv_gen4m.ko"][1]
+                    if not all(k in driver for k in (b"probe409", b"startseq", b"startstatus", b"miel_copied409",
+                                                     b"txpending", b"startpoll", b"rxdesc")) or \
+                            b"fail409" in driver or \
+                            b" probe409=" not in files["report345"][1]:
+                        raise ValueError("v409 probe")
+                if version == 410:
+                    bt = files["lib/firmware/soc2_2_ram_bt_2_1_hdr.bin"][1]
+                    if hashlib.sha256(bt).hexdigest() != "089e40cdc7fcb78408f056976b3179e9b617640575faa175014dc2eb93be7b6f":
+                        raise ValueError("v410 BT firmware")
+                    conn = files["conn405.ko"][1]
+                    if b"fault410" in conn or b"miel-btif410" not in conn or \
+                            not all(key in conn and b" " + key + b"=" in files["report345"][1]
+                                    for key in (b"stp410", b"cal410")):
+                        raise ValueError("v410 BTIF")
             report = files["report345"][1]
             if f"MIEL{version} ".encode() not in report or \
                     f"/sys/module/conn{conn_version}/parameters/state".encode() not in report:

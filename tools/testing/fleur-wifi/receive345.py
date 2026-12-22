@@ -13,6 +13,83 @@ def valid(line):
     body, _, digest = line.partition(b" sha256=")
     if hashlib.sha256(body).hexdigest().encode() != digest:
         return False
+    stp_failed = False
+    if body.startswith(b"MIEL410 "):
+        body, _, cal = body.partition(b" cal410=")
+        if cal and not re.fullmatch(rb"none|h[0-9a-f]{8}|d(?:[0-9a-f]{2}){1,114}|w0214[0-9a-f]{8}|x[0-9a-f]{12}", cal):
+            return False
+        parsed = re.fullmatch(rb"MIEL410 (slot=B .+ probe409=[^ ]+) stp410=([a-z]{2,8}):"
+                              rb"(0|-[1-9][0-9]{0,3}):([0-9a-f]{2,3})", body)
+        if not parsed or body.count(b" stp410=") != 1 or body.count(b" probe409=") != 1:
+            return False
+        previous, step, ret, bits = parsed.groups()
+        if step in (b"ready", b"lease"):
+            if cal not in (b"w021402000000", b"w021402000001", b"x02142a020000", b"x02142a020001"):
+                return False
+        elif step != b"cal" and cal not in (b"", b"none"):
+            return False
+        idle = previous.endswith(b" probe409=idle:0:00000000")
+        if step == b"ready":
+            if ret != b"0" or bits not in (b"1f", b"1ff") or idle or not re.search(rb" owner=(wlan0|quarantine):", previous):
+                return False
+        elif step in (b"idle", b"absent"):
+            if ret != b"0" or bits != b"00" or re.search(rb" owner=(wlan0|quarantine):", previous):
+                return False
+        else:
+            masks = {b"btif": b"00", b"query": b"00", b"mode": b"01",
+                     b"full": b"03", b"chip": b"07", b"adie": b"0f", b"coex": b"1f", b"tssi": b"3f", b"ant": b"7f"}
+            allowed = {b"cal": (b"0f", b"ff"), b"lease": (b"1f", b"1ff")}
+            if bits not in allowed.get(step, (masks.get(step),)) or not -4095 <= int(ret) < 0 or not idle or \
+                    b" owner=quarantine:-117:1 scan=skipped " not in previous:
+                return False
+            stp_failed = True
+        body = b"MIEL409 " + previous
+    if body.startswith(b"MIEL409 "):
+        m = re.fullmatch(rb"MIEL409 (slot=B .+) probe409=([a-z]{2,12}):"
+                         rb"(0|-?[1-9][0-9]{0,9}):([0-9a-f]{8})", body)
+        if not m:
+            return False
+        previous, stage, code, detail = m.groups()
+        if not -(1 << 31) <= int(code) < 1 << 31:
+            return False
+        if b" owner=wlan0:0:1 " in previous:
+            if (stage, code, detail) != (b"ready", b"0", b"00000000"):
+                return False
+        elif b" owner=quarantine:-117:1 " in previous:
+            failures = (b"wmt callback hif bus create irq wake adapter alloc own noack nic rings "
+                        b"eco download fwmap tail fwbus sections fwstart fwready cap prereg "
+                        b"register proc sys met reset parent startalloc starttc starttx startbus "
+                        b"startrx startwait startlen startnoack starteid startseq startstatus "
+                        b"txpending startpoll rxdesc rxsegment").split()
+            if not stp_failed and (stage not in failures or code == b"0"):
+                return False
+            if stage == b"own" and code == b"-110" and not int(detail, 16) & 2:
+                return False
+            if stage in (b"startpoll", b"rxdesc", b"startwait") and code != b"-110":
+                return False
+            if stage == b"rxdesc" and int(detail, 16) >= 16:
+                return False
+            if stage == b"rxsegment" and code != b"-71":
+                return False
+            if stage == b"txpending":
+                tx, dma = divmod(int(detail, 16), 65536)
+                if code not in (b"-110", b"-5", b"-22"):
+                    return False
+                if code == b"-110" and (max(tx, dma) >= 512 or tx == dma):
+                    return False
+            if stage in (b"starteid", b"startseq", b"startstatus"):
+                expected, eid, seq, status = bytes.fromhex(detail.decode("ascii"))
+                if stage == b"starteid":
+                    if eid == 1 or code != b"-71" or status:
+                        return False
+                elif stage == b"startseq":
+                    if eid != 1 or seq == expected or code != b"-116" or status:
+                        return False
+                elif eid != 1 or seq != expected or not status or code != b"-121":
+                    return False
+        elif stage not in (b"absent", b"idle") or code != b"0" or detail != b"00000000":
+            return False
+        body = b"MIEL408 " + previous
     if body.startswith(b"MIEL408 "):
         match = re.fullmatch(
             rb"MIEL408 (slot=B .+) smc408=([0-5]):([0-4]):"

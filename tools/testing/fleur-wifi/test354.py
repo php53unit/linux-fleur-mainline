@@ -13,6 +13,7 @@ import time
 from collect352 import USB
 from diagnose354 import diagnose
 from ready352 import PINS, verify
+from receive345 import valid
 
 
 def require(condition):
@@ -30,7 +31,13 @@ mock = Path("fixture/fastboot").resolve(strict=True)
 os.environ["PATH"] = f"{mock.parent}:/usr/bin:/bin"
 require(shutil.which("fastboot") == str(mock))
 frame = Path(f"received{protocol}.txt" if protocol != 351 else "received345.txt").read_bytes()
-require(frame.startswith(f"MIEL{protocol} slot=B ".encode()) and b"emi=snapshot" in frame)
+require(frame.startswith(f"MIEL{protocol} slot=B ".encode()))
+if protocol >= 409:
+    # У virt нет аппаратного снимка EMI. Контроль кадра и связи результата
+    # probe с владельцем должен быть таким же строгим, как у приёмника.
+    require(valid(frame.rstrip(b"\r\n")) and b" probe409=" in frame)
+else:
+    require(b"emi=snapshot" in frame)
 
 with tempfile.TemporaryDirectory(dir=".") as tmp, ThreadPoolExecutor(1) as pool:
     work = Path(tmp).resolve()

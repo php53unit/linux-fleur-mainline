@@ -57,6 +57,10 @@ static int no_drain407(void *ctx)
 	return -ENODATA;
 }
 
+#ifdef MIEL410
+#include "stp410.inc"
+#endif
+
 static int enter407(const struct miel_gen4m_live406 *ops)
 {
 	int ret;
@@ -69,7 +73,22 @@ static int enter407(const struct miel_gen4m_live406 *ops)
 	if (ret)
 		return ret;
 #endif
+#ifdef MIEL410
+	/* Даже неуспешная команда могла дойти до MCU. Не продолжаем
+	 * с неопределённым состоянием транспорта и не отключаем питание. */
+	ret = start_stp410(owner407.hw);
+	if (ret) {
+		owner407.retained = true;
+		owner407.start.stage = "quarantine";
+		miel_wmt_memory_block406();
+		return -EUCLEAN;
+	}
+#endif
 	ret = miel_gen4m_live406(ops);
+#ifdef MIEL410
+	if (ret)
+		ret = -EUCLEAN;
+#endif
 	if (!ret || ret == -EUCLEAN) {
 		/* Нет подтверждения AXI B/R. Не возвращаем резервы другим
 		 * потребителям и не делаем remove даже после ошибки probe. */

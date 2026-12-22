@@ -1,4 +1,4 @@
-"""Упаковка v407 и v408 из проверенного v406. Модель формирует только CPIO."""
+"""Упаковка v407–410 из проверенного v406. Модель формирует только CPIO."""
 from hashlib import sha256
 import gzip
 from pathlib import Path
@@ -13,7 +13,7 @@ lab = Path(__file__).resolve().parent
 source, modules, stage, tools = map(Path, sys.argv[1:5])
 mode = sys.argv[5]
 version = int(sys.argv[6]) if len(sys.argv) == 7 else 407
-require(version in (407, 408) and len(sys.argv) in (6, 7), "version")
+require(version in (407, 408, 409, 410) and len(sys.argv) in (6, 7), "version")
 require(mode in ("guest", "native"), "mode")
 blob = source.read_bytes()
 require(sha256(blob).hexdigest() == PINS[406], "v406")
@@ -46,7 +46,7 @@ for line in sums.decode().splitlines():
     digest, name = line.split()
     if name in ("wlan_drv_gen4m.ko", "miel-emi.ko"):
         continue
-    if version == 408 and name == "wmt_drv.ko":
+    if version >= 408 and name == "wmt_drv.ko":
         continue
     data = (stage / name).read_bytes()
     require(sha256(data).hexdigest() == digest, name)
@@ -64,7 +64,7 @@ for name, digest in (
     require(sha256(data).hexdigest() == digest, name)
     put("usr/" + name if name.startswith("sbin") else name, data, 0o755)
 paths = ["wmt/miel-wmt-memory.ko", "emi/miel-emi.ko", "wlan_drv_gen4m.ko", "conn/conn405.ko"]
-if version == 408:
+if version >= 408:
     paths.append("wmt_drv.ko")
 for path in paths:
     module = (modules / path).read_bytes()
@@ -80,11 +80,25 @@ script("init", init.replace(anchor, b'    /start407 || echo "MIEL407 START FAILE
 report = files["report345"][1]
 require(report.count(b"MIEL406 ") == report.count(b"sum=$(printf ") == 1, "report")
 fields = (lab / "fields407").read_bytes()
-if version == 408:
+if version >= 408:
     fields += b"\n" + (lab / "fields408").read_bytes()
     for name, mark in (("wmt_drv", b"miel_wmt_accept408"), ("miel-emi", b"smc408"),
                        ("wlan_drv_gen4m", b"miel_wmt_wifi408"), ("conn405", b"miel_wmt_accept408")):
         require(mark in files[name + ".ko"][1], name)
+if version >= 409:
+    fields += b"\n" + (lab / "fields409").read_bytes()
+    driver = files["wlan_drv_gen4m.ko"][1]
+    require(b"probe409" in driver and (b"fail409" in driver) == (mode == "guest"), "probe409")
+if version == 410:
+    name = "soc2_2_ram_bt_2_1_hdr.bin"
+    data = (stage / name).read_bytes()
+    require(sha256(data).hexdigest() == "089e40cdc7fcb78408f056976b3179e9b617640575faa175014dc2eb93be7b6f",
+            name)
+    put("lib/firmware/" + name, data, 0o644)
+    fields += b"\n" + (lab / "fields410").read_bytes()
+    conn = files["conn405.ko"][1]
+    require(b"stp410" in conn and (b"fault410" in conn) == (mode == "guest"), "stp410")
+    require((b"miel-btif410" in conn) == (mode == "native"), "btif410")
 report = report.replace(b"MIEL406 ", f"MIEL{version} ".encode()).replace(
     b"sum=$(printf ", fields + b"\nsum=$(printf ")
 script("report345", report)

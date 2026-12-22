@@ -76,25 +76,29 @@ symbols="$symbols $tree/common/Module.symvers $tree/wlan/adaptor/Module.symvers"
 for dir in wlan/core/gen4m;do""")
 p.write_text(s)
 PY
-if [[ "$mode" == 406 || "$mode" == 407-native || "$mode" == 407-guest || "$mode" == 408-native || "$mode" == 408-guest ]]; then
+if [[ "$mode" == 406 || "$mode" =~ ^40[789]-(native|guest)$ ]]; then
     cp "$lab"/{gen4m-live406.h,axi-snapshot406.h,stop-dma406.h} "$(dirname "$file")/"
     python3 -B "$lab/patch-gen4m406.py" "$file"
     if [[ "$mode" != 406 ]]; then
-        python3 -B "$lab/patch-gen4m407.py" "$file" "${mode/408-/407-}"
+        python3 -B "$lab/patch-gen4m407.py" "$file" "407-${mode#*-}"
     fi
 fi
-if [[ "$mode" == 408-* ]]; then
+if [[ "$mode" =~ ^40[89]-(native|guest)$ ]]; then
     # WMT и Gen4m должны видеть один и тот же действующий сеанс EMI.
     cp -r "$work/$tree/common/." "$tree/common/"
     find "$tree/common" -type f \( -name '*.o' -o -name '*.ko' -o -name '*.cmd' -o -name '*.mod' -o -name '*.mod.c' -o -name Module.symvers -o -name modules.order \) -delete
     cp "$lab/wmt408.h" emi/
     cp "${EMI408:?}/Module.symvers" emi/
     python3 -B "$lab/patch-wmt408.py" "$tree"
+    if [[ $mode == 409-* ]]; then
+        cp "$lab"/{probe409.h,probe409.inc,ack409.h,start-ack409.inc,ring409.h,poll409.inc} emi/
+        python3 -B "$lab/patch-gen4m409.py" "$gen" "$mode"
+    fi
     sed -i 's|$tree/common/Module.symvers $tree/wlan/adaptor/Module.symvers|$tree/wlan/adaptor/Module.symvers|;s/^for dir in wlan\/core\/gen4m;do/for dir in common wlan\/core\/gen4m;do/' check/modules.sh
 fi
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=local
 export KBUILD_BUILD_TIMESTAMP="Wed Dec 16 00:00:00 UTC 2026" KBUILD_BUILD_VERSION=1
 (cd check && bash modules.sh "$(realpath -e "$KDIR/source")" "$KDIR")
 cp "$gen/wlan_drv_gen4m.ko" .
-if [[ "$mode" == 408-* ]]; then cp "$tree/common/wmt_drv.ko" .; fi
+if [[ "$mode" =~ ^40[89]-(native|guest)$ ]]; then cp "$tree/common/wmt_drv.ko" .; fi
 test -s wlan_drv_gen4m.ko
