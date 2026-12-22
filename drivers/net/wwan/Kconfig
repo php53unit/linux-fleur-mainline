@@ -120,6 +120,14 @@ config MTK_T7XX
 
 	  If unsure, say N.
 
+config FLEUR_CCCI
+	bool "MediaTek MT6781 CCCI for Fleur (experimental)"
+	depends on ARM64 && OF && GPIOLIB && WWAN = y
+	help
+	  Build the experimental built-in CCCI driver for MT6781.
+	  A board platform provider is required before subsystem init.
+	  Without it the modem probe is deferred.
+
 endif # WWAN
 
 endmenu
