@@ -406,7 +406,9 @@ static int mtk_pmic_keys_probe(struct platform_device *pdev)
 		return error;
 	}
 
-	mtk_pmic_keys_lp_reset_setup(keys, mtk_pmic_regs);
+	/* На тестовом miel сохраняем заводскую настройку долгого нажатия. */
+	if (!of_machine_is_compatible("xiaomi,miel"))
+		mtk_pmic_keys_lp_reset_setup(keys, mtk_pmic_regs);
 
 	platform_set_drvdata(pdev, keys);
 

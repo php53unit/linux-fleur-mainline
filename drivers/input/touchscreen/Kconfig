@@ -792,6 +792,13 @@ config TOUCHSCREEN_PENMOUNT
 	  To compile this driver as a module, choose M here: the
 	  module will be called penmount.
 
+config TOUCHSCREEN_FLEUR_FT3418
+	tristate "FocalTech FT3418 touchscreen on Fleur"
+	depends on I2C && GPIOLIB
+	help
+	  Minimal touch support for the FT3418 on Xiaomi Miel.
+	  Firmware updates and gesture mode are not supported.
+
 config TOUCHSCREEN_EDT_FT5X06
 	tristate "EDT FocalTech FT5x06 I2C Touchscreen support"
 	depends on I2C

@@ -46,6 +46,10 @@ cp "$RAM405"/native/*.h conn/
 cp "$lab"/{conn405.c,gen4m-live406.h,rom-live406.h,axi-snapshot406.h,mock405.h,lease342.h,owner406.h,session407.h,owner407.inc,irq278.h} conn/
 python3 -B "$lab/patch-conn406.py" conn/conn405.c
 python3 -B "$lab/patch-conn407.py" conn/conn405.c
+# Совместный запуск с pinctrl экрана требует экспортированного интерфейса ядра.
+if [[ ${FLEUR_PINCTRL:-0} == 1 ]]; then
+    python3 -B "$lab/patch-pinctrl410.py" conn/conn405.c
+fi
 echo 'obj-m := conn405.o' >conn/Makefile
 if [[ $version -ge 408 ]]; then
     cp "$lab/wmt408.h" conn/

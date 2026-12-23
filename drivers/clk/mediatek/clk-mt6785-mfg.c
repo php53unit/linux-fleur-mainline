@@ -29,7 +29,22 @@ static const struct mtk_clk_desc mfg_desc = {
 	.need_runtime_pm = true,
 };
 
+/* На MT6781 начальная частота остаётся под управлением загрузчика.
+ * До переноса TOPCKGEN этот затвор не меняет родительские часы.
+ */
+static const struct mtk_gate mt6781_mfg_clks[] = {
+	GATE_MTK(0, "mt6781_mfg_bg3d", NULL, &mfg_cg_regs, 0,
+		 &mtk_clk_gate_ops_setclr),
+};
+
+static const struct mtk_clk_desc mt6781_mfg_desc = {
+	.clks = mt6781_mfg_clks,
+	.num_clks = ARRAY_SIZE(mt6781_mfg_clks),
+	.need_runtime_pm = true,
+};
+
 static const struct of_device_id of_match_clk_mt6785_mfg[] = {
+	{ .compatible = "mediatek,mt6781-mfgcfg", .data = &mt6781_mfg_desc },
 	{ .compatible = "mediatek,mt6785-mfgcfg", .data = &mfg_desc },
 	{ /* sentinel */ }
 };
