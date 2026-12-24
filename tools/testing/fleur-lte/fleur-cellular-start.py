@@ -123,9 +123,13 @@ def md_ready():
 
 
 def running_bridge():
-    p = subprocess.run(["busctl", "--system", "get-property", "org.freedesktop.ModemManager1",
-        "/org/freedesktop/ModemManager1/Modem/0", "org.freedesktop.ModemManager1.Modem",
-        "Plugin"], capture_output=True, text=True, timeout=3)
+    # Пока адаптер создаёт объект модема, D-Bus может не успеть за один опрос.
+    try:
+        p = subprocess.run(["busctl", "--system", "get-property", "org.freedesktop.ModemManager1",
+            "/org/freedesktop/ModemManager1/Modem/0", "org.freedesktop.ModemManager1.Modem",
+            "Plugin"], capture_output=True, text=True, timeout=3)
+    except subprocess.TimeoutExpired:
+        return False
     return p.returncode == 0 and p.stdout.strip() == 's "fleur-ccci"'
 
 
@@ -190,7 +194,7 @@ def main():
         result = command(sys.executable, "-B", str(BASE / "fleur-md1-start.py"),
                          "--device", "/dev/ccci_ioctl0", "--start", "--miel-lwg", "--timeout", "90")
         require(result.returncode == 0, "запуск MD1 отклонён")
-        wait_for(running_bridge, 45)
+        wait_for(lambda: md_ready() and running_bridge(), 45)
         status("ready")
         print("MD1 и адаптер Cellular готовы")
         return 0

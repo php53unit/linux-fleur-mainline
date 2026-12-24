@@ -56,6 +56,19 @@ def build(ref, image, external):
     card = card.replace(marker, b'test "$(uname -r)" = ' + RELEASE.encode())
     attrs[6] = len(card)
     files["check-card"] = attrs, card
+    # При ранней регистрации regulator в 6.18 проба может быть отложена.
+    # Повторяем только регистрацию поставщика, до провайдера и старта радио.
+    attrs, init = files["init"]
+    load = b'    insmod /miel-wifi-resources.ko || echo "MIEL-WIFI-RESOURCES UNAVAILABLE" >/dev/console'
+    check(init.count(load) == 1 and init.index(load) < init.index(b"insmod /prov391.ko"),
+          "порядок регистрации ресурсов Wi-Fi")
+    retry = b"""    if ! insmod /miel-wifi-resources.ko; then
+        busybox sleep 1
+        insmod /miel-wifi-resources.ko || echo "MIEL-WIFI-RESOURCES UNAVAILABLE" >/dev/console
+    fi"""
+    init = init.replace(load, retry)
+    attrs[6] = len(init)
+    files["init"] = attrs, init
     paths = list(external.rglob("*.ko"))
     modules = {path.name: path for path in paths}
     required = {name for name in files if name.endswith(".ko")}

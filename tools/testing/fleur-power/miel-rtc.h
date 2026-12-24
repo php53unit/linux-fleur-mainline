@@ -7,6 +7,10 @@
 
 #define MIEL_RTC_BASE 0x0588
 #define MIEL_RTC_COUNT RTC_OFFSET_COUNT
+/* LK Miel хранит номер года от 1968. В декабре 2026 счётчик равен 58.
+ * Стандартное смещение диапазона RTC даёт ошибку на 60 лет для этого формата.
+ */
+#define MIEL_RTC_YEAR_OFFSET (1968 - 1900)
 
 static struct platform_device *miel_rtc_pdev;
 
@@ -61,7 +65,8 @@ static int miel_rtc_read_locked(struct rtc_time *tm)
 	tm->tm_mday = data[RTC_OFFSET_DOM];
 	tm->tm_wday = (int)data[RTC_OFFSET_DOW] - 1;
 	tm->tm_mon = (int)(data[RTC_OFFSET_MTH] & RTC_TC_MTH_MASK) - 1;
-	tm->tm_year = data[RTC_OFFSET_YEAR] & RTC_AL_YEA_MASK;
+	tm->tm_year = (data[RTC_OFFSET_YEAR] & RTC_AL_YEA_MASK) +
+		      MIEL_RTC_YEAR_OFFSET;
 	if (tm->tm_sec > 59 || tm->tm_min > 59 || tm->tm_hour > 23 ||
 	    tm->tm_mday < 1 || tm->tm_mday > 31 || tm->tm_mon < 0 ||
 	    tm->tm_mon > 11 || tm->tm_wday < 0 || tm->tm_wday > 6)
@@ -86,7 +91,8 @@ static int miel_rtc_set_time(struct device *dev, struct rtc_time *tm)
 	ktime_t end;
 	int i, ret;
 
-	if (tm->tm_year < 0 || tm->tm_year > 127 || tm->tm_mon < 0 ||
+	if (tm->tm_year < MIEL_RTC_YEAR_OFFSET ||
+	    tm->tm_year > MIEL_RTC_YEAR_OFFSET + 127 || tm->tm_mon < 0 ||
 	    tm->tm_mon > 11 ||
 	    tm->tm_sec < 0 || tm->tm_sec > 59 || tm->tm_min < 0 ||
 	    tm->tm_min > 59 || tm->tm_hour < 0 || tm->tm_hour > 23 ||
@@ -100,7 +106,7 @@ static int miel_rtc_set_time(struct device *dev, struct rtc_time *tm)
 	rtc_time64_to_tm(rtc_tm_to_time64(tm), &normalized);
 	data[RTC_OFFSET_DOW] = normalized.tm_wday + 1;
 	data[RTC_OFFSET_MTH] = tm->tm_mon + 1;
-	data[RTC_OFFSET_YEAR] = tm->tm_year;
+	data[RTC_OFFSET_YEAR] = tm->tm_year - MIEL_RTC_YEAR_OFFSET;
 
 	guard(mutex)(&wacs_lock);
 	for (i = 0; i < MIEL_RTC_COUNT; i++) {
@@ -143,11 +149,9 @@ static int miel_rtc_probe(struct platform_device *pdev)
 	if (IS_ERR(rtc))
 		return PTR_ERR(rtc);
 	rtc->ops = &miel_rtc_ops;
-	/* Диапазон и эпоха совпадают с rtc-mt6397 для MT6366. */
-	rtc->range_min = RTC_TIMESTAMP_BEGIN_1900;
-	rtc->range_max = mktime64(2027, 12, 31, 23, 59, 59);
-	rtc->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
-	rtc->set_start_time = true;
+	/* Перевод года уже выполнен, повторное смещение в RTC core не нужно. */
+	rtc->range_min = mktime64(1968, 1, 1, 0, 0, 0);
+	rtc->range_max = mktime64(2095, 12, 31, 23, 59, 59);
 	ret = devm_rtc_register_device(rtc);
 	if (!ret)
 		platform_set_drvdata(pdev, rtc);

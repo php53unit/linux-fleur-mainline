@@ -70,6 +70,15 @@ class Tests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             start.verify_tree()
 
+    def test_bridge_timeout_is_retried_without_restart(self):
+        timeout = start.subprocess.TimeoutExpired("busctl", 3)
+        response = start.subprocess.CompletedProcess(["busctl"], 0, 's "fleur-ccci"')
+        with patch.object(start.subprocess, "run", side_effect=[timeout, response]) as call, \
+                patch.object(start.time, "sleep"):
+            start.wait_for(start.running_bridge, 45)
+            self.assertEqual(call.call_count, 2)
+            self.assertTrue(all(c.args[0][0] == "busctl" for c in call.call_args_list))
+
     def test_repeat_never_starts_md1(self):
         attempt = self.ram / "attempt"
         attempt.touch()

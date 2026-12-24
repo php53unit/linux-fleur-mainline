@@ -131,7 +131,7 @@ static void reset(void)
 	regs[0x592 / 2] = 59; regs[0x594 / 2] = 12;
 	regs[0x596 / 2] = 20; regs[0x598 / 2] = 24;
 	regs[0x59a / 2] = 5; regs[0x59c / 2] = 12;
-	regs[0x59e / 2] = 126;
+	regs[0x59e / 2] = 58;
 }
 
 int main(void)
@@ -141,6 +141,8 @@ int main(void)
 
 	reset();
 	assert(!miel_rtc_start() && registered == 1);
+	assert(!rtc.set_start_time && rtc.range_min == mktime64(1968, 1, 1, 0, 0, 0));
+	assert(rtc.range_max == mktime64(2095, 12, 31, 23, 59, 59));
 	assert(!miel_rtc_read_time(NULL, &t));
 	assert(t.tm_year == 126 && t.tm_mon == 11 && t.tm_mday == 24 && t.tm_wday == 4);
 	assert(count == 0 && !wacs_lock);
@@ -154,6 +156,7 @@ int main(void)
 	reset();
 	t = (struct rtc_time) { 1, 2, 3, 24, 11, 126, -1 };
 	assert(!miel_rtc_set_time(NULL, &t));
+	assert(regs[0x59e / 2] == 58);
 	assert(count == 8 && writes[7] == 0x5c2 && regs[0x59a / 2] == 5);
 	for (i = 0; i < 7; i++) assert(writes[i] == 0x592U + 2U * i);
 	assert(!miel_rtc_read_time(NULL, &t) && t.tm_year == 126 && t.tm_sec == 1);
@@ -161,6 +164,23 @@ int main(void)
 	assert(miel_rtc_set_time(NULL, &t) == -EINVAL && count == 8);
 	t.tm_mon = 1; t.tm_mday = 29; t.tm_year = 125;
 	assert(miel_rtc_set_time(NULL, &t) == -EINVAL && count == 8);
+
+	/* Границы семибитного года, високосный день и отказ без записи. */
+	for (i = 0; i < 128; i++) {
+		reset();
+		t = (struct rtc_time) { 0, 0, 0, 1, 0, 68 + i, -1 };
+		assert(!miel_rtc_set_time(NULL, &t));
+		assert(regs[0x59e / 2] == (unsigned int)i);
+		assert(!miel_rtc_read_time(NULL, &t) && t.tm_year == 68 + i);
+	}
+	reset();
+	t = (struct rtc_time) { 0, 0, 0, 1, 0, 67, -1 };
+	assert(miel_rtc_set_time(NULL, &t) == -EINVAL && !count);
+	t.tm_year = 196;
+	assert(miel_rtc_set_time(NULL, &t) == -EINVAL && !count);
+	t = (struct rtc_time) { 0, 0, 0, 29, 1, 128, -1 };
+	assert(!miel_rtc_set_time(NULL, &t) && regs[0x59e / 2] == 60);
+	assert(!miel_rtc_read_time(NULL, &t) && t.tm_year == 128 && t.tm_mday == 29);
 
 	reset();
 	t = (struct rtc_time) { 1, 2, 3, 24, 11, 126, 4 };
