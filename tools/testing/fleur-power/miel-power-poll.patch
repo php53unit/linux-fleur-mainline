@@ -1,7 +1,6 @@
 --- a/pwrap/miel-pwrap.c
 +++ b/pwrap/miel-pwrap.c
-@@ -25,6 +25,7 @@
- #include "native32.h"
+@@ -26,5 +26,6 @@
  #include "pulse393.h"
  #include "rails401.h"
 +#include "power-key.h"
