@@ -41,6 +41,7 @@
 #define PWR_SRAM_ISOINT_B_BIT		BIT(6)
 
 struct scpsys_domain {
+	bool md1_faulted;
 	struct generic_pm_domain genpd;
 	const struct scpsys_domain_data *data;
 	struct scpsys *scpsys;
@@ -71,6 +72,9 @@ static bool scpsys_domain_is_on(struct scpsys_domain *pd)
 
 	regmap_read(scpsys->base, pd->data->pwr_sta_offs, &status);
 	status &= pd->data->sta_mask;
+	/* Для MD1 MT6781 штатная последовательность ждёт основной статус. */
+	if (MTK_SCPD_CAPS(pd, MTK_SCPD_MT6781_MD1))
+		return !!status;
 
 	regmap_read(scpsys->base, pd->data->pwr_sta2nd_offs, &status2);
 	status2 &= pd->data->sta_mask;
@@ -298,12 +302,99 @@ static void scpsys_modem_pwrseq_off(struct scpsys_domain *pd)
 		regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_RST_B_BIT);
 }
 
+/*
+ * У MD1 на MT6781 свой порядок защиты шины и изоляции внешнего питания.
+ * Регистры и маски соответствуют spm_mtcmos_ctrl_md1 производителя.
+ */
+static int scpsys_mt6781_md1_protect(struct scpsys_domain *pd,
+				    unsigned int set, unsigned int sta, u32 mask)
+{
+	unsigned int val;
+	int ret;
+
+	if (!pd->infracfg)
+		return -ENODEV;
+	ret = regmap_write(pd->infracfg, set, mask);
+	if (ret)
+		return ret;
+	return regmap_read_poll_timeout(pd->infracfg, sta, val,
+					(val & mask) == mask,
+					MTK_POLL_DELAY_US, MTK_POLL_TIMEOUT);
+}
+
+static int scpsys_mt6781_md1_off(struct scpsys_domain *pd)
+{
+	struct regmap *spm = pd->scpsys->base;
+	unsigned int val;
+	int ret;
+
+	ret = regmap_write(spm, 0, 0x0b160001);
+	if (ret)
+		return ret;
+	ret = scpsys_mt6781_md1_protect(pd, 0x2a0, 0x228, BIT(7));
+	if (ret)
+		return ret;
+	ret = scpsys_mt6781_md1_protect(pd, 0x2a0, 0x228, BIT(3) | BIT(4));
+	if (ret)
+		return ret;
+	ret = scpsys_mt6781_md1_protect(pd, 0x2a8, 0x258, BIT(6));
+	if (ret)
+		return ret;
+	ret = regmap_clear_bits(spm, 0x300, PWR_ON_BIT);
+	if (ret)
+		return ret;
+	ret = regmap_read_poll_timeout(spm, 0x16c, val, !(val & BIT(0)),
+				       MTK_POLL_DELAY_US, MTK_POLL_TIMEOUT);
+	if (ret)
+		return ret;
+	ret = regmap_set_bits(spm, 0x398, BIT(0) | BIT(1));
+	if (ret)
+		return ret;
+	return regmap_clear_bits(spm, 0x300, PWR_RST_B_BIT);
+}
+
+static int scpsys_mt6781_md1_on(struct scpsys_domain *pd)
+{
+	struct regmap *spm = pd->scpsys->base;
+	unsigned int val;
+	int ret;
+
+	if (!pd->infracfg)
+		return -ENODEV;
+	ret = regmap_write(spm, 0, 0x0b160001);
+	if (ret)
+		return ret;
+	ret = regmap_clear_bits(spm, 0x398, BIT(0) | BIT(1));
+	if (ret)
+		return ret;
+	ret = regmap_set_bits(spm, 0x300, PWR_RST_B_BIT);
+	if (ret)
+		return ret;
+	ret = regmap_set_bits(spm, 0x300, PWR_ON_BIT);
+	if (ret)
+		return ret;
+	ret = regmap_read_poll_timeout(spm, 0x16c, val, val & BIT(0),
+				       MTK_POLL_DELAY_US, MTK_POLL_TIMEOUT);
+	if (ret)
+		return ret;
+	/* При включении штатный код снимает защиту в этом порядке. */
+	ret = regmap_write(pd->infracfg, 0x2a4, BIT(3) | BIT(4));
+	if (ret)
+		return ret;
+	ret = regmap_write(pd->infracfg, 0x2ac, BIT(6));
+	if (ret)
+		return ret;
+	return regmap_write(pd->infracfg, 0x2a4, BIT(7));
+}
+
 static int scpsys_power_on(struct generic_pm_domain *genpd)
 {
 	struct scpsys_domain *pd = container_of(genpd, struct scpsys_domain, genpd);
 	struct scpsys *scpsys = pd->scpsys;
 	int ret;
 
+	if (pd->md1_faulted)
+		return -EIO;
 	ret = scpsys_regulator_enable(pd->supply);
 	if (ret)
 		return ret;
@@ -311,6 +402,19 @@ static int scpsys_power_on(struct generic_pm_domain *genpd)
 	ret = clk_bulk_prepare_enable(pd->num_clks, pd->clks);
 	if (ret)
 		goto err_reg;
+
+	if (MTK_SCPD_CAPS(pd, MTK_SCPD_MT6781_MD1)) {
+		ret = scpsys_mt6781_md1_on(pd);
+		if (!ret)
+			return 0;
+		/* При неподтверждённом откате сохраняем питание и часы. */
+		if (scpsys_mt6781_md1_off(pd)) {
+			pd->md1_faulted = true;
+			dev_err(scpsys->dev, "MD1 power rollback failed\n");
+			return ret;
+		}
+		goto err_disable_md1_clks;
+	}
 
 	if (pd->data->ext_buck_iso_offs && MTK_SCPD_CAPS(pd, MTK_SCPD_EXT_BUCK_ISO))
 		regmap_clear_bits(scpsys->base, pd->data->ext_buck_iso_offs,
@@ -353,6 +457,10 @@ static int scpsys_power_on(struct generic_pm_domain *genpd)
 
 	return 0;
 
+err_disable_md1_clks:
+	clk_bulk_disable_unprepare(pd->num_clks, pd->clks);
+	goto err_reg;
+
 err_enable_bus_protect:
 	scpsys_bus_protect_enable(pd);
 err_disable_sram:
@@ -374,6 +482,18 @@ static int scpsys_power_off(struct generic_pm_domain *genpd)
 	struct scpsys *scpsys = pd->scpsys;
 	bool tmp;
 	int ret;
+
+	if (MTK_SCPD_CAPS(pd, MTK_SCPD_MT6781_MD1)) {
+		if (pd->md1_faulted)
+			return -EIO;
+		ret = scpsys_mt6781_md1_off(pd);
+		if (ret) {
+			pd->md1_faulted = true;
+			return ret;
+		}
+		clk_bulk_disable_unprepare(pd->num_clks, pd->clks);
+		return scpsys_regulator_disable(pd->supply);
+	}
 
 	ret = scpsys_bus_protect_enable(pd);
 	if (ret < 0)
@@ -445,6 +565,17 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 	pd->data = domain_data;
 	pd->scpsys = scpsys;
 
+	/* Не захватываем работающий MD1 без подтверждённой передачи владения. */
+	if (MTK_SCPD_CAPS(pd, MTK_SCPD_MT6781_MD1)) {
+		u32 status;
+
+		ret = regmap_read(scpsys->base, 0x16c, &status);
+		if (ret)
+			return ERR_PTR(ret);
+		if (status & BIT(0))
+			return ERR_PTR(-EBUSY);
+	}
+
 	if (MTK_SCPD_CAPS(pd, MTK_SCPD_DOMAIN_SUPPLY)) {
 		pd->supply = devm_of_regulator_get_optional(scpsys->dev, node, "domain");
 		if (IS_ERR(pd->supply))
@@ -458,6 +589,9 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 		return dev_err_cast_probe(scpsys->dev, pd->infracfg,
 					  "%pOF: failed to get infracfg regmap\n",
 					  node);
+
+	if (MTK_SCPD_CAPS(pd, MTK_SCPD_MT6781_MD1) && !pd->infracfg)
+		return ERR_PTR(-ENODEV);
 
 	smi_node = of_parse_phandle(node, "mediatek,smi", 0);
 	if (smi_node) {
@@ -689,6 +823,14 @@ static const struct scpsys_domain_data mt6781_domains[] = {
 					0x2a0, 0x2a4, 0x228),
 		},
 	},
+	{
+		.name = "md1",
+		.sta_mask = BIT(0),
+		.ctl_offs = 0x300,
+		.pwr_sta_offs = 0x16c,
+		.pwr_sta2nd_offs = 0x170,
+		.caps = MTK_SCPD_MT6781_MD1 | MTK_SCPD_KEEP_DEFAULT_OFF,
+	},
 };
 
 static const struct scpsys_soc_data mt6781_scpsys_data = {
@@ -800,6 +942,14 @@ static int scpsys_probe(struct platform_device *pdev)
 		struct generic_pm_domain *domain;
 
 		domain = scpsys_add_one_domain(scpsys, node);
+		if (IS_ERR(domain) && PTR_ERR(domain) == -EBUSY &&
+		    of_device_is_compatible(np, "mediatek,mt6781-power-controller")) {
+			u32 id;
+
+			/* Работающий MD1 не должен мешать регистрации DIS. */
+			if (!of_property_read_u32(node, "reg", &id) && id == 1)
+				continue;
+		}
 		if (IS_ERR(domain)) {
 			ret = PTR_ERR(domain);
 			of_node_put(node);

@@ -15,6 +15,7 @@
 #define MTK_SCPD_STRICT_BUS_PROTECTION	BIT(8)
 #define MTK_SCPD_MODEM_PWRSEQ		BIT(9)
 #define MTK_SCPD_SKIP_RESET_B		BIT(10)
+#define MTK_SCPD_MT6781_MD1		BIT(11)
 #define MTK_SCPD_CAPS(_scpd, _x)	((_scpd)->data->caps & (_x))
 
 #define SPM_VDE_PWR_CON			0x0210
