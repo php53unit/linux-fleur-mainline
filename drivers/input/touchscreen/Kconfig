@@ -679,15 +679,38 @@ config TOUCHSCREEN_MTOUCH
 	  To compile this driver as a module, choose M here: the
 	  module will be called mtouch.
 
-config TOUCHSCREEN_NOVATEK_NVT_TS
-	tristate "Novatek NT11205 touchscreen support"
+
+config TOUCHSCREEN_NOVATEK_NVT_TS_CORE
+	tristate
+	depends on DRM || !DRM
+
+config TOUCHSCREEN_NOVATEK_NVT_TS_I2C
+	tristate "Novatek I2C touchscreen support"
 	depends on I2C
+	select REGMAP_I2C
+	select TOUCHSCREEN_NOVATEK_NVT_TS_CORE
 	help
-	  Say Y here if you have a Novatek NT11205 touchscreen.
+	  Say Y here if you have a Novatek touchscreen connected to
+	  your system via I2C.
+
 	  If unsure, say N.
 
 	  To compile this driver as a module, choose M here: the
-	  module will be called novatek-nvt-ts.
+	  module will be called novatek-nvt-ts-i2c.
+
+config TOUCHSCREEN_NOVATEK_NVT_TS_SPI
+	tristate "Novatek SPI touchscreen support"
+	depends on SPI_MASTER
+	select REGMAP
+	select TOUCHSCREEN_NOVATEK_NVT_TS_CORE
+	help
+	  Say Y here if you have a Novatek touchscreen connected to
+	  your system via SPI.
+
+	  If unsure, say N.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called novatek-nvt-ts-spi.
 
 config TOUCHSCREEN_IMAGIS
 	tristate "Imagis touchscreen support"
@@ -790,6 +813,13 @@ config TOUCHSCREEN_PENMOUNT
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called penmount.
+
+config TOUCHSCREEN_FLEUR_FT3418
+	tristate "FocalTech FT3418 touchscreen on Fleur"
+	depends on I2C && GPIOLIB
+	help
+	  Minimal touch support for the FT3418 on Xiaomi Miel.
+	  Firmware updates and gesture mode are not supported.
 
 config TOUCHSCREEN_EDT_FT5X06
 	tristate "EDT FocalTech FT5x06 I2C Touchscreen support"

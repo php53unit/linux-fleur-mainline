@@ -11,6 +11,7 @@
 
 #include <dt-bindings/reset/mt2712-resets.h>
 #include <dt-bindings/reset/mediatek,mt6735-wdt.h>
+#include <dt-bindings/reset/mediatek,mt6785-resets.h>
 #include <dt-bindings/reset/mediatek,mt6795-resets.h>
 #include <dt-bindings/reset/mt7986-resets.h>
 #include <dt-bindings/reset/mt8183-resets.h>
@@ -72,6 +73,7 @@ static unsigned int timeout;
 struct mtk_wdt_dev {
 	struct watchdog_device wdt_dev;
 	void __iomem *wdt_base;
+	u32 miel_mode, miel_length;
 	spinlock_t lock; /* protects WDT_SWSYSRST reg */
 	struct reset_controller_dev rcdev;
 	bool disable_wdt_extrst;
@@ -90,6 +92,10 @@ static const struct mtk_wdt_data mt2712_data = {
 
 static const struct mtk_wdt_data mt6735_data = {
 	.toprgu_sw_rst_num = MT6735_TOPRGU_RST_NUM,
+};
+
+static const struct mtk_wdt_data mt6785_data = {
+	.toprgu_sw_rst_num = MT6785_TOPRGU_RST_NUM,
 };
 
 static const struct mtk_wdt_data mt6795_data = {
@@ -200,7 +206,27 @@ static int toprgu_reset(struct reset_controller_dev *rcdev,
 	return toprgu_reset_deassert(rcdev, id);
 }
 
+/* Только состояние линии CONSYS на Miel. Чтение разделяет блокировку
+ * с обновлением SWSYSRST, не затрагивая ключ и обслуживание watchdog.
+ */
+static int toprgu_conn_status(struct reset_controller_dev *rcdev, unsigned long id)
+{
+	struct mtk_wdt_dev *data = container_of(rcdev, struct mtk_wdt_dev, rcdev);
+	unsigned long flags;
+	u32 val;
+
+	if (id != MT6785_TOPRGU_CONN_MCU_RST ||
+	    !of_device_is_compatible(rcdev->of_node, "mediatek,mt6785-wdt") ||
+	    !of_property_read_bool(rcdev->of_node, "xiaomi,miel-v21-conn-reset"))
+		return -EOPNOTSUPP;
+	spin_lock_irqsave(&data->lock, flags);
+	val = readl(data->wdt_base + WDT_SWSYSRST);
+	spin_unlock_irqrestore(&data->lock, flags);
+	return val == U32_MAX ? -EIO : !!(val & BIT(id));
+}
+
 static const struct reset_control_ops toprgu_reset_ops = {
+	.status = toprgu_conn_status,
 	.assert = toprgu_reset_assert,
 	.deassert = toprgu_reset_deassert,
 	.reset = toprgu_reset,
@@ -395,11 +421,31 @@ static const struct watchdog_ops mtk_wdt_ops = {
 	.restart	= mtk_wdt_restart,
 };
 
+/* Чтение отчёта не обращается к MMIO и не обслуживает таймер. */
+static ssize_t miel_boot_wdt_show(struct device *dev,
+				  struct device_attribute *attr, char *buf)
+{
+	struct mtk_wdt_dev *wdt = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%08x %08x\n", wdt->miel_mode, wdt->miel_length);
+}
+static DEVICE_ATTR_RO(miel_boot_wdt);
+
+static struct attribute *miel_attrs[] = {
+	&dev_attr_miel_boot_wdt.attr,
+	NULL,
+};
+
+static const struct attribute_group miel_group = {
+	.attrs = miel_attrs,
+};
+
 static int mtk_wdt_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct mtk_wdt_dev *mtk_wdt;
 	const struct mtk_wdt_data *wdt_data;
+	bool miel;
 	int err, irq;
 
 	mtk_wdt = devm_kzalloc(dev, sizeof(*mtk_wdt), GFP_KERNEL);
@@ -440,6 +486,13 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 
 	watchdog_set_drvdata(&mtk_wdt->wdt_dev, mtk_wdt);
 
+	/* Сохраняем состояние LK до штатной настройки длины в mtk_wdt_init(). */
+	miel = of_device_is_compatible(dev->of_node, "mediatek,mt6785-wdt") &&
+	       of_property_read_bool(dev->of_node, "xiaomi,miel-v21-conn-reset");
+	if (miel) {
+		mtk_wdt->miel_mode = readl(mtk_wdt->wdt_base + WDT_MODE);
+		mtk_wdt->miel_length = readl(mtk_wdt->wdt_base + WDT_LENGTH);
+	}
 	mtk_wdt_init(&mtk_wdt->wdt_dev);
 
 	watchdog_stop_on_reboot(&mtk_wdt->wdt_dev);
@@ -465,6 +518,10 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 
 	mtk_wdt->reset_by_toprgu =
 		of_property_read_bool(dev->of_node, "mediatek,reset-by-toprgu");
+
+	/* Отказ диагностики не должен прерывать регистрацию watchdog. */
+	if (miel && devm_device_add_group(dev, &miel_group))
+		dev_warn(dev, "miel_boot_wdt unavailable\n");
 
 	return 0;
 }
@@ -495,6 +552,7 @@ static const struct of_device_id mtk_wdt_dt_ids[] = {
 	{ .compatible = "mediatek,mt2712-wdt", .data = &mt2712_data },
 	{ .compatible = "mediatek,mt6589-wdt" },
 	{ .compatible = "mediatek,mt6735-wdt", .data = &mt6735_data },
+	{ .compatible = "mediatek,mt6785-wdt", .data = &mt6785_data },
 	{ .compatible = "mediatek,mt6795-wdt", .data = &mt6795_data },
 	{ .compatible = "mediatek,mt7986-wdt", .data = &mt7986_data },
 	{ .compatible = "mediatek,mt7988-wdt", .data = &mt7988_data },
