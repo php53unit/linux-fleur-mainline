@@ -28,6 +28,7 @@
 #include "modem_sys.h"
 #include "ccci_hif.h"
 #include "ccci_modem.h"
+#include "fleur-ccci-feature.h"
 
 #include <mt-plat/mtk_meminfo.h>
 #include <mt-plat/mtk_ccci_common.h>
@@ -164,16 +165,16 @@ struct ccci_smem_region md1_6293_noncacheable_fat[] = {
 {SMEM_USER_RAW_USB,		104*1024,	4*1024,		0, },
 {SMEM_USER_RAW_AUDIO,		108*1024,	52*1024,
 					SMF_NCLR_FIRST, },
-{SMEM_USER_CCISM_MCU,		160*1024,	(720+1)*1024,	0, },
-{SMEM_USER_CCISM_MCU_EXP,	881*1024,	(120+1)*1024,	0, },
+{SMEM_USER_CCISM_MCU,		160*1024,	(720+1)*1024,	SMF_NCLR_FIRST, },
+{SMEM_USER_CCISM_MCU_EXP,	881*1024,	(120+1)*1024,	SMF_NCLR_FIRST, },
 {SMEM_USER_RAW_DFD,		1*1024*1024,	0*1024,	0, },
-{SMEM_USER_RAW_UDC_DATA, 1*1024*1024, 0*1024*1024,	0, },
-{SMEM_USER_RAW_AMMS_POS,	1*1024*1024,	0, SMF_NCLR_FIRST, },
-{SMEM_USER_RAW_ALIGN_PADDING,	1*1024*1024,	0, SMF_NCLR_FIRST, },
+{SMEM_USER_RAW_UDC_DATA, (1*1024+448)*1024, 0*1024*1024,	0, },
+{SMEM_USER_RAW_AMMS_POS,	(1*1024+448)*1024,	0, SMF_NCLR_FIRST, },
+{SMEM_USER_RAW_ALIGN_PADDING,	(1*1024+448)*1024,	0, SMF_NCLR_FIRST, },
 
 /* for SIB */
-{SMEM_USER_RAW_LWA,		(1*1024)*1024,	0*1024*1024,	0, },
-{SMEM_USER_RAW_PHY_CAP,	(1*1024)*1024, 0*1024*1024, SMF_NCLR_FIRST, },
+{SMEM_USER_RAW_LWA,		(1*1024+448)*1024,	0*1024*1024,	0, },
+{SMEM_USER_RAW_PHY_CAP,	(1*1024+448)*1024, 0*1024*1024, SMF_NCLR_FIRST, },
 {SMEM_USER_MAX, }, /* tail guard */
 };
 
@@ -1569,6 +1570,10 @@ static void append_runtime_feature(char **p_rt_data,
 		"append rt_data %p, feature %u len %u\n",
 		*p_rt_data, rt_feature->feature_id,
 		rt_feature->data_len);
+	/* Только метаданные согласования, без содержимого runtime. */
+	pr_info("fleur-ccci: runtime id=%u mask=%u ver=%u len=%u\n",
+		rt_feature->feature_id, rt_feature->support_info.support_mask,
+		rt_feature->support_info.version, rt_feature->data_len);
 	memcpy_toio(*p_rt_data, rt_feature,
 		sizeof(struct ccci_runtime_feature));
 	*p_rt_data += sizeof(struct ccci_runtime_feature);
@@ -1966,6 +1971,12 @@ static void ccci_smem_region_set_runtime(unsigned char md_id, unsigned int id,
 		id);
 
 	if (region) {
+		/* Для диагностики ASSERT CCISM выводим только адрес и размер. */
+		if (id == SMEM_USER_CCISM_MCU || id == SMEM_USER_CCISM_MCU_EXP ||
+		    id == SMEM_USER_CCISM_SCP)
+			pr_info("fleur-ccci: runtime feature=%u region=%u md=%pa size=%x\n",
+				rt_feature->feature_id, id, &region->base_md_view_phy,
+				region->size);
 		rt_feature->data_len =
 			sizeof(struct ccci_runtime_share_memory);
 		rt_shm->addr = region->base_md_view_phy;
@@ -2056,10 +2067,11 @@ int ccci_md_prepare_runtime_data(unsigned char md_id, unsigned char *data,
 				md_feature->feature_set[i];
 		} else if (md_feature->feature_set[i].support_mask ==
 			CCCI_FEATURE_OPTIONAL_SUPPORT) {
-			if (md_feature->feature_set[i].version ==
-			md_feature_ap.feature_set[i].version &&
-			md_feature_ap.feature_set[i].support_mask >=
-			CCCI_FEATURE_MUST_SUPPORT) {
+			if (fleur_ccci_feature_matches(
+				md_feature_ap.feature_set[i].support_mask >=
+				CCCI_FEATURE_MUST_SUPPORT,
+				md_feature_ap.feature_set[i].version,
+				md_feature->feature_set[i].version, 0)) {
 				rt_feature.support_info.support_mask =
 					CCCI_FEATURE_MUST_SUPPORT;
 				rt_feature.support_info.version =
@@ -2072,8 +2084,11 @@ int ccci_md_prepare_runtime_data(unsigned char md_id, unsigned char *data,
 			}
 		} else if (md_feature->feature_set[i].support_mask ==
 			CCCI_FEATURE_SUPPORT_BACKWARD_COMPAT) {
-			if (md_feature->feature_set[i].version >=
-				md_feature_ap.feature_set[i].version) {
+			if (fleur_ccci_feature_matches(
+				md_feature_ap.feature_set[i].support_mask >=
+				CCCI_FEATURE_MUST_SUPPORT,
+				md_feature_ap.feature_set[i].version,
+				md_feature->feature_set[i].version, 1)) {
 				rt_feature.support_info.support_mask =
 					CCCI_FEATURE_MUST_SUPPORT;
 				rt_feature.support_info.version =
@@ -2086,6 +2101,14 @@ int ccci_md_prepare_runtime_data(unsigned char md_id, unsigned char *data,
 			}
 		}
 
+		/* Сопоставляем запрос модема с ответом AP до записи данных. */
+		pr_info("fleur-ccci: feature=%u md=%u/%u ap=%u/%u result=%u/%u\n",
+			i, md_feature->feature_set[i].support_mask,
+			md_feature->feature_set[i].version,
+			md_feature_ap.feature_set[i].support_mask,
+			md_feature_ap.feature_set[i].version,
+			rt_feature.support_info.support_mask,
+			rt_feature.support_info.version);
 		if (rt_feature.support_info.support_mask ==
 		CCCI_FEATURE_MUST_SUPPORT) {
 			switch (rt_feature.feature_id) {
@@ -2454,7 +2477,9 @@ int ccci_md_prepare_runtime_data(unsigned char md_id, unsigned char *data,
 				break;
 #endif
 			default:
-				break;
+				/* Пропуск записи сдвигает все последующие поля runtime. */
+				pr_err("fleur-ccci: no runtime encoder for feature %u\n", i);
+				return -EOPNOTSUPP;
 			};
 		} else {
 			rt_feature.data_len = 0;

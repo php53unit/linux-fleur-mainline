@@ -11,6 +11,7 @@
  * See http://www.gnu.org/licenses/gpl-2.0.html for more details.
  */
 
+#include "fleur-ccci-init.h"
 #include <linux/list.h>
 #include <linux/device.h>
 #include <linux/module.h>
@@ -48,6 +49,7 @@
 #include "ccci_platform.h"
 #include "md_sys1_platform.h"
 #include "fleur-platform.h"
+#include "ccci_swtp.h"
 #include "modem_reg_base.h"
 #include "ccci_debug.h"
 #include "hif/ccci_hif_cldma.h"
@@ -318,6 +320,7 @@ static inline int md_sys1_sw_init(struct ccci_modem *md)
 	struct md_sys1_info *md_info =
 		(struct md_sys1_info *)md->private_data;
 	int ret;
+	bool wdt_wake = false;
 
 	CCCI_BOOTUP_LOG(md->index, TAG,
 		"%s, MD_WDT IRQ(%d) CCIF_IRQ %d\n", __func__,
@@ -335,6 +338,8 @@ static inline int md_sys1_sw_init(struct ccci_modem *md)
 		CCCI_ERROR_LOG(md->index, TAG,
 			"irq_set_irq_wake MD_WDT IRQ(%d) error %d\n",
 			md->md_wdt_irq_id, ret);
+	else
+		wdt_wake = true;
 	/* IRQ is enabled after requested, so call enable_irq after
 	 * request_irq will get a unbalance warning
 	 */
@@ -344,6 +349,9 @@ static inline int md_sys1_sw_init(struct ccci_modem *md)
 		CCCI_ERROR_LOG(md->index, TAG,
 			"request CCIF0_AP IRQ(%d) error %d\n",
 			md_info->ap_ccif_irq_id, ret);
+		if (wdt_wake)
+			irq_set_irq_wake(md->md_wdt_irq_id, 0);
+		free_irq(md->md_wdt_irq_id, md);
 		return ret;
 	}
 	ret = irq_set_irq_wake(md_info->ap_ccif_irq_id, 1);
@@ -365,11 +373,14 @@ static int md_cd_init(struct ccci_modem *md)
 static int ccci_md_hif_start(struct ccci_modem *md, int stage)
 {
 	struct md_sys1_info *md_info = (struct md_sys1_info *)md->private_data;
+	int ret;
 
 	switch (stage) {
 	case 1:
 		/*enable clk: cldma & ccif */
-		ccci_set_clk_cg(md, 1);
+		ret = ccci_set_clk_cg(md, 1);
+		if (ret)
+			return ret;
 		if (md->hif_flag & (1 << CCIF_HIF_ID)) {
 #if (MD_GENERATION >= 6293)
 			md_ccif_sram_reset(CCIF_HIF_ID);
@@ -413,26 +424,148 @@ int __weak md_start_platform(struct ccci_modem *md)
 	return 0;
 }
 
+/* P89 получает из runtime feature 15 две области. Заголовки лежат
+ * только в первой, по 32 байта для DL и UL. Данные здесь не трогаем.
+ */
+#define FLEUR_CCB_COUNT		20
+#define FLEUR_CCB_WORDS		16
+#define FLEUR_CCB_END		0xeeff0011U
+
+static bool fleur_ccb_bound(const struct ccci_mem_region *bank,
+			    const struct ccci_smem_region *reg,
+			    u32 id, u32 offset, u32 size)
+{
+	return reg && reg->id == id && bank->base_ap_view_vir &&
+		offset <= bank->size && size <= bank->size - offset &&
+		reg->offset == offset && reg->size == size &&
+		reg->base_ap_view_vir == bank->base_ap_view_vir + offset &&
+		reg->base_ap_view_phy == bank->base_ap_view_phy + offset &&
+		reg->base_md_view_phy == bank->base_md_view_phy + offset;
+}
+
+static bool fleur_ccb_shape(u32 page, u32 bytes)
+{
+	return page && !(page & 31) && bytes && !(bytes % page);
+}
+
+/* В Android эти поля до первого старта заполняет ccci_ccb_init_users.
+ * В начале каждой половины пять нулевых слов, первое меняет сам MD.
+ */
+static int fleur_ccb_prepare(struct ccci_modem *md)
+{
+	static const u32 sizes[] = { 0x70000, 0x8000, 0x100000 };
+	struct ccci_mem_region *nc = &md->mem_layout.md_bank4_noncacheable_total;
+	struct ccci_mem_region *cache = &md->mem_layout.md_bank4_cacheable_total;
+	struct ccci_smem_region *ctrl, *reg;
+	unsigned int i, j = 0, offset = 0;
+	u32 *words;
+	int ret = -EINVAL;
+
+	if (md->index != MD_SYS1 || ccb_configs_len != FLEUR_CCB_COUNT ||
+	    nc->base_ap_view_phy != 0x8e000000 || nc->base_md_view_phy != 0x40000000 ||
+	    cache->base_ap_view_phy != 0x8c000000 || cache->base_md_view_phy != 0x48000000)
+		return -ENODEV;
+	ctrl = ccci_md_get_smem_by_user_id(md->index, SMEM_USER_RAW_CCB_CTRL);
+	if (!fleur_ccb_bound(nc, ctrl, SMEM_USER_RAW_CCB_CTRL, 0x18000, 0x1000) ||
+	    ctrl->size < FLEUR_CCB_COUNT * FLEUR_CCB_WORDS * sizeof(u32))
+		return -ERANGE;
+
+	words = kcalloc(FLEUR_CCB_COUNT * FLEUR_CCB_WORDS, sizeof(u32), GFP_KERNEL);
+	if (!words)
+		return -ENOMEM;
+	/* Проверяем все группы до первой записи, включая отсутствие дыр
+	 * между ними. P89 вычисляет адрес следующей страницы по сумме длин.
+	 */
+	for (i = 0; i < ARRAY_SIZE(sizes); i++) {
+		u32 id = SMEM_USER_CCB_START + i;
+		u32 left = sizes[i];
+
+		reg = ccci_md_get_smem_by_user_id(md->index, id);
+		if (!fleur_ccb_bound(cache, reg, id, offset, left))
+			goto out;
+		while (j < ccb_configs_len && ccb_configs[j].user_id == id) {
+			const struct ccci_ccb_config *cfg = &ccb_configs[j];
+			u32 *h = &words[j * FLEUR_CCB_WORDS];
+
+			if (!fleur_ccb_shape(cfg->dl_page_size, cfg->dl_buff_size) ||
+			    !fleur_ccb_shape(cfg->ul_page_size, cfg->ul_buff_size) ||
+			    cfg->dl_buff_size > left ||
+			    cfg->ul_buff_size > left - cfg->dl_buff_size)
+				goto out;
+			left -= cfg->dl_buff_size + cfg->ul_buff_size;
+			h[5] = cfg->dl_page_size;
+			h[6] = cfg->dl_buff_size;
+			h[7] = FLEUR_CCB_END;
+			h[13] = cfg->ul_page_size;
+			h[14] = cfg->ul_buff_size;
+			h[15] = FLEUR_CCB_END;
+			j++;
+		}
+		if (left)
+			goto out;
+		offset += sizes[i];
+	}
+	if (j != FLEUR_CCB_COUNT)
+		goto out;
+
+	for (i = 0; i < FLEUR_CCB_COUNT * FLEUR_CCB_WORDS; i++)
+		writel(words[i], ctrl->base_ap_view_vir + i * sizeof(u32));
+	wmb();
+	for (i = 0; i < FLEUR_CCB_COUNT * FLEUR_CCB_WORDS; i++) {
+		if (readl(ctrl->base_ap_view_vir + i * sizeof(u32)) != words[i]) {
+			ret = -EIO;
+			goto out;
+		}
+	}
+	pr_info("fleur-ccci: CCB verified headers=%u data=%x\n", j, offset);
+	ret = 0;
+out:
+	kfree(words);
+	return ret;
+}
+
 static int md_cd_start(struct ccci_modem *md)
 {
 	int ret = 0;
 
-	/* Без готового RF-контроля запуск передатчика недопустим. */
+	/* Проверяем SWTP непосредственно перед запуском и передаём ошибку FSM. */
+	if (!fleur_ccci_rf_ready()) {
+		ret = swtp_init(md->index);
+		if (ret) {
+			pr_err("fleur-ccci: SWTP init failed: %d\n", ret);
+			return ret;
+		}
+	}
 	if (!fleur_ccci_rf_ready())
 		return -EAGAIN;
 
 	if (md->per_md_data.config.setting & MD_SETTING_FIRST_BOOT) {
-		md_cd_io_remap_md_side_register(md);
-		md_sys1_sw_init(md);
+		ret = md_cd_io_remap_md_side_register(md);
+		if (ret)
+			goto out;
+		ret = md_sys1_sw_init(md);
+		if (ret) {
+			md_cd_io_unmap_md_side_register(md);
+			goto out;
+		}
 
-		ccci_hif_late_init(md->index, md->hif_flag);
+		ret = ccci_hif_late_init(md->index, md->hif_flag);
+		if (ret)
+			goto out;
 		/* init security, as security depends on dummy_char,
 		 * which is ready very late.
 		 */
 		ccci_init_security();
 		ccci_md_clear_smem(md->index, 1);
+		ret = fleur_ccb_prepare(md);
+		if (ret) {
+			pr_err("fleur-ccci: CCB initialization failed: %d\n", ret);
+			goto out;
+		}
 #if (MD_GENERATION >= 6293)
-		md_ccif_ring_buf_init(CCIF_HIF_ID);
+		ret = md_ccif_ring_buf_init(CCIF_HIF_ID);
+		if (ret)
+			goto out;
 #endif
 		ret = md_start_platform(md);
 		if (ret) {
@@ -464,7 +597,9 @@ static int md_cd_start(struct ccci_modem *md)
 	ccci_set_bsi_bpi_SRAM_cfg(md, 1, MD_FLIGHT_MODE_NONE);
 #endif
 
-	ccci_md_hif_start(md, 1);
+	ret = ccci_md_hif_start(md, 1);
+	if (ret)
+		goto out;
 	/* 4. power on modem, do NOT touch MD register before this */
 	ret = md_cd_power_on(md);
 	if (ret) {
@@ -481,7 +616,9 @@ static int md_cd_start(struct ccci_modem *md)
 	md->per_md_data.md_dbg_dump_flag = MD_DBG_DUMP_AP_REG;
 
 	/* 7. let modem go */
-	md_cd_let_md_go(md);
+	ret = md_cd_let_md_go(md);
+	if (ret)
+		goto out;
 	wdt_enable_irq(md);
 	ccci_md_hif_start(md, 2);
 
@@ -664,6 +801,8 @@ static int md_cd_stop(struct ccci_modem *md, unsigned int stop_type)
 		stop_type == MD_FLIGHT_MODE_ENTER ? 100 : 0);
 	CCCI_NORMAL_LOG(md->index, TAG,
 		"modem is power off done, %d\n", ret);
+	if (ret)
+		return ret;
 	if (md->hif_flag & (1<<CLDMA_HIF_ID))
 		md_cldma_clear(CLDMA_HIF_ID);
 
@@ -904,6 +1043,51 @@ static struct sk_buff *md_cd_init_rt_header(struct ccci_modem *md,
 }
 #endif
 
+#if (MD_GENERATION >= 6293)
+/* Перед уведомлением убеждаемся, что заголовок SRAM доступен для чтения. */
+static int md_cd_check_rt_header(void __iomem *base, unsigned int tail_offset)
+{
+	if (ccif_read32(base, 0) != AP_FEATURE_QUERY_PATTERN ||
+	    ccif_read32(base, tail_offset) != AP_FEATURE_QUERY_PATTERN)
+		return -EIO;
+	return 0;
+}
+/* Проверяем адреса в SRAM до прерывания, чтобы MD не получил неполный
+ * заголовок при расхождении отображения общей памяти.
+ */
+static int md_cd_check_rt_addresses(struct ccci_modem *md,
+				    void __iomem *base, bool multi)
+{
+	struct ccci_smem_region *region;
+	unsigned int ap_offset, md_offset, ap_size_offset, md_size_offset;
+
+	region = ccci_md_get_smem_by_user_id(md->index, SMEM_USER_RAW_RUNTIME_DATA);
+	if (!region || region->size < CCCI_SMEM_SIZE_RUNTIME_AP +
+				      CCCI_SMEM_SIZE_RUNTIME_MD)
+		return -EINVAL;
+
+	if (multi) {
+		ap_offset = offsetof(struct ap_query_md_feature_v2_1, ap_runtime_data_addr);
+		md_offset = offsetof(struct ap_query_md_feature_v2_1, md_runtime_data_addr);
+		ap_size_offset = offsetof(struct ap_query_md_feature_v2_1, ap_runtime_data_size);
+		md_size_offset = offsetof(struct ap_query_md_feature_v2_1, md_runtime_data_size);
+	} else {
+		ap_offset = offsetof(struct ap_query_md_feature, ap_runtime_data_addr);
+		md_offset = offsetof(struct ap_query_md_feature, md_runtime_data_addr);
+		ap_size_offset = offsetof(struct ap_query_md_feature, ap_runtime_data_size);
+		md_size_offset = offsetof(struct ap_query_md_feature, md_runtime_data_size);
+	}
+	if (ccif_read32(base, ap_offset) != region->base_md_view_phy ||
+	    ccif_read32(base, md_offset) != region->base_md_view_phy + CCCI_SMEM_SIZE_RUNTIME_AP ||
+	    ccif_read32(base, ap_size_offset) != CCCI_SMEM_SIZE_RUNTIME_AP ||
+	    ccif_read32(base, md_size_offset) != CCCI_SMEM_SIZE_RUNTIME_MD) {
+		pr_err("fleur-ccci: SRAM runtime address readback failed\n");
+		return -EIO;
+	}
+	return 0;
+}
+#endif
+
 static int md_cd_send_runtime_data_v2(struct ccci_modem *md,
 	unsigned int tx_ch, unsigned int txqno, int skb_from_pool)
 {
@@ -936,10 +1120,21 @@ static int md_cd_send_runtime_data_v2(struct ccci_modem *md,
 			ccif_hif_fill_rt_header(CCIF_HIF_ID, packet_size,
 			tx_ch, txqno);
 #endif
+		/* Ошибка отображения должна остановить обмен до записи SRAM. */
+		if (!ap_rt_data_v2_1)
+			return -ENODEV;
 		memset_io(ap_rt_data_v2_1, 0,
 			sizeof(struct ap_query_md_feature_v2_1));
 		config_ap_runtime_data_v2_1(md, ap_rt_data_v2_1);
 		dump_runtime_data_v2_1(md, ap_rt_data_v2_1);
+#if (MD_GENERATION >= 6293)
+		ret = md_cd_check_rt_header((void __iomem *)ap_rt_data_v2_1,
+			offsetof(struct ap_query_md_feature_v2_1, tail_pattern));
+		if (!ret)
+			ret = md_cd_check_rt_addresses(md, (void __iomem *)ap_rt_data_v2_1, true);
+		if (ret)
+			return ret;
+#endif
 	} else {
 		/* infactly, 6292 should not be this else condition */
 		packet_size = sizeof(struct ap_query_md_feature) +
@@ -954,9 +1149,20 @@ static int md_cd_send_runtime_data_v2(struct ccci_modem *md,
 			ccif_hif_fill_rt_header(CCIF_HIF_ID, packet_size,
 			tx_ch, txqno);
 #endif
+		/* Ошибка отображения должна остановить обмен до записи SRAM. */
+		if (!ap_rt_data)
+			return -ENODEV;
 		memset_io(ap_rt_data, 0, sizeof(struct ap_query_md_feature));
 		config_ap_runtime_data_v2(md, ap_rt_data);
 		dump_runtime_data_v2(md, ap_rt_data);
+#if (MD_GENERATION >= 6293)
+		ret = md_cd_check_rt_header((void __iomem *)ap_rt_data,
+			offsetof(struct ap_query_md_feature, tail_pattern));
+		if (!ret)
+			ret = md_cd_check_rt_addresses(md, (void __iomem *)ap_rt_data, false);
+		if (ret)
+			return ret;
+#endif
 	}
 
 	md_cd_smem_sub_region_init(md);
@@ -966,6 +1172,8 @@ static int md_cd_send_runtime_data_v2(struct ccci_modem *md,
 	ret = ccci_hif_send_skb(CLDMA_HIF_ID, txqno, skb,
 		skb_from_pool, 1);
 #else
+	/* Публикуем runtime в общей памяти до прерывания MD. */
+	wmb();
 	ret = md_ccif_send(CCIF_HIF_ID, H2D_SRAM);
 #endif
 	return ret;
@@ -1607,6 +1815,7 @@ static struct platform_driver ccci_modem_driver = {
 	.driver = {
 		   .name = "driver_modem",
 		   .suppress_bind_attrs = true,
+		   .probe_type = PROBE_FORCE_SYNCHRONOUS,
 #ifdef CONFIG_OF
 		   .of_match_table = ccci_modem_of_ids,
 #endif
@@ -1655,12 +1864,20 @@ static int fleur_bind_disabled_md1(void)
 	/* platform_device_release освободит ссылку на узел. */
 	pdev->dev.of_node = node;
 	ret = platform_device_add(pdev);
-	if (ret)
+	if (ret) {
 		platform_device_put(pdev);
+		return ret;
+	}
+	/* Добавление устройства само по себе не подтверждает успех probe. */
+	device_lock(&pdev->dev);
+	ret = device_is_bound(&pdev->dev) ? 0 : -ENODEV;
+	device_unlock(&pdev->dev);
+	if (ret)
+		platform_device_unregister(pdev);
 	return ret;
 }
 
-static int __init modem_cd_init(void)
+int __init fleur_modem_cd_init(void)
 {
 	int ret;
 
@@ -1677,7 +1894,7 @@ static int __init modem_cd_init(void)
 	return ret;
 }
 
-module_init(modem_cd_init);
+
 
 MODULE_AUTHOR("Xiao Wang <xiao.wang@mediatek.com>");
 MODULE_DESCRIPTION("CCCI modem driver v0.1");

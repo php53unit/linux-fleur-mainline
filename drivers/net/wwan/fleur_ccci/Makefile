@@ -1,6 +1,10 @@
 obj-$(CONFIG_FLEUR_CCCI) += fleur-ccci.o
 fleur-ccci-y := \
+	fleur-ccci-init.o \
 	fleur-platform.o \
+	fleur-md1-pmic.o \
+	fleur-md1-clk.o \
+	fleur-md1-domain.o \
 	fleur-swtp.o \
 	boot_mode.o \
 	ccci_core.o \

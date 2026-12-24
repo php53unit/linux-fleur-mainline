@@ -5,6 +5,7 @@
 #include <linux/interrupt.h>
 #include <linux/irq.h>
 #include <linux/jiffies.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_gpio.h>
 #include <linux/of_irq.h>
@@ -12,12 +13,17 @@
 #include <mt-plat/mtk_ccci_common.h>
 #include "ccci_fsm.h"
 #include "fleur-platform.h"
+#include "fleur-swtp-debounce.h"
 
 #define FLEUR_TX_ALLOWED 0
 #define FLEUR_TX_BLOCKED 1
 
 static int swtp_gpio = -1;
 static int swtp_irq;
+static DEFINE_MUTEX(swtp_lock);
+static bool swtp_software;
+static int swtp_expected;
+static unsigned long swtp_delay;
 static int swtp_mode = FLEUR_TX_BLOCKED;
 static atomic_t swtp_retries = ATOMIC_INIT(0);
 static void fleur_swtp_send(struct work_struct *work);
@@ -45,28 +51,54 @@ static void fleur_swtp_notify(void)
 	mod_delayed_work(system_wq, &swtp_work, 0);
 }
 
+/* Без аппаратного debounce разрешаем передачу только после устойчивого уровня. */
+static void fleur_swtp_settle(struct work_struct *work);
+static DECLARE_DELAYED_WORK(swtp_settle_work, fleur_swtp_settle);
+
+static void fleur_swtp_settle(struct work_struct *work)
+{
+	int level;
+
+	mutex_lock(&swtp_lock);
+	if (swtp_gpio < 0 || !swtp_software)
+		goto out;
+	level = gpio_get_value_cansleep(swtp_gpio);
+	if (fleur_swtp_may_transmit(level, swtp_expected,
+				     fleur_ccci_rf_ready()))
+		WRITE_ONCE(swtp_mode, level ? FLEUR_TX_BLOCKED : FLEUR_TX_ALLOWED);
+	else
+		WRITE_ONCE(swtp_mode, FLEUR_TX_BLOCKED);
+out:
+	mutex_unlock(&swtp_lock);
+	fleur_swtp_notify();
+}
+
 static irqreturn_t fleur_swtp_irq(int irq, void *data)
 {
-	int level = gpio_get_value_cansleep(swtp_gpio);
-	int ret;
+	int level, ret;
 
+	mutex_lock(&swtp_lock);
+	level = gpio_get_value_cansleep(swtp_gpio);
+	/* До подтверждения нового уровня передача запрещена. */
+	WRITE_ONCE(swtp_mode, FLEUR_TX_BLOCKED);
 	if (level < 0) {
-		WRITE_ONCE(swtp_mode, FLEUR_TX_BLOCKED);
 		fleur_ccci_rf_mark_ready(false);
 		disable_irq_nosync(irq);
-		fleur_swtp_notify();
-		return IRQ_HANDLED;
+		goto out;
 	}
-
-	/* В штатном SWTP следующий IRQ ожидает противоположный уровень. */
 	ret = irq_set_irq_type(irq, level ? IRQ_TYPE_LEVEL_LOW : IRQ_TYPE_LEVEL_HIGH);
 	if (ret) {
-		WRITE_ONCE(swtp_mode, FLEUR_TX_BLOCKED);
 		fleur_ccci_rf_mark_ready(false);
 		disable_irq_nosync(irq);
-	} else {
-		WRITE_ONCE(swtp_mode, level ? FLEUR_TX_BLOCKED : FLEUR_TX_ALLOWED);
+		goto out;
 	}
+	swtp_expected = level;
+	if (swtp_software)
+		mod_delayed_work(system_wq, &swtp_settle_work, swtp_delay);
+	else
+		WRITE_ONCE(swtp_mode, level ? FLEUR_TX_BLOCKED : FLEUR_TX_ALLOWED);
+out:
+	mutex_unlock(&swtp_lock);
 	fleur_swtp_notify();
 	return IRQ_HANDLED;
 }
@@ -112,8 +144,13 @@ int fleur_swtp_init(int md_id)
 	if (ret)
 		return ret;
 	ret = gpiod_set_debounce(gpio_to_desc(gpio), debounce);
-	if (ret)
+	swtp_software = ret == -EOPNOTSUPP || ret == -ENOTSUPP;
+	if (ret && !swtp_software)
 		goto free_gpio;
+	/* Контроллер miel не реализует set_debounce; сохраняем интервал DT. */
+	swtp_delay = max_t(unsigned long, 1,
+			   usecs_to_jiffies(debounce));
+
 	level = gpio_get_value_cansleep(gpio);
 	if (level < 0) {
 		ret = level;
@@ -121,7 +158,10 @@ int fleur_swtp_init(int md_id)
 	}
 	swtp_gpio = gpio;
 	swtp_irq = irq;
-	WRITE_ONCE(swtp_mode, level ? FLEUR_TX_BLOCKED : FLEUR_TX_ALLOWED);
+	swtp_expected = level;
+	WRITE_ONCE(swtp_mode, swtp_software || level ?
+		   FLEUR_TX_BLOCKED : FLEUR_TX_ALLOWED);
+	/* IRQ может сработать сразу после регистрации и сбросить готовность. */
 	fleur_ccci_rf_mark_ready(true);
 	ret = request_threaded_irq(irq, NULL, fleur_swtp_irq,
 		IRQF_ONESHOT | (level ? IRQF_TRIGGER_LOW : IRQF_TRIGGER_HIGH),
@@ -132,10 +172,13 @@ int fleur_swtp_init(int md_id)
 					 fleur_swtp_request);
 	if (ret)
 		goto free_irq;
+	if (swtp_software)
+		mod_delayed_work(system_wq, &swtp_settle_work, swtp_delay);
 	return 0;
 
 free_irq:
 	free_irq(swtp_irq, &swtp_gpio);
+	cancel_delayed_work_sync(&swtp_settle_work);
 	cancel_delayed_work_sync(&swtp_work);
 reset_gpio:
 	fleur_ccci_rf_mark_ready(false);

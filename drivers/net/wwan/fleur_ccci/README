@@ -9,7 +9,7 @@ tools/testing/fleur-lte. They are now built by the kernel's normal Kbuild.
 
 CONFIG_FLEUR_CCCI requires CONFIG_WWAN=y. It does not enable the driver by
 default. This is not a complete board implementation: a built-in board
-provider must register fleur_ccci_platform_ops before subsys_initcall.
+provider must register fleur_ccci_platform_ops before the CCCI late initcall.
 Without it, CCCI initialization is skipped and modem probe is deferred.
 Do not interpret a successful build as a working modem.
 

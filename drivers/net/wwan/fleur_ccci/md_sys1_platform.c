@@ -21,6 +21,7 @@
 #include "ccci_config.h"
 #include "fleur-platform.h"
 #include <linux/clk.h>
+#include <linux/clk-provider.h>
 #include <mach/mtk_pbm.h>
 #include <linux/arm-smccc.h>
 #include <mtk_vendor_sip_svc.h>
@@ -249,7 +250,7 @@ int md_cd_get_modem_hw_info(struct platform_device *dev_ptr,
 }
 
 /* md1 sys_clk_cg no need set in this API*/
-void ccci_set_clk_cg(struct ccci_modem *md, unsigned int on)
+int ccci_set_clk_cg(struct ccci_modem *md, unsigned int on)
 {
 	struct md_hw_info *hw_info = md->hw_info;
 	int idx = 0;
@@ -261,38 +262,38 @@ void ccci_set_clk_cg(struct ccci_modem *md, unsigned int on)
 	if (!on)
 		ccif_write32(infra_ao_base, 0x22C, 0x0);
 
-	for (idx = 2; idx < ARRAY_SIZE(clk_table); idx++) {
-		if (clk_table[idx].clk_ref == NULL)
-			continue;
-		if (on) {
+	/* При ошибке не публикуем готовность и снимаем уже включённые часы. */
+	if (on) {
+		for (idx = 2; idx < ARRAY_SIZE(clk_table); idx++) {
+			if (IS_ERR_OR_NULL(clk_table[idx].clk_ref)) {
+				ret = -ENODEV;
+				goto undo_clocks;
+			}
 			ret = clk_prepare_enable(clk_table[idx].clk_ref);
-			if (ret)
+			if (ret) {
 				CCCI_ERROR_LOG(md->index, TAG,
-					"%s: on=%d,ret=%d\n",
-					__func__, on, ret);
-			devapc_check_flag = 1;
-			if (strcmp(clk_table[idx].clk_name, "infra-ccif-ap")
-				== 0) {
-				ccif_set_irq_on_poweron(CCIF_HIF_ID);
+					"%s: clock %s: %d\n",
+					__func__, clk_table[idx].clk_name, ret);
+				goto undo_clocks;
 			}
-		} else {
-			if (strcmp(clk_table[idx].clk_name, "infra-ccif4-md")
-				== 0) {
+		}
+		devapc_check_flag = 1;
+		ccif_set_irq_on_poweron(CCIF_HIF_ID);
+	} else {
+		for (idx = 2; idx < ARRAY_SIZE(clk_table); idx++) {
+			if (IS_ERR_OR_NULL(clk_table[idx].clk_ref))
+				continue;
+			if (!strcmp(clk_table[idx].clk_name, "infra-ccif4-md")) {
 				udelay(1000);
-				CCCI_NORMAL_LOG(md->index, TAG,
-					"ccif4 %s: after 1ms, set 0x%p + 0x14 = 0xFF\n",
-					__func__, hw_info->md_ccif4_base);
-				ccci_write32(hw_info->md_ccif4_base, 0x14,
-					0xFF); /* special use ccci_write32 */
+				ccci_write32(hw_info->md_ccif4_base, 0x14, 0xFF);
 			}
-			if (strcmp(clk_table[idx].clk_name, "infra-ccif-ap")
-				== 0) {
+			if (!strcmp(clk_table[idx].clk_name, "infra-ccif-ap"))
 				ccif_set_irq_on_poweroff(CCIF_HIF_ID);
-			}
 			devapc_check_flag = 0;
 			clk_disable_unprepare(clk_table[idx].clk_ref);
 		}
 	}
+
 	/* Set MD_PCCIF4_PWR_ON */
 	if (on) {
 		CCCI_NORMAL_LOG(md->index, TAG,
@@ -300,6 +301,25 @@ void ccci_set_clk_cg(struct ccci_modem *md, unsigned int on)
 			__func__, (void *)infra_ao_base);
 		ccif_write32(infra_ao_base, 0x22C, 0x1);
 	}
+	return 0;
+
+undo_clocks:
+	while (--idx >= 2)
+		clk_disable_unprepare(clk_table[idx].clk_ref);
+	return ret;
+}
+
+/* Откат до запуска MD: не обращаемся к регистрам обесточенного модема. */
+void ccci_abort_clk_cg(void)
+{
+	int idx;
+
+	ccif_write32(infra_ao_base, 0x22C, 0);
+	ccif_set_irq_on_poweroff(CCIF_HIF_ID);
+	devapc_check_flag = 0;
+	for (idx = ARRAY_SIZE(clk_table) - 1; idx >= 2; idx--)
+		if (!IS_ERR_OR_NULL(clk_table[idx].clk_ref))
+			clk_disable_unprepare(clk_table[idx].clk_ref);
 }
 
 void ccci_set_clk_by_id(int idx, unsigned int on)
@@ -320,33 +340,64 @@ void ccci_set_clk_by_id(int idx, unsigned int on)
 		clk_disable_unprepare(clk_table[idx].clk_ref);
 }
 
+/* Частичное отображение не должно оставаться после ошибки выделения. */
+void md_cd_io_unmap_md_side_register(struct ccci_modem *md)
+{
+	struct md_sys1_info *info = (struct md_sys1_info *)md->private_data;
+	struct md_pll_reg *regs = info->md_pll_base;
+
+	if (info->md_boot_slave_En)
+		iounmap(info->md_boot_slave_En);
+	info->md_boot_slave_En = NULL;
+	if (regs) {
+		if (regs->md_boot_stats_select)
+			iounmap(regs->md_boot_stats_select);
+		if (regs->md_boot_stats)
+			iounmap(regs->md_boot_stats);
+#ifdef CCCI_PLATFORM_MT6781
+		if (regs->md_l2sram_base)
+			iounmap(regs->md_l2sram_base);
+#endif
+		kfree(regs);
+		info->md_pll_base = NULL;
+	}
+#ifdef MD_PEER_WAKEUP
+	if (info->md_peer_wakeup)
+		iounmap(info->md_peer_wakeup);
+	info->md_peer_wakeup = NULL;
+#endif
+}
+
 int md_cd_io_remap_md_side_register(struct ccci_modem *md)
 {
-	struct md_pll_reg *md_reg;
-	struct md_sys1_info *md_info = (struct md_sys1_info *)md->private_data;
+	struct md_sys1_info *info = (struct md_sys1_info *)md->private_data;
+	struct md_pll_reg *regs;
 
-	md_info->md_boot_slave_En =
-		ioremap(md->hw_info->md_boot_slave_En, 0x4);
-
-	md_reg = kzalloc(sizeof(struct md_pll_reg), GFP_KERNEL);
-	if (md_reg == NULL) {
-		CCCI_ERROR_LOG(-1, TAG,
-		 "md_sw_init:alloc md reg map mem fail\n");
-		return -1;
-	}
-
-	md_reg->md_boot_stats_select =
-		ioremap(MD1_BOOT_STATS_SELECT, 4);
-	md_reg->md_boot_stats = ioremap(MD1_CFG_BOOT_STATS, 4);
-	/*just for dump end*/
+	regs = kzalloc(sizeof(*regs), GFP_KERNEL);
+	if (!regs)
+		return -ENOMEM;
+	info->md_pll_base = regs;
+	info->md_boot_slave_En = ioremap(md->hw_info->md_boot_slave_En, 4);
+	regs->md_boot_stats_select = ioremap(MD1_BOOT_STATS_SELECT, 4);
+	regs->md_boot_stats = ioremap(MD1_CFG_BOOT_STATS, 4);
 #ifdef CCCI_PLATFORM_MT6781
-	md_reg->md_l2sram_base = ioremap(MD_L2SRAM_BASE, MD_L2SRAM_SIZE);
+	regs->md_l2sram_base = ioremap(MD_L2SRAM_BASE, MD_L2SRAM_SIZE);
 #endif
-	md_info->md_pll_base = md_reg;
-
 #ifdef MD_PEER_WAKEUP
-	md_info->md_peer_wakeup = ioremap(MD_PEER_WAKEUP, 0x4);
+	info->md_peer_wakeup = ioremap(MD_PEER_WAKEUP, 4);
 #endif
+	if (!info->md_boot_slave_En || !regs->md_boot_stats_select ||
+	    !regs->md_boot_stats
+#ifdef CCCI_PLATFORM_MT6781
+	    || !regs->md_l2sram_base
+#endif
+#ifdef MD_PEER_WAKEUP
+	    || !info->md_peer_wakeup
+#endif
+	    ) {
+		md_cd_io_unmap_md_side_register(md);
+		return -ENOMEM;
+	}
 	return 0;
 }
 
@@ -611,66 +662,9 @@ int md_cd_soft_power_on(struct ccci_modem *md, unsigned int mode)
 	return 0;
 }
 
+/* claim уже проверил BROM и остановил MD1 до очистки общей памяти. */
 int md_start_platform(struct ccci_modem *md)
 {
-#ifndef BY_PASS_MD_BROM
-	struct device_node *node = NULL;
-	void __iomem *sec_ao_base = NULL;
-	int timeout = 100; /* 100 * 20ms = 2s */
-	int ret = -1;
-	int retval = 0;
-
-	if ((md->per_md_data.config.setting&MD_SETTING_FIRST_BOOT) == 0)
-		return 0;
-
-	node = of_find_compatible_node(NULL, NULL, "mediatek,security_ao");
-	if (node) {
-		sec_ao_base = of_iomap(node, 0);
-		if (sec_ao_base == NULL) {
-			CCCI_ERROR_LOG(md->index, TAG, "sec_ao_base NULL\n");
-			return -1;
-		}
-	} else {
-		CCCI_ERROR_LOG(md->index, TAG, "sec_ao NULL\n");
-		return -1;
-	}
-
-	while (timeout > 0) {
-		if (ccci_read32(sec_ao_base, 0x824) == 0x01 &&
-			ccci_read32(sec_ao_base, 0x828) == 0x01 &&
-			ccci_read32(sec_ao_base, 0x82C) == 0x01 &&
-			ccci_read32(sec_ao_base, 0x830) == 0x01) {
-			CCCI_BOOTUP_LOG(md->index, TAG, "BROM Pass\n");
-			ret = 0;
-			break;
-		}
-		timeout--;
-		msleep(20);
-	}
-
-	CCCI_BOOTUP_LOG(md->index, TAG, "dummy md sys clk\n");
-	retval = clk_prepare_enable(clk_table[0].clk_ref); /* match lk on */
-	if (retval)
-		CCCI_ERROR_LOG(md->index, TAG,
-			"dummy md sys clk fail: ret = %d\n", retval);
-	CCCI_BOOTUP_LOG(md->index, TAG, "dummy md sys clk done\n");
-	md_cd_dump_md_bootup_status(md);
-
-	md_cd_power_off(md, 0);
-
-	if (ret != 0) {
-		/* BROM */
-		CCCI_ERROR_LOG(md->index, TAG,
-			"BROM Failed: 0x%x, 0x%x, 0x%x, 0x%x\n",
-			ccci_read32(sec_ao_base, 0x824),
-			ccci_read32(sec_ao_base, 0x828),
-			ccci_read32(sec_ao_base, 0x82C),
-			ccci_read32(sec_ao_base, 0x830));
-	}
-
-	return ret;
-#endif
-	CCCI_NORMAL_LOG(-1, TAG, "by pass MD BROM\n");
 	return 0;
 }
 
@@ -768,6 +762,12 @@ int md_cd_power_on(struct ccci_modem *md)
 		ret = clk_prepare_enable(clk_table[0].clk_ref);
 		CCCI_BOOTUP_LOG(md->index, TAG,
 			"enable md sys clk done,ret = %d\n", ret);
+		if (ret) {
+#ifdef FEATURE_CLK_BUF
+			clk_buf_set_by_flightmode(true);
+#endif
+			break;
+		}
 		kicker_pbm_by_md(KR_MD1, true);
 		CCCI_BOOTUP_LOG(md->index, TAG,
 			"Call end kicker_pbm_by_md(0,true)\n");
@@ -805,7 +805,8 @@ int md_cd_let_md_go(struct ccci_modem *md)
 		return -1;
 	CCCI_BOOTUP_LOG(md->index, TAG, "set MD boot slave\n");
 
-	/* make boot vector take effect */
+	/* Кольца CCISM и их заголовки должны быть видны MD до старта. */
+	wmb();
 	ccci_write32(md_info->md_boot_slave_En, 0, 1);
 	CCCI_BOOTUP_LOG(md->index, TAG,
 		"MD boot slave = 0x%x\n",
@@ -830,6 +831,9 @@ int md_cd_power_off(struct ccci_modem *md, unsigned int timeout)
 		/* 1. power off MD MTCMOS */
 //md1_subsys_debug_dump(SYS_MD1);
 		clk_disable_unprepare(clk_table[0].clk_ref);
+		/* CCF не возвращает ошибку unprepare; поставщик сохраняет статус. */
+		if (__clk_is_enabled(clk_table[0].clk_ref))
+			return -EIO;
 		/* 2. disable srcclkena */
 		CCCI_BOOTUP_LOG(md->index, TAG, "disable md1 clk\n");
 		reg_value = ccci_read32(infra_ao_base, INFRA_AO_MD_SRCCLKENA);

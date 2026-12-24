@@ -90,9 +90,9 @@ static int __init fleur_md1_tags_init(void)
 			for (i = 0; i < n; i++) {
 				u8 *h = headers + i * 24;
 
-				pr_info("fleur-md1-tags: md=%u base=%llx size=%x status=%d\n",
+				pr_info("fleur-md1-tags: md=%u base=%llx size=%x status=%d type=%u ver=%u\n",
 					h[12], get_unaligned_le64(h),
-					get_unaligned_le32(h + 8), (s8)h[13]);
+					get_unaligned_le32(h + 8), (s8)h[13], h[14], h[15]);
 			}
 	}
 	if (!find_tag("smem_layout", buf, 40))

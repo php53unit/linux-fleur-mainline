@@ -47,6 +47,8 @@
 #include "ccci_bm.h"
 #include "ccci_modem.h"
 #include "port_rpc.h"
+#include "fleur-ccci-init.h"
+#include <linux/overflow.h>
 #define MAX_QUEUE_LENGTH 16
 
 static struct gpio_item gpio_mapping_table[] = {
@@ -79,45 +81,23 @@ static int get_md_gpio_val(unsigned int num)
 	return gpio_get_value(num);
 }
 
-static int get_md_adc_val(__attribute__((unused))unsigned int num)
+static int get_md_adc_val(unsigned int num)
 {
-#ifdef CONFIG_MTK_AUXADC
-	int data[4] = { 0, 0, 0, 0 };
-	int val = 0;
-	int ret = 0;
+	int channel = ccci_get_adc_num();
 
-	ret = IMM_GetOneChannelValue(num, data, &val);
-	if (ret == 0)
-		return val;
-	else
-		return ret;
-#endif
-
-#ifdef CONFIG_MEDIATEK_MT6577_AUXADC
+	if (channel < 0 || channel != num)
+		return -EINVAL;
 	return ccci_get_adc_val();
-#endif
-	CCCI_ERROR_LOG(0, RPC, "ERR:CONFIG AUXADC and IIO not ready");
-	return -1;
 }
-
 
 static int get_td_eint_info(char *eint_name, unsigned int len)
 {
 	return -1;
 }
 
-static int get_md_adc_info(__attribute__((unused))char *adc_name,
-			   __attribute__((unused))unsigned int len)
+static int get_md_adc_info(char *adc_name, unsigned int len)
 {
-#ifdef CONFIG_MTK_AUXADC
-	return IMM_get_adc_channel_num(adc_name, len);
-#endif
-
-#ifdef CONFIG_MEDIATEK_MT6577_AUXADC
 	return ccci_get_adc_num();
-#endif
-	CCCI_ERROR_LOG(0, RPC, "ERR:CONFIG AUXADC and IIO not ready");
-	return -1;
 }
 
 static char *md_gpio_name_convert(char *gpio_name, unsigned int len)
@@ -237,6 +217,14 @@ struct eint_node_struct eint_node_prop = {
 	md_eint_struct,
 };
 
+/* В DT Fleur имена узлов строчные, в протоколе MD остаются прописными. */
+static const char * const md_eint_dt_names[] = {
+	"md1_sim1_hot_plug_eint",
+	"md1_sim2_hot_plug_eint",
+	"md1_sim3_hot_plug_eint",
+	"md1_sim4_hot_plug_eint",
+};
+
 static int get_eint_attr_val(int md_id, struct device_node *node, int index)
 {
 	int value;
@@ -317,13 +305,16 @@ void get_dtsi_eint_node(int md_id)
 		}
 		node = of_find_node_by_name(NULL,
 			eint_node_prop.name[i].node_name);
-		if (node != NULL) {
-			eint_node_prop.ExistFlag |= (1 << i);
+		if (!node && i < ARRAY_SIZE(md_eint_dt_names))
+			node = of_find_node_by_name(NULL, md_eint_dt_names[i]);
+		if (node && of_device_is_available(node)) {
+			eint_node_prop.ExistFlag |= (1U << i);
 			get_eint_attr_val(md_id, node, i);
 		} else {
 			CCCI_INIT_LOG(md_id, RPC, "%s: node %d no found\n",
 				     eint_node_prop.name[i].node_name, i);
 		}
+		of_node_put(node);
 	}
 }
 
@@ -412,9 +403,42 @@ static void get_md_dtsi_debug(void)
 	get_md_dtsi_val(&input, &output);
 }
 
+/* У MD1 единственный md-channel. Штатный CCCI повторно использует
+ * измерение при инициализации, а в RPC отдаёт сумму в милливольтах.
+ */
+struct md_adc_reply {
+	u32 channel;
+	u32 sum;
+};
+
+static bool md_adc_reply(u32 mask, u32 requested, u32 count,
+			 struct md_adc_reply *out)
+{
+	int num, mv;
+	u32 sum;
+
+	if (!(mask & (RPC_REQ_ADC_PIN | RPC_REQ_ADC_VALUE)))
+		return false;
+	num = ccci_get_adc_num();
+	if (num < 0 || (!(mask & RPC_REQ_ADC_PIN) && requested != num))
+		return false;
+	if (mask & RPC_REQ_ADC_VALUE) {
+		mv = ccci_get_adc_val();
+		if (mv < 0 || !count || check_mul_overflow((u32)mv, count, &sum))
+			return false;
+		out->sum = sum;
+		pr_info_ratelimited("fleur-auxadc: rpc=4009 channel=%d mv=%d count=%u sum=%u\n",
+				    num, mv, count, sum);
+	}
+	if (mask & RPC_REQ_ADC_PIN)
+		out->channel = num;
+	return true;
+}
+
 static void ccci_rpc_get_gpio_adc(struct ccci_rpc_gpio_adc_intput *input,
 	struct ccci_rpc_gpio_adc_output *output)
 {
+	struct md_adc_reply reply = { output->adcChNum, output->adcChMeasSum };
 	int num;
 	unsigned int val, i, md_val = -1;
 
@@ -454,39 +478,17 @@ static void ccci_rpc_get_gpio_adc(struct ccci_rpc_gpio_adc_intput *input,
 			}
 		}
 	}
-	if ((input->reqMask & (RPC_REQ_ADC_PIN | RPC_REQ_ADC_VALUE)) ==
-		(RPC_REQ_ADC_PIN | RPC_REQ_ADC_VALUE)) {
-		num = get_md_adc_info(input->adcChName,
-				strlen(input->adcChName));
-
-		if (num >= 0) {
-			output->adcChNum = num;
-			output->adcChMeasSum = 0;
-			for (i = 0; i < input->adcChMeasCount; i++) {
-				val = get_md_adc_val(num);
-				output->adcChMeasSum += val;
-			}
-		}
-	} else {
-		if (input->reqMask & RPC_REQ_ADC_PIN) {
-			num = get_md_adc_info(input->adcChName,
-					strlen(input->adcChName));
-			if (num >= 0)
-				output->adcChNum = num;
-		}
-		if (input->reqMask & RPC_REQ_ADC_VALUE) {
-			output->adcChMeasSum = 0;
-			for (i = 0; i < input->adcChMeasCount; i++) {
-				val = get_md_adc_val(input->adcChNum);
-				output->adcChMeasSum += val;
-			}
-		}
+	if (md_adc_reply(input->reqMask, input->adcChNum, input->adcChMeasCount,
+			 &reply)) {
+		output->adcChNum = reply.channel;
+		output->adcChMeasSum = reply.sum;
 	}
 }
 
 static void ccci_rpc_get_gpio_adc_v2(struct ccci_rpc_gpio_adc_intput_v2 *input,
 	struct ccci_rpc_gpio_adc_output_v2 *output)
 {
+	struct md_adc_reply reply = { output->adcChNum, output->adcChMeasSum };
 	int num, md_val = -1;
 	unsigned int val, i;
 
@@ -527,32 +529,10 @@ static void ccci_rpc_get_gpio_adc_v2(struct ccci_rpc_gpio_adc_intput_v2 *input,
 			}
 		}
 	}
-	if ((input->reqMask & (RPC_REQ_ADC_PIN | RPC_REQ_ADC_VALUE)) ==
-		(RPC_REQ_ADC_PIN | RPC_REQ_ADC_VALUE)) {
-		num = get_md_adc_info(input->adcChName,
-				strlen(input->adcChName));
-		if (num >= 0) {
-			output->adcChNum = num;
-			output->adcChMeasSum = 0;
-			for (i = 0; i < input->adcChMeasCount; i++) {
-				val = get_md_adc_val(num);
-				output->adcChMeasSum += val;
-			}
-		}
-	} else {
-		if (input->reqMask & RPC_REQ_ADC_PIN) {
-			num = get_md_adc_info(input->adcChName,
-					strlen(input->adcChName));
-			if (num >= 0)
-				output->adcChNum = num;
-		}
-		if (input->reqMask & RPC_REQ_ADC_VALUE) {
-			output->adcChMeasSum = 0;
-			for (i = 0; i < input->adcChMeasCount; i++) {
-				val = get_md_adc_val(input->adcChNum);
-				output->adcChMeasSum += val;
-			}
-		}
+	if (md_adc_reply(input->reqMask, input->adcChNum, input->adcChMeasCount,
+			 &reply)) {
+		output->adcChNum = reply.channel;
+		output->adcChMeasSum = reply.sum;
 	}
 }
 
@@ -1199,6 +1179,7 @@ static void rpc_msg_handler(struct port_t *port, struct sk_buff *skb)
 	int md_id = port->md_id;
 	struct rpc_buffer *rpc_buf = (struct rpc_buffer *)skb->data;
 	int i, data_len, AlignLength, ret;
+	u32 request_id;
 	struct rpc_pkt pkt[RPC_MAX_ARG_NUM];
 	char *ptr, *ptr_base;
 	/* unsigned int tmp_data[128]; */
@@ -1257,6 +1238,10 @@ static void rpc_msg_handler(struct port_t *port, struct sk_buff *skb)
 			(void *)(ptr - ptr_base));
 		goto err_out;
 	}
+	/* Коды помогают отличить повтор запроса от сбоя ответа без записи данных. */
+	request_id = rpc_buf->op_id;
+	pr_info_ratelimited("fleur-ccci: RPC request op=%#x index=%u args=%u\n",
+		request_id, rpc_buf->header.reserved, rpc_buf->para_num);
 	/* handle RPC request */
 	ccci_rpc_work_helper(port, pkt, rpc_buf, tmp_data);
 	/* write back to modem */
@@ -1305,8 +1290,14 @@ static void rpc_msg_handler(struct port_t *port, struct sk_buff *skb)
 		rpc_buf->header.reserved, rpc_buf->op_id);
 	/* switch to Tx request */
 	ret = port_send_skb_to_md(port, skb, 1);
-	if (ret)
+	if (ret) {
+		pr_warn_ratelimited("fleur-ccci: RPC response op=%#x send=%d\n",
+			request_id, ret);
 		goto err_out;
+	}
+	/* Успешная передача в HIF ещё не подтверждает обработку модемом. */
+	pr_info_ratelimited("fleur-ccci: RPC response op=%#x len=%u queued\n",
+		request_id, data_len);
 	kfree(tmp_data);
 	return;
 

@@ -22,7 +22,6 @@
 #include "ccci_core.h"
 #include "ccci_bm.h"
 #include "port_sysmsg.h"
-#include "ccci_swtp.h"
 #define MAX_QUEUE_LENGTH 16
 
 struct md_rf_notify_struct {
@@ -268,8 +267,6 @@ static int port_sys_init(struct port_t *port)
 	CCCI_DEBUG_LOG(port->md_id, SYS,
 		"kernel port %s is initializing\n", port->name);
 
-	if (port->md_id == MD_SYS1)
-		swtp_init(port->md_id);
 	port->skb_handler = &sys_msg_handler;
 	port->private_data = kthread_run(port_kthread_handler, port, "%s",
 							port->name);

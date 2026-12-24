@@ -64,9 +64,12 @@ void fsm_md_bootup_timeout_handler(struct ccci_fsm_ee *ee_ctl)
 		sizeof(struct ccci_mem_layout));
 	CCCI_NORMAL_LOG(ee_ctl->md_id, FSM,
 		"Dump queue 0 & 1\n");
+	/* При тайм-ауте загрузки домены DPMAIF могут быть выключены.
+	 * Дамп регистров без подтверждения питания вызывает исключение AP.
+	 */
 	ccci_md_dump_info(ee_ctl->md_id,
 		(DUMP_FLAG_QUEUE_0_1 | DUMP_MD_BOOTUP_STATUS
-		| DUMP_FLAG_REG | DUMP_FLAG_CCIF_REG), NULL, 0);
+		| DUMP_FLAG_CCIF_REG), NULL, 0);
 	CCCI_NORMAL_LOG(ee_ctl->md_id, FSM,
 		"Dump MD ee boot failed info\n");
 

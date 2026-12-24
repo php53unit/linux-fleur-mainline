@@ -796,6 +796,8 @@ int md_ccif_send(unsigned char hif_id, int channel_id)
 	if (busy & (1 << channel_id)) {
 		CCCI_REPEAT_LOG(md_ctrl->md_id, TAG,
 			"CCIF channel %d busy\n", channel_id);
+		/* Уведомление не отправлено, вызывающий код должен это знать. */
+		return -EBUSY;
 	} else {
 		ccif_write32(md_ctrl->ccif_ap_base,
 			APCCIF_BUSY, 1 << channel_id);
@@ -834,6 +836,8 @@ static void md_ccif_queue_dump(unsigned char hif_id)
 	struct md_ccif_ctrl *md_ctrl =
 		(struct md_ccif_ctrl *)ccci_hif_get_by_id(hif_id);
 
+	if (!md_ctrl)
+		return;
 	CCCI_MEM_LOG_TAG(md_ctrl->md_id, TAG,
 		"Dump md_ctrl->channel_id 0x%lx\n",
 		md_ctrl->channel_id);
@@ -1298,6 +1302,13 @@ static void md_ccif_dump_queue_history(unsigned char hif_id, unsigned int qno)
 	struct md_ccif_ctrl *md_ctrl =
 		(struct md_ccif_ctrl *)ccci_hif_get_by_id(hif_id);
 
+	/* При отказе до запуска кольца ещё не привязаны к общей памяти. */
+	if (!md_ctrl || qno >= QUEUE_NUM || !md_ctrl->txq[qno].ringbuf ||
+	    !md_ctrl->rxq[qno].ringbuf) {
+		pr_notice("fleur-ccci: queue %u not initialized\n", qno);
+		return;
+	}
+
 	CCCI_MEM_LOG_TAG(md_ctrl->md_id, TAG,
 		"Dump md_ctrl->channel_id 0x%lx\n", md_ctrl->channel_id);
 	CCCI_MEM_LOG_TAG(md_ctrl->md_id, TAG,
@@ -1362,7 +1373,18 @@ int md_ccif_exp_ring_buf_init(struct md_ccif_ctrl *md_ctrl)
 
 	ccism = ccci_md_get_smem_by_user_id(md_ctrl->md_id,
 		SMEM_USER_CCISM_MCU_EXP);
-
+	if (!ccism || !ccism->base_ap_view_vir)
+		return -ENODEV;
+	/* Проверяем весь регион до создания первого кольца. */
+	for (i = 0; i < QUEUE_NUM; i++) {
+		bufsize += CCCI_RINGBUF_CTL_LEN + rx_exp_buffer_size[i]
+			+ tx_exp_buffer_size[i];
+		if (bufsize > ccism->size)
+			return -ENOSPC;
+	}
+	/* Штатный драйвер очищает и отдельный регион аварийных колец. */
+	memset_io(ccism->base_ap_view_vir, 0, ccism->size);
+	bufsize = 0;
 	buf = (unsigned char *)ccism->base_ap_view_vir;
 	for (i = 0; i < QUEUE_NUM; i++) {
 		bufsize = CCCI_RINGBUF_CTL_LEN + rx_exp_buffer_size[i]
@@ -1400,6 +1422,17 @@ int md_ccif_ring_buf_init(unsigned char hif_id)
 	md_ctrl = (struct md_ccif_ctrl *)ccci_hif_get_by_id(hif_id);
 	ccism = ccci_md_get_smem_by_user_id(md_ctrl->md_id,
 		SMEM_USER_CCISM_MCU);
+	if (!ccism || !ccism->base_ap_view_vir || !ccism->size)
+		return -ENODEV;
+	/* Как в штатном CCCI, очищаем весь CCISM_MCU до запуска MD. */
+	for (i = 0; i < QUEUE_NUM; i++) {
+		bufsize += CCCI_RINGBUF_CTL_LEN + rx_queue_buffer_size[i]
+			+ tx_queue_buffer_size[i];
+		if (bufsize > ccism->size)
+			return -ENOSPC;
+	}
+	memset_io(ccism->base_ap_view_vir, 0, ccism->size);
+	bufsize = 0;
 	md_ctrl->total_smem_size = 0;
 	/*CCIF_MD_SMEM_RESERVE; */
 	buf = (unsigned char *)ccism->base_ap_view_vir;
@@ -1445,7 +1478,9 @@ int md_ccif_ring_buf_init(unsigned char hif_id)
 	}
 
 #if (MD_GENERATION >= 6293)
-	md_ccif_exp_ring_buf_init(md_ctrl);
+	bufsize = md_ccif_exp_ring_buf_init(md_ctrl);
+	if (bufsize)
+		return bufsize;
 #endif
 
 	/*flow control zone is behind ring buffer zone*/
@@ -1656,6 +1691,9 @@ void *ccif_hif_fill_rt_header(unsigned char hif_id, int packet_size,
 	struct md_ccif_ctrl *md_ctrl =
 		(struct md_ccif_ctrl *)ccci_hif_get_by_id(hif_id);
 
+	/* Без отображённого SRAM заголовок нельзя публиковать. */
+	if (!md_ctrl || !md_ctrl->ccif_sram_layout)
+		return NULL;
 	ccci_h =
 		(struct ccci_header *)&md_ctrl->ccif_sram_layout->up_header;
 	/*header */

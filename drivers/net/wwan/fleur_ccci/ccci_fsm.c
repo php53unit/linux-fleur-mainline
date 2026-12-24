@@ -43,6 +43,33 @@ static void fsm_finish_command(struct ccci_fsm_ctl *ctl,
 static void fsm_finish_event(struct ccci_fsm_ctl *ctl,
 	struct ccci_fsm_event *event);
 
+/* Заголовок области ответа показывает, начал ли MD публиковать runtime.
+ * Содержимое записи может содержать закрытые данные, поэтому его не выводим.
+ */
+static void fsm_log_md_runtime_header(unsigned int md_id)
+{
+	struct ccci_smem_region *region;
+	struct ccci_runtime_feature header;
+
+	region = ccci_md_get_smem_by_user_id(md_id,
+					    SMEM_USER_RAW_RUNTIME_DATA);
+	if (!region || !region->base_ap_view_vir ||
+	    region->size < CCCI_SMEM_SIZE_RUNTIME_AP + sizeof(header))
+		return;
+
+	memcpy_fromio(&header, region->base_ap_view_vir +
+		      CCCI_SMEM_SIZE_RUNTIME_AP, sizeof(header));
+	if (header.feature_id != BOOT_INFO ||
+	    header.support_info.support_mask > CCCI_FEATURE_SUPPORT_BACKWARD_COMPAT ||
+	    header.data_len > CCCI_SMEM_SIZE_RUNTIME_MD - sizeof(header)) {
+		pr_info("fleur-ccci: MD runtime header invalid\n");
+		return;
+	}
+	pr_info("fleur-ccci: MD runtime first header mask=%u version=%u len=%u\n",
+		header.support_info.support_mask, header.support_info.version,
+		header.data_len);
+}
+
 static int needforcestop;
 
 static int s_is_normal_mdee;
@@ -237,6 +264,7 @@ static void fsm_routine_exception(struct ccci_fsm_ctl *ctl,
 	case EXCEPTION_HS2_TIMEOUT:
 		CCCI_ERROR_LOG(ctl->md_id, FSM,
 			"MD_BOOT_HS2_FAIL!\n");
+		fsm_log_md_runtime_header(ctl->md_id);
 		fsm_md_bootup_timeout_handler(&ctl->ee_ctl);
 		break;
 	case EXCEPTION_MD_NO_RESPONSE:
@@ -379,8 +407,18 @@ static void fsm_routine_start(struct ccci_fsm_ctl *ctl,
 	ccci_md_pre_start(ctl->md_id);
 	fsm_broadcast_state(ctl, BOOT_WAITING_FOR_HS1);
 	ret = ccci_md_start(ctl->md_id);
-	if (ret)
-		goto fail;
+	if (ret) {
+		/* Ошибка подготовки не означает тайм-аут HS1. Ресурсы могут
+		 * быть частично инициализированы, поэтому не читаем регистры.
+		 */
+		pr_err("fleur-ccci: MD start failed: %d\n", ret);
+		ctl->last_state = ctl->curr_state;
+		ctl->curr_state = CCCI_FSM_EXCEPTION;
+		fsm_broadcast_state(ctl, EXCEPTION);
+		fsm_finish_command(ctl, cmd, -1);
+		__pm_relax(ctl->wakelock);
+		return;
+	}
 	ctl->boot_count++;
 	count = 0;
 	while (count < BOOT_TIMEOUT/EVENT_POLL_INTEVAL && !needforcestop) {
@@ -395,19 +433,29 @@ static void fsm_routine_start(struct ccci_fsm_ctl *ctl,
 #endif
 				fsm_broadcast_state(ctl, BOOT_WAITING_FOR_HS2);
 
+				ret = 0;
 				if (event->length
 					== sizeof(struct md_query_ap_feature)
 					+ sizeof(struct ccci_header))
-					ccci_md_prepare_runtime_data(ctl->md_id,
+					ret = ccci_md_prepare_runtime_data(ctl->md_id,
 						event->data, event->length);
 				else if (event->length
 						== sizeof(struct ccci_header))
 					CCCI_NORMAL_LOG(ctl->md_id, FSM,
 						"old handshake1 message\n");
-				else
+				else {
 					CCCI_ERROR_LOG(ctl->md_id, FSM,
 						"invalid MD_QUERY_MSG %d\n",
 						event->length);
+					ret = -EINVAL;
+				}
+				if (ret) {
+					CCCI_ERROR_LOG(ctl->md_id, FSM,
+						"runtime preparation failed: %d\n", ret);
+					fsm_finish_event(ctl, event);
+					spin_unlock_irqrestore(&ctl->event_lock, flags);
+					goto runtime_failed;
+				}
 #ifdef SET_EMI_STEP_BY_STAGE
 				ccci_set_mem_access_protection_second_stage(
 					ctl->md_id);
@@ -421,6 +469,8 @@ static void fsm_routine_start(struct ccci_fsm_ctl *ctl,
 				ret = ccci_md_send_runtime_data(ctl->md_id);
 				CCCI_NORMAL_LOG(ctl->md_id, FSM,
 					"send runtime data %d\n", ret);
+				if (ret)
+					goto runtime_failed;
 				spin_lock_irqsave(&ctl->event_lock, flags);
 			} else if (event->event_id == CCCI_EVENT_HS2) {
 				hs2_got = 1;
@@ -450,11 +500,20 @@ static void fsm_routine_start(struct ccci_fsm_ctl *ctl,
 		return;
 	}
 	/* 4. check result, finish command */
-fail:
 	if (hs1_got)
 		fsm_routine_exception(ctl, NULL, EXCEPTION_HS2_TIMEOUT);
 	else
 		fsm_routine_exception(ctl, NULL, EXCEPTION_HS1_TIMEOUT);
+	fsm_finish_command(ctl, cmd, -1);
+	__pm_relax(ctl->wakelock);
+	return;
+
+runtime_failed:
+	/* Ошибка AP runtime не должна превращаться в ожидание HS2. */
+	pr_err("fleur-ccci: runtime exchange failed: %d\n", ret);
+	ctl->last_state = ctl->curr_state;
+	ctl->curr_state = CCCI_FSM_EXCEPTION;
+	fsm_broadcast_state(ctl, EXCEPTION);
 	fsm_finish_command(ctl, cmd, -1);
 	__pm_relax(ctl->wakelock);
 	return;
@@ -485,6 +544,7 @@ static void fsm_routine_stop(struct ccci_fsm_ctl *ctl,
 	struct port_t *port = NULL;
 	struct sk_buff *skb = NULL;
 	unsigned long flags;
+	int ret;
 
 	/* 1. state sanity check */
 	if (ctl->curr_state == CCCI_FSM_GATED)
@@ -499,12 +559,11 @@ static void fsm_routine_stop(struct ccci_fsm_ctl *ctl,
 	ctl->last_state = ctl->curr_state;
 	ctl->curr_state = CCCI_FSM_STOPPING;
 	/* 2. pre-stop: polling MD for infinit sleep mode */
-	ccci_md_pre_stop(ctl->md_id,
-	cmd->flag & FSM_CMD_FLAG_FLIGHT_MODE
-	?
-	MD_FLIGHT_MODE_ENTER
-	:
-	MD_FLIGHT_MODE_NONE);
+	ret = ccci_md_pre_stop(ctl->md_id,
+		cmd->flag & FSM_CMD_FLAG_FLIGHT_MODE ?
+		MD_FLIGHT_MODE_ENTER : MD_FLIGHT_MODE_NONE);
+	if (ret)
+		goto stop_failed;
 	/* 3. check for EE */
 	ee_cmd = fsm_check_for_ee(ctl, 1);
 	if (ee_cmd) {
@@ -517,12 +576,11 @@ static void fsm_routine_stop(struct ccci_fsm_ctl *ctl,
 	ctl->poller_ctl.poller_state = FSM_POLLER_RECEIVED_RESPONSE;
 	wake_up(&ctl->poller_ctl.status_rx_wq);
 	/* 4. hardware stop */
-	ccci_md_stop(ctl->md_id,
-	cmd->flag & FSM_CMD_FLAG_FLIGHT_MODE
-	?
-	MD_FLIGHT_MODE_ENTER
-	:
-	MD_FLIGHT_MODE_NONE);
+	ret = ccci_md_stop(ctl->md_id,
+		cmd->flag & FSM_CMD_FLAG_FLIGHT_MODE ?
+		MD_FLIGHT_MODE_ENTER : MD_FLIGHT_MODE_NONE);
+	if (ret)
+		goto stop_failed;
 	/* 5. clear event queue */
 	spin_lock_irqsave(&ctl->event_lock, flags);
 	list_for_each_entry_safe(event, next,
@@ -554,6 +612,16 @@ success:
 	ctl->curr_state = CCCI_FSM_GATED;
 	fsm_broadcast_state(ctl, GATED);
 	fsm_finish_command(ctl, cmd, 1);
+	return;
+
+stop_failed:
+	/* После неполной остановки нельзя разрешать новый запуск. */
+	CCCI_ERROR_LOG(ctl->md_id, FSM, "MD stop failed: %d\n", ret);
+	ctl->last_state = ctl->curr_state;
+	ctl->curr_state = CCCI_FSM_EXCEPTION;
+	fsm_broadcast_state(ctl, EXCEPTION);
+	__pm_relax(ctl->wakelock);
+	fsm_finish_command(ctl, cmd, -1);
 }
 
 static void fsm_routine_wdt(struct ccci_fsm_ctl *ctl,
@@ -979,6 +1047,9 @@ int ccci_fsm_recv_control_packet(int md_id, struct sk_buff *skb)
 	if (!ctl)
 		return -CCCI_ERR_INVALID_PARAM;
 
+	/* Для диагностики HS2 сохраняем тип события и длину без пакета. */
+	pr_info("fleur-ccci: control md=%d id=%x reserved=%x len=%u\n",
+		md_id, ccci_h->data[1], ccci_h->reserved, skb->len);
 	CCCI_NORMAL_LOG(ctl->md_id, FSM,
 		"control message 0x%X,0x%X\n",
 		ccci_h->data[1], ccci_h->reserved);

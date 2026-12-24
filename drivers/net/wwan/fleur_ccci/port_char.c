@@ -179,6 +179,20 @@ static int port_char_recv_skb(struct port_t *port, struct sk_buff *skb)
 {
 	int md_id = port->md_id;
 
+	/* Заголовок помогает различить встроенный пакет и ссылку на буфер.
+	 * Содержимое запроса и адрес общей памяти в журнал не выводим.
+	 */
+	if (port->rx_ch == CCCI_FS_RX &&
+	    skb->len >= sizeof(struct ccci_header)) {
+		struct ccci_header header;
+
+		memcpy(&header, skb->data, sizeof(header));
+		pr_info_ratelimited("fleur-ccci: FS request skb=%u addr_nonzero=%u bit30=%u bit31=%u data1=%u index=%u\n",
+				    skb->len, !!header.data[0], (header.data[0] >> 30) & 1,
+				    header.data[0] >> 31, header.data[1],
+				    header.reserved);
+	}
+
 	if (!atomic_read(&port->usage_cnt) &&
 		(port->rx_ch != CCCI_UART2_RX &&
 		port->rx_ch != CCCI_C2K_AT &&

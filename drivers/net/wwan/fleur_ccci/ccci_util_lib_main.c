@@ -11,6 +11,7 @@
  * GNU General Public License for more details.
  */
 
+#include "fleur-ccci-init.h"
 #include <linux/module.h>
 #include <linux/device.h>
 #include <linux/fs.h>
@@ -37,7 +38,7 @@
 #include "ccci_util_lib_main.h"
 #include "fleur-platform.h"
 
-static int __init ccci_util_init(void)
+int __init fleur_ccci_util_init(void)
 {
 	if (!fleur_ccci_platform_ready()) {
 #ifdef MODULE
@@ -47,9 +48,12 @@ static int __init ccci_util_init(void)
 #endif
 	}
 
+	/* Сначала проверяем LK и резерв, до регистрации глобальных объектов. */
+	if (ccci_util_fo_init() || !get_modem_is_enabled(MD_SYS1))
+		return -ENODEV;
 	ccci_log_init();
-	ccci_util_fo_init();
-	ccci_common_sysfs_init();
+	if (ccci_common_sysfs_init())
+		return -EINVAL;
 	ccci_timer_for_md_init();
 	ccci_util_broadcast_init();
 #ifdef CONFIG_MTK_CCCI_SIB_DUMP
@@ -60,6 +64,6 @@ static int __init ccci_util_init(void)
 	return 0;
 }
 
-subsys_initcall(ccci_util_init);
+
 MODULE_DESCRIPTION("MTK CCCI UTIL Driver");
 MODULE_LICENSE("GPL");

@@ -11,6 +11,7 @@
  * See http://www.gnu.org/licenses/gpl-2.0.html for more details.
  */
 
+#include "fleur-ccci-init.h"
 #include <linux/list.h>
 #include <linux/device.h>
 #include <linux/module.h>
@@ -154,7 +155,7 @@ static struct notifier_block apsync_notifier = {
 };
 #endif
 
-static int __init ccci_init(void)
+int __init fleur_ccci_init(void)
 {
 	CCCI_INIT_LOG(-1, CORE, "ccci core init\n");
 	dev_class = class_create("ccci_node");
@@ -368,7 +369,7 @@ int ccci_register_dev_node(const char *name, int major_id, int minor)
 	return ret;
 }
 
-subsys_initcall(ccci_init);
+
 
 MODULE_AUTHOR("Xiao Wang <xiao.wang@mediatek.com>");
 MODULE_DESCRIPTION("Evolved CCCI driver");

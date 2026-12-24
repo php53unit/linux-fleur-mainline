@@ -11,6 +11,7 @@
  * See http://www.gnu.org/licenses/gpl-2.0.html for more details.
  */
 
+#include <linux/capability.h>
 #include <mt-plat/mtk_battery.h>
 #ifdef CONFIG_MTK_SIM_LOCK_POWER_ON_WRITE_PROTECT
 #include <mt-plat/env.h>
@@ -434,7 +435,6 @@ long ccci_fsm_ioctl(int md_id, unsigned int cmd, unsigned long arg)
 	int ret = 0;
 	enum MD_STATE_FOR_USER state_for_user;
 	unsigned int data;
-	char *VALID_USER = "ccci_mdinit";
 
 	if (!ctl)
 		return -EINVAL;
@@ -503,17 +503,10 @@ long ccci_fsm_ioctl(int md_id, unsigned int cmd, unsigned long arg)
 					current->comm);
 		break;
 	case CCCI_IOC_DO_START_MD:
-		/* add check whether the user call md start ioctl is valid */
-		if (strncmp(current->comm,
-			VALID_USER, strlen(VALID_USER)) == 0) {
-			CCCI_NORMAL_LOG(md_id, FSM,
-				"MD start ioctl called by %s\n", current->comm);
-			ret = fsm_append_command(ctl, CCCI_COMMAND_START, 0);
-		} else {
-			CCCI_ERROR_LOG(md_id, FSM,
-			"drop invalid user:%s call MD start ioctl\n",
-			current->comm);
-		}
+		/* В Debian нет Android ccci_mdinit; запуск требует прав администратора. */
+		if (!capable(CAP_SYS_ADMIN))
+			return -EPERM;
+		ret = fsm_append_command(ctl, CCCI_COMMAND_START, 0);
 		break;
 	case CCCI_IOC_DO_STOP_MD:
 		if (copy_from_user(&data, (void __user *)arg,

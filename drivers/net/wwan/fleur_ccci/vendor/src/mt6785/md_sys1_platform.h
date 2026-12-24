@@ -86,6 +86,7 @@ int md_cd_low_power_notify(struct ccci_modem *md,
 int md_cd_get_modem_hw_info(struct platform_device *dev_ptr,
 	struct ccci_dev_cfg *dev_cfg, struct md_hw_info *hw_info);
 int md_cd_io_remap_md_side_register(struct ccci_modem *md);
+void md_cd_io_unmap_md_side_register(struct ccci_modem *md);
 void md_cd_dump_debug_register(struct ccci_modem *md);
 void md_cd_dump_md_bootup_status(struct ccci_modem *md);
 void md_cd_get_md_bootup_status(struct ccci_modem *md,

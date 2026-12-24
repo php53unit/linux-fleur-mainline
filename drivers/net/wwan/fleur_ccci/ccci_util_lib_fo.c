@@ -12,6 +12,7 @@
  */
 
 #include <linux/module.h>
+#include "fleur-md-support.h"
 #include <linux/device.h>
 #include <linux/fs.h>
 #include <linux/cdev.h>
@@ -360,7 +361,10 @@ struct fos_item {
 
 /* Default value from config file */
 /* MD1 */
-#ifdef CONFIG_MTK_MD1_SUPPORT
+#if defined(CONFIG_FLEUR_CCCI)
+/* Поддержку платы подтверждают поставщик и проверка тегов LK. */
+#define MTK_MD1_SUPPORT (1)
+#elif defined(CONFIG_MTK_MD1_SUPPORT)
 #define MTK_MD1_SUPPORT	(CONFIG_MTK_MD1_SUPPORT)
 #else
 #define MTK_MD1_SUPPORT	(0)
@@ -944,7 +948,7 @@ static void share_memory_info_parsing(void)
 
 static void md_mem_info_parsing(void)
 {
-	struct _modem_info md_inf[4];
+	struct _modem_info md_inf[MAX_MD_NUM_AT_LK] = {};
 	struct _modem_info *curr;
 	int md_num = 0;
 	int md_id;
@@ -957,7 +961,12 @@ static void md_mem_info_parsing(void)
 		return;
 	}
 
-	find_ccci_tag_inf("hdr_tbl_inf", (char *)md_inf, sizeof(md_inf));
+	if (md_num <= 0 || md_num > ARRAY_SIZE(md_inf) ||
+	    find_ccci_tag_inf("hdr_tbl_inf", (char *)md_inf,
+			      md_num * sizeof(*md_inf)) != md_num * sizeof(*md_inf)) {
+		s_g_lk_load_img_status |= LK_LOAD_MD_ERR_INVALID_MD_ID;
+		return;
+	}
 	CCCI_UTIL_INF_MSG("md_num:%d\n", md_num);
 	curr = md_inf;
 
@@ -975,8 +984,11 @@ static void md_mem_info_parsing(void)
 		CCCI_UTIL_INF_MSG("=============================\n");
 		#endif
 		md_id = (int)curr->md_id;
-		if ((md_id < MAX_MD_NUM_AT_LK)
-				&& (md_resv_mem_size[md_id] == 0)) {
+		if (md_id >= 0 && md_id < MAX_MD_NUM_AT_LK &&
+		    (s_g_md_usage_case & (1 << md_id)) &&
+		    curr->base_addr == md_resv_mem_list[md_id] &&
+		    curr->size && curr->size <= md_resv_size_list[md_id] &&
+		    !md_resv_mem_size[md_id]) {
 			md_resv_mem_size[md_id] = curr->size;
 			md_resv_mem_addr[md_id] = (phys_addr_t)curr->base_addr;
 			if (curr->errno & 0x80)
@@ -1329,6 +1341,32 @@ static void parse_mpu_setting(void)
 	}
 }
 
+/* На miel резерв MD1 описан как md_mem_usage, а не старым compatible
+ * RESERVEDMEM_OF_DECLARE. Принимаем его только вместе с подтверждением LK.
+ */
+static int fleur_md1_reserved_init(void)
+{
+	struct device_node *node;
+	struct resource res;
+	int ret;
+
+	if (!of_machine_is_compatible("xiaomi,miel") ||
+	    !of_machine_is_compatible("mediatek,mt6781"))
+		return -ENODEV;
+	node = of_find_compatible_node(NULL, NULL, "mediatek,md_mem_usage");
+	if (!node)
+		return -ENODEV;
+	ret = of_address_to_resource(node, 0, &res);
+	of_node_put(node);
+	if (ret || res.start != 0xa2000000 ||
+	    resource_size(&res) != 0x10000000)
+		return -EINVAL;
+	md_resv_mem_list[MD_SYS1] = res.start;
+	md_resv_size_list[MD_SYS1] = resource_size(&res);
+	s_g_md_usage_case |= 1 << MD_SYS1;
+	return 0;
+}
+
 static int __init collect_lk_boot_arguments(void)
 {
 	struct device_node *chosen;
@@ -1355,6 +1393,9 @@ static int __init collect_lk_boot_arguments(void)
 		lk_info_parsing_v1((unsigned int *)raw);
 	}
 
+	if (of_machine_is_compatible("xiaomi,miel") &&
+	    fleur_md1_reserved_init())
+		return -EINVAL;
 	parse_option_setting_from_lk();
 	parse_mpu_setting();
 	md_mem_info_parsing();
@@ -1980,6 +2021,13 @@ unsigned int get_wm_bitmap_for_ubin(void)
 	int md_support_val;
 
 	md_support_val = get_modem_support_cap(MD_SYS1);
+#if defined(CONFIG_FLEUR_CCCI)
+	/* Флаг включения платы не задаёт RAT для универсального образа LK. */
+	md_support_val = fleur_ubin_support(md_support_val,
+		(s_g_lk_load_img_status & LK_LOAD_MD_EN) ?
+		get_md_type_from_lk(MD_SYS1) : 0,
+		LEGACY_UBIN_START_ID, LEGACY_UBIN_END_ID);
+#endif
 
 	if (md_support_val < 0)
 		goto _get_wm_id_done;
@@ -2082,6 +2130,15 @@ int get_legacy_md_type(int md_id)
 		return img_type;
 
 	val = (unsigned int)get_modem_support_cap(md_id);
+#if defined(CONFIG_FLEUR_CCCI)
+	/* Значение 1 включает MD1, а тип универсального образа задаёт LK.
+	 * Используем тот же выбор, что и при формировании радиомаски.
+	 */
+	val = fleur_ubin_support((int)val,
+		(s_g_lk_load_img_status & LK_LOAD_MD_EN) ?
+		get_md_type_from_lk(md_id) : 0,
+		LEGACY_UBIN_START_ID, LEGACY_UBIN_END_ID);
+#endif
 	if ((val & MD_CAP_ENHANCE) == MD_CAP_ENHANCE) {
 		val &= MD_CAP_MASK;
 		val = compatible_convert(val);
@@ -2171,6 +2228,9 @@ int __init ccci_util_fo_init(void)
 		CCCI_UTIL_INF_MSG("using v3.\n");
 		return 0;
 	}
+	/* На miel запрещён переход к старой схеме при ошибке тегов LK. */
+	if (of_machine_is_compatible("xiaomi,miel"))
+		return -EINVAL;
 
 	node = of_find_compatible_node(NULL, NULL, "mediatek,ccci_util_cfg");
 	if (node == NULL) {

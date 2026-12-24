@@ -77,6 +77,28 @@ class TestAT(unittest.TestCase):
             os.close(master)
             os.close(slave)
 
+    def test_ccci_no_pollout(self):
+        with patch.object(client.os, "write", side_effect=[BlockingIOError(), 1, 2]) as write, \
+                patch.object(client.time, "sleep") as sleep, \
+                patch.object(client.select, "select", return_value=([42], [], [])) as poll, \
+                patch.object(client.os, "read", return_value=b"AT\r\r\nOK\r\n"):
+            self.assertEqual(client.AT(42).command("AT", "unused"), [])
+        self.assertEqual([bytes(c.args[1]) for c in write.call_args_list],
+                         [b"AT\r", b"AT\r", b"T\r"])
+        sleep.assert_called_once()
+        self.assertEqual(poll.call_count, 1)
+        self.assertEqual(poll.call_args.args[:2], ([42], []))
+
+    def test_ccci_write_deadline(self):
+        with patch.object(client.os, "write", side_effect=BlockingIOError()), \
+                patch.object(client.time, "monotonic", side_effect=[0, 0.5, 1.1]), \
+                patch.object(client.time, "sleep"):
+            with self.assertRaisesRegex(client.ModemError, "тайм-аут записи"):
+                client.AT(42).command("AT", "unused", timeout=1)
+        with patch.object(client.os, "write", return_value=0):
+            with self.assertRaisesRegex(client.ModemError, "не принял"):
+                client.AT(42).command("AT", "unused")
+
     def test_read_only(self):
         result, commands = self.run_modem()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -130,6 +152,144 @@ class TestAT(unittest.TestCase):
         self.assertTrue(result["https"])
         self.assertIn(["ping", "-n", "-I", "ccmni0", "-c", "1", "-W", "3", "10.23.4.1"], calls)
         self.assertIn("--interface", calls[-1])
+
+    def test_apn_database_requires_unique_public_default(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "apns.xml"
+            path.write_text('<apns>'
+                            '<apn mcc="250" mnc="01" apn="internet.example" type="default,supl"/>'
+                            '<apn mcc="250" mnc="01" apn="ims.example" type="ims"/>'
+                            '<apn mcc="250" mnc="01" apn="private.example" type="default" mvno_type="spn"/>'
+                            '<apn mcc="250" mnc="01" apn="auth.example" type="default" password="test"/>'
+                            '</apns>')
+            self.assertEqual(client.lookup_apn(path, "25001"), "internet.example")
+            path.write_text('<apns><apn mcc="250" mnc="01" apn="a" type="default"/>'
+                            '<apn mcc="250" mnc="01" apn="b" type="default"/></apns>')
+            with self.assertRaises(client.ModemError):
+                client.lookup_apn(path, "25001")
+
+    def test_operator_format_restored_on_error(self):
+        calls = []
+
+        class Modem:
+            def command(self, command, prefix):
+                calls.append(command)
+                if command == "AT+COPS?":
+                    return ['0,0,"name"'] if len(calls) == 1 else ['0,0,"name"']
+                return []
+
+        with self.assertRaises(client.ModemError):
+            client.numeric_operator(Modem())
+        self.assertEqual(calls[-1], "AT+COPS=3,0")
+
+    def test_auto_apn_refuses_roaming(self):
+        calls = []
+
+        class Modem:
+            def command(self, command, prefix, *args):
+                calls.append(command)
+                return {"AT": [], "AT+CPIN?": ["READY"], "AT+CEREG?": ["2,5"],
+                        "AT+CGDCONT?": ['1,"IP",""'], "AT+CGACT?": ["1,0"]}[command]
+
+        with self.assertRaises(client.ModemError):
+            client.inspect(Modem(), 1, True, True)
+        self.assertFalse(any(c.startswith("AT+CGDCONT=") for c in calls))
+
+    def test_auto_apn_configures_then_activates(self):
+        calls = []
+
+        class Modem:
+            def command(self, command, prefix, *args):
+                calls.append(command)
+                if command == "AT+CGDCONT?":
+                    return ['1,"IP","internet.example"'] if any(
+                        c.startswith("AT+CGDCONT=") for c in calls) else ['1,"IP",""']
+                if command == "AT+CGACT?":
+                    return ["1,1"] if "AT+CGACT=1,1" in calls else ["1,0"]
+                return {"AT": [], "AT+CPIN?": ["READY"], "AT+CEREG?": ["2,1"],
+                        "AT+COPS?": ['0,2,"25001"'], "AT+CGPADDR=1": ['1,"10.23.4.5"'],
+                        'AT+CGDCONT=1,"IP","internet.example"': [],
+                        "AT+CGACT=1,1": []}[command]
+
+        with patch.object(client, "lookup_apn", return_value="internet.example"):
+            result = client.inspect(Modem(), 1, True, True)
+        self.assertTrue(result["active"])
+        self.assertEqual(result["addresses"], ["10.23.4.5"])
+        self.assertIn("AT+CGACT=1,1", calls)
+
+    def test_mobile_configuration_and_rollback(self):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args[1:])
+            output = "[]"
+            if "link" in args and "show" in args:
+                output = '[{"flags":[]}]'
+            elif "address" in args and "show" in args:
+                output = '[{"addr_info":[]}]'
+            return SimpleNamespace(returncode=0, stdout=output)
+
+        with patch.object(client.subprocess, "run", side_effect=run):
+            rollback = client.configure_interface("ccmni0", ["10.23.4.5", "2001:db8::1"])
+            self.assertIn(["-4", "address", "add", "10.23.4.5/32", "dev", "ccmni0", "noprefixroute"], calls)
+            self.assertIn(["-6", "rule", "add", "priority", "30990", "oif", "ccmni0", "table", "42010"], calls)
+            rollback()
+        self.assertEqual(calls[-1], ["link", "set", "dev", "ccmni0", "down"])
+        self.assertTrue(any(c[:3] == ["-4", "address", "del"] for c in calls))
+
+    def test_default_fallback_preserves_existing_route(self):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args[1:])
+            output = "[]"
+            if "link" in args and "show" in args:
+                output = '[{"flags":["UP"]}]'
+            elif "address" in args and "show" in args:
+                output = '[{"addr_info":[{"local":"10.23.4.5"}]}]'
+            elif "main" in args:
+                output = '[{"dst":"default","dev":"wlan0","metric":6000}]'
+            return SimpleNamespace(returncode=0, stdout=output)
+
+        with patch.object(client.subprocess, "run", side_effect=run):
+            undo = client.configure_interface("ccmni0", ["10.23.4.5"], True)
+            self.assertIn(["-4", "route", "add", "default", "dev", "ccmni0",
+                           "src", "10.23.4.5", "metric", "6100"], calls)
+            undo()
+        self.assertFalse(any("wlan0" in c for c in calls))
+        self.assertFalse(any(c[:3] == ["-4", "address", "del"] for c in calls))
+
+    def test_mobile_configuration_failure_rolls_back(self):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args[1:])
+            if "rule" in args and "add" in args:
+                return SimpleNamespace(returncode=1, stdout="")
+            output = '[{"flags":[]}]' if "link" in args and "show" in args else "[]"
+            return SimpleNamespace(returncode=0, stdout=output)
+
+        with patch.object(client.subprocess, "run", side_effect=run):
+            with self.assertRaises(client.ModemError):
+                client.configure_interface("ccmni0", ["10.23.4.5"])
+        self.assertEqual(calls[-1], ["link", "set", "dev", "ccmni0", "down"])
+        self.assertTrue(any(c[:3] == ["-4", "route", "del"] for c in calls))
+
+    def test_mobile_configuration_rejects_collision(self):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args[1:])
+            if "rule" in args:
+                return SimpleNamespace(returncode=0, stdout='[{"priority":30990}]')
+            output = '[{"flags":[]}]' if "link" in args else "[]"
+            return SimpleNamespace(returncode=0, stdout=output)
+
+        with patch.object(client.subprocess, "run", side_effect=run):
+            with self.assertRaises(client.ModemError):
+                client.configure_interface("ccmni0", ["10.23.4.5"])
+        self.assertFalse(any("add" in c or "set" in c for c in calls))
 
     def test_wrong_interface_address(self):
         response = SimpleNamespace(returncode=0, stdout='[{"addr_info":[{"local":"192.0.2.1"}]}]')
