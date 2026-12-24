@@ -1,0 +1,1 @@
+V206_GLUE wiphy_offset=1120 private=8 vmalloc=0x68060 create_memset=0x68060

@@ -1,0 +1,4 @@
+V302 disabled full_path=0 route=1
+V302 okay full_path=0 route=1
+V302 badpin full_path=0 route=0
+V302 offline full_path=0 route=0

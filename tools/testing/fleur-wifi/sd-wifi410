@@ -1,0 +1,22 @@
+#!/bin/sh
+# Служба Debian восстанавливает соединение из конфигурации в /run.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ip link set wlan0 up
+wpa_supplicant -B -i wlan0 -D nl80211 -c /run/sd410/wpa.conf
+rm -f /run/sd410/wpa.conf
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if wpa_cli -p /run/wpa410 -i wlan0 status | grep -qx wpa_state=COMPLETED; then break; fi
+    sleep 1
+done
+wpa_cli -p /run/wpa410 -i wlan0 status | grep -qx wpa_state=COMPLETED
+rm -f /run/lease410
+busybox udhcpc -f -n -q -t 4 -T 2 -i wlan0 -s /run/sd410/dhcp
+read -r addr gateway </run/lease410
+mount --bind /run/resolv410 /etc/resolv.conf
+sed -e "s/^ListenAddress .*/ListenAddress $addr/" \
+    -e 's|^AuthorizedKeysFile .*|AuthorizedKeysFile /run/sd410/authorized_keys|' \
+    -e 's|^PidFile .*|PidFile /run/sd410/sshd.pid|' \
+    /run/sd410/sshd-base >/run/sd410/sshd.conf
+/usr/sbin/sshd -t -f /run/sd410/sshd.conf
+exec /usr/sbin/sshd -D -f /run/sd410/sshd.conf

@@ -1,0 +1,12 @@
+stp410=absent:0:00
+if value=$(cat /sys/module/conn405/parameters/stp410 2>/dev/null) &&
+   printf '%s\n' "$value" | grep -Eq '^[a-z]{2,8}:-?[0-9]{1,5}:[0-9a-f]{2,3}$'; then
+    stp410=$value
+fi
+body="$body stp410=$stp410"
+cal410=none
+if value=$(cat /sys/module/conn405/parameters/cal410 2>/dev/null) &&
+   printf '%s\n' "$value" | grep -Eq '^(h[0-9a-f]{8}|d([0-9a-f]{2}){1,114}|[wx][0-9a-f]{12})$'; then
+    cal410=$value
+fi
+body="$body cal410=$cal410"

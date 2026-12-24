@@ -1,0 +1,14 @@
+[Unit]
+Description=Запуск Cellular по запросу
+After=fleur-ccci-fs.service fleur-ccci-rpc.service fleur-ccci-bridge.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -B /usr/local/lib/fleur-lte/fleur-cellular-start.py --start
+TimeoutStartSec=240
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+# Отдельное поле кадра. Формат load и прежние кадры не меняются.
+axi_field() {
+    axi_value=
+    if test -r "$1" && axi_value=$(cat "$1") &&
+       test "${#axi_value}" -le 42 &&
+       test "$(printf '%s\n' "$axi_value" | wc -l)" = 1 &&
+       printf '%s\n' "$axi_value" | grep -Eq '^axidbg=(unknown|[0-9a-f]{8}:[0-9a-f]{8})/(unknown|[0-9a-f]{8}:[0-9a-f]{8})$'; then
+        printf '%s' "$axi_value"
+    else
+        printf '%s' 'axidbg=unknown/unknown'
+    fi
+}

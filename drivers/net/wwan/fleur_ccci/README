@@ -1,0 +1,31 @@
+Fleur MT6781 CCCI (experimental, built-in only)
+==============================================
+
+The CCCI sources are adapted from Xiaomi's MT6781 kernel at
+32022887f842ec64e317fc22745fedf35e982837. Original copyright and
+licence notices are retained. Vendor headers are kept under vendor/.
+The native sources include compatibility changes previously exercised by
+tools/testing/fleur-lte. They are now built by the kernel's normal Kbuild.
+
+CONFIG_FLEUR_CCCI requires CONFIG_WWAN=y. It does not enable the driver by
+default. This is not a complete board implementation: a built-in board
+provider must register fleur_ccci_platform_ops before the CCCI late initcall.
+Without it, CCCI initialization is skipped and modem probe is deferred.
+Do not interpret a successful build as a working modem.
+
+The provider must validate LK memory before early mapping, claim exclusive
+MD1 and reserved-memory ownership, implement the MT6781 power, clock,
+power-budget controls, and retain ownership if stopping MD1 cannot
+be confirmed. No provider is supplied here. In particular, do not replace
+these operations with success-returning stubs. RF initialization must succeed
+before modem start. Hardware validation and network registration remain
+outstanding.
+
+The separate tools/testing/fleur-lte directory contains the host-side
+compatibility and CCIF model tests. They do not emulate the physical modem.
+
+Fleur SWTP uses the single swtp GPIO/level IRQ described by the live DT.
+The IRQ and debounce must be available before modem start. The board
+polarity and modem response have not been verified over the air.
+The CCCI mapping code accepts only DT ranges with the MediaTek modem
+reservation compatibles. A reservation alone does not establish ownership.

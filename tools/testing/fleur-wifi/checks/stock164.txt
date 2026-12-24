@@ -1,0 +1,28 @@
+fleur V14.0.6.0.TKERUXM boot.img SHA256 2efabaa3246b9017c05a7f3b60f4c9bc24a9f92666a2744fa8101606cc0a2c6d
+Image SHA256 711452cea7fb300593a6173ceff30970377607e14fef8dad7985bdc25a098082
+Linux 4.14.186-perf-ga09573ec68af
+CONFIG_MACH_MT6781=y
+CONFIG_MTK_PLATFORM="mt6785"
+CONFIG_MTK_COMBO_CHIP_CONSYS_6781=y
+CONFIG_MTK_SYSTRACKER_V2=y
+CONFIG_MTK_DEVAPC=y
+CONFIG_DEVAPC_MT6781=y
+CONFIG_MEDIATEK_EMI=y
+# CONFIG_MTK_EMI is not set
+# CONFIG_MTK_EMI_MPU is not set
+# CONFIG_MTK_EMI_BWL is not set
+marker mediatek,bus_dbg-v2
+marker systracker_platform_hook_fault
+marker Systracker debug exception
+marker AR_TRACKER Timeout Entry
+marker AW_TRACKER Timeout Entry
+marker W_TRACK_DATA6
+marker W_TRACK_DATA_VALID
+marker write entry ~ 6
+marker Sys Tracker ISR
+V164_MODULE wlan_drv_gen4m.ko imports 308 lastbus=0
+V164_MODULE wmt_chrdev_wifi.ko imports 43 lastbus=0
+V164_MODULE wmt_drv.ko imports 243 lastbus=0
+V164_PAIR 0x6e0300 0x6e0308 0x1494104
+V164_PAIR 0x1711e64 0x1711e68 0x1d97ca8
+V164_ENTRY prel32=0 adrp_add=0 window=8

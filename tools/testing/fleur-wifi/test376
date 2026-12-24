@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd /run/miel-v344
+rc=0
+/once351 >result || rc=$?
+test "$rc" = 13
+dmesg | grep -E 'FLEUR34[02]' >report
+grep -q 'calls=24 stop=profile-mismatch lock=unknown owner=unknown writes=0 power=untouched' report
+/report345
+cat /run/frame345
+echo V376_REPORT_OK

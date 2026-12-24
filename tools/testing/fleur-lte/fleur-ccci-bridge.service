@@ -1,0 +1,14 @@
+[Unit]
+Description=Fleur CCCI bridge
+After=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B /usr/local/lib/fleur-lte/fleur-autostart.py bridge
+ExecStopPost=/usr/bin/python3 -B /usr/local/lib/fleur-lte/fleur-autostart.py restore
+Restart=no
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

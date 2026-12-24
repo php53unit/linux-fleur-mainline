@@ -1,0 +1,13 @@
+SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
+mtk_axi_probe of_find_compatible_node of_address_to_resource of_iomap
+kalDevRegRead halChipToStaticMapBusAddr
+halChipToStaticMapBusAddr @6b01019f @54fffee3 @4b090029 @0b080128
+wlanAdapterStop kalIsResetting @fgIsBusAccessFailed @35000168 kalIsCardRemoved halHifPowerOffWifi
+halHifPowerOffWifi wlanSendNicPowerCtrlCmd wlanCheckWifiFunc
+wlanCheckWifiFunc kalDevRegRead @0a090354 @6b1a029f @540003a1 @blr @350002a8 @blr @6b1a029f @54000421
+SHA256 2efabaa3246b9017c05a7f3b60f4c9bc24a9f92666a2744fa8101606cc0a2c6d
+SHA256 177788fde7a2db90644cde9fed1a5326fc3291f9ff27b67d9bcef31dbee47fbd
+base /wifi@18000000 reg=18000000 size=100000
+merged /wifi@18000000 reg=18000000 size=100000
+chip=81021140 origin=81020000 bus=c0000 range=10000 AP=180c1140
+chip=81030000 origin=81030000 bus=a3000 range=1000 AP=180a3000

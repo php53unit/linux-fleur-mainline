@@ -1,0 +1,21 @@
+SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
+halPrintHifDbgInfo @340004e8 @36000188 @f9400268 @f940e508 @b4000068 @aa1303e0 @d63f0100 @d65f03c0 @17fffe0c @17fffdc8 @17fffda4
+V166_SLOT .data+0xae38 initial=0 relocations=0
+halSetDriverOwn @f9400009 @f9001fe9 @f940013a @390002ff @f800a2ff @34001108 @b9404908 @340010a8 @340001db @340000c8 @f940a108 @b4000068 @d63f0100 @f940b748 @b4000088 @f9400120 @d63f0100
+asicCheckDummyReg @52881501 kalDevRegRead @b94007e8 @71003d1f @54000a21 @b900019f @b900017f @b900015f @b900013f @b900011f @52800021 halWpdmaGetRxDmaDoneCnt @34000260 @321f0129 @b8286a89 @2a1f03e1 halWpdmaGetRxDmaDoneCnt @34000260 @32000129 @b8286a89 @52881501 @52800262 kalDevRegWrite
+V170_SOC cr4=0 reinit=0 dummy=asicCheckDummyReg rx=1,0 write=0x13
+halProcessRxInterrupt @f9400008 @f9400108 @f9409108 @b4000088 @d63f0100 @1400001e @b8696915 @52977508 @72a00228 @8b080274 sched_clock @37080075 @39400288 @360800a8 @52800021 @2a1f03e2 halRxReceiveRFBs @37000075 @39400288 @360000a8 @52800022 @2a1f03e1 halRxReceiveRFBs
+V171_DEFAULT slot=0x9040 initial=0 irq_snapshot=1 mask_offset=0x11bba8 order=1,0
+kalDevReadIntStatus @aa0103f4 @b900003f @720006bf @54000080 @321f0108 @b9000288
+nicProcessISTWithSpecifiedCount @34000681 @52977508 @72a00228 @8b080278 @f940d508 @b40002a8 @b9400308 @34000088 @321f0108 @b90007e8 @34000161 nicProcessIST_impl @110006b5 @6b15029f @54fffcc1 kalDevReadIntStatus @b9400308 @35fffda8
+nicProcessIST_impl @721f043f @540000c0 nicProcessRxInterrupt @121d7508
+nicProcessRxInterrupt nicSerIsRxStop @72001c1f @540000a1 halProcessRxInterrupt kalSetRxProcessEvent
+nicSerIsRxStop @5296b328 @72a00228 @38686808 @121f1908 @7100091f @1a9f17e0
+V172_IST status_slot=0x90c8 retry_bit=1 SER=0x11b599 stop=2,3
+nicRxReturnRFB kalAcquireSpinLock @f9400a88 @b4000548 @52977509 @72a00229 @b90012c8 @b9400128 @340004c8 kalSetDrvIntEvent @1400000a @f9401ec8 kalReleaseSpinLock halIsPendingRx @72001c1f @540000a0 @34000068 kalSetIntEvent
+kalSetIntEvent @52800020 set_bit @528f8608 @72a000c8 @8b080260 __wake_up
+kalSetDrvIntEvent @52800260 set_bit @528f8608 @72a000c8 @8b080260 __wake_up
+hif_thread wlanAcquirePowerControl @52800020 @aa1703e1 test_and_clear_bit @2a0003f3 @350000a0 @52800260 @aa1703e1 test_and_clear_bit @340003a0 @3900039f @37000088 kalIsResetting @72001c1f @54000120 @14000009 @7100027f @1a9f07e1 wlanIST
+V173_RFB pending=0 irq=1 driver=19 waitq=0x67c30
+hif_thread @5296007a @72a001fa @1400000d wlanReleasePowerControl @394002e8 @37006c88 kalIsResetting @54006c21 @f94002e8 @8a1a0109 @ea1a011f @54000321 init_wait_entry prepare_to_wait_event @f94002e8 @ea1a011f @54000181 schedule prepare_to_wait_event @f94002e8 @ea1a011f @54000061 finish_wait @39400b88 @34000248 @f94002e8 @f140211f @540001e1 @528001e0 clear_bit @17ffffbe wlanAcquirePowerControl test_and_clear_bit @350000a0 @52800260 test_and_clear_bit
+V174_HIF mask=0xfb003 driver=19 fw_only=0x8000

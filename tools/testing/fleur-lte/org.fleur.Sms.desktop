@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SMS
+Comment=Входящие сообщения обеих SIM-карт
+Exec=/usr/bin/python3 -EsB /usr/local/lib/fleur-lte/fleur_sms_window.py
+TryExec=/usr/local/lib/fleur-lte/fleur_sms_window.py
+Icon=mail-unread-symbolic
+Categories=Network;Telephony;
+StartupNotify=true
+Terminal=false

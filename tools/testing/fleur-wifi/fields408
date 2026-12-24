@@ -1,0 +1,7 @@
+# Отдельный результат после SET. Снимок preflight выше сделан до установки.
+smc=0:0:absent
+if value=$(cat /sys/module/miel_emi/parameters/smc408 2>/dev/null) &&
+   printf '%s\n' "$value" | grep -Eq '^[0-5]:[0-4]:(idle|conduit|control|gps|initial|lease|mismatch|order|set|partial|unproven|reject4)$'; then
+    smc=$value
+fi
+body="$body smc408=$smc"

@@ -1,0 +1,9 @@
+# При неоднозначном источнике или ошибке не подставляем нули.
+wdt="wdt_mode=unknown wdt_length=unknown"
+set -- /sys/bus/platform/devices/*.toprgu/miel_boot_wdt
+if test "$#" = 1 && test -r "$1" && pair=$(cat "$1"); then
+    if test "${#pair}" = 17 && printf '%s\n' "$pair" | grep -Eq '^[0-9a-f]{8} [0-9a-f]{8}$'; then
+        wdt="wdt_mode=${pair% *} wdt_length=${pair#* }"
+    fi
+fi
+body="$body $wdt"

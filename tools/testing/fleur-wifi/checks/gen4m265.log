@@ -1,0 +1,13 @@
+V19_VM_PASS=1
+GEN4M_INIT errno=2
+GEN4M_INIT errno=74
+V265 conn_groups=2 wifi_groups=2 lock=1
+GEN4M_INIT errno=0
+V19_VM_PHY=present_axi=unbound_wlan0=absent
+V19_VM_PASS=2
+V265 conn_groups=2 wifi_groups=2 lock=1
+GEN4M_INIT errno=0
+V19_VM_PHY=present_axi=unbound_wlan0=absent
+V19_VM_DONE
+QEMU_V19_OK
+V265_OK

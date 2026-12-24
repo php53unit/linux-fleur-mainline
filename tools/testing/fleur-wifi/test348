@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+test -d /sys/module/miel_gps348
+# Только гостевая модель. Проверяем отказ до подключения владельца.
+rc=0
+/once348 || rc=$?
+test "$rc" = 61
+dmesg | grep 'FLEUR348 stop=gps-owner-absent'
+if dmesg | grep -q 'V340 cases='; then exit 1; fi
+echo 'MIEL344 errno=61' >/run/miel-v344/result
+dmesg | grep -E 'FLEUR(342|343|348)' >/run/miel-v344/report
+/report345
+grep -q 'stop=gps-owner-absent ' /run/frame345
+cat /run/frame345
+insmod /model348.ko
+rc=0
+/once348 || rc=$?
+test "$rc" = 13
+dmesg | grep V348_OWNER_OK
+rmmod model348
+rmmod miel_gps348
+echo V348_PROVIDER_OK
