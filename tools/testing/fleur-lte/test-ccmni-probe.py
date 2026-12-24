@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Офлайн-проверки CID 0, DNS и отката маршрутов."""
+"""Офлайн-проверки CID 0 и 1, DNS и отката маршрутов."""
 from contextlib import nullcontext
 import json
 import socket
@@ -34,6 +34,22 @@ def modem(data):
 class ProbeTest(unittest.TestCase):
     def test_live_dual_stack_with_empty_local_field(self):
         self.assertEqual(probe.context(modem(replies())), (SRC, DNS))
+
+    def test_cid1_requires_matching_identity_and_address(self):
+        data = {"AT": [], "AT+CGACT?": ["0,0", "1,1"],
+                'AT+EPDN=1,"ran"': ['1,"ran",1'],
+                "AT+CGPADDR=1": [f'1,"{SRC}"'],
+                'AT+EPDN=1,"addr"': [f'1,"addr",1,"{SRC}"'],
+                "AT+CGCONTRDP=1": [f'1,5,"internet",,,"{DNS}"']}
+        self.assertEqual(probe.context(modem(data), 1), (SRC, DNS))
+        for key, value in (("AT+CGACT?", ["0,1", "1,1"]),
+                           ("AT+CGACT?", ["0,0", "1,1", "1,1"]),
+                           ('AT+EPDN=1,"ran"', ['0,"ran",1']),
+                           ("AT+CGPADDR=1", [f'0,"{SRC}"']),
+                           ('AT+EPDN=1,"addr"', ['1,"addr",1,"10.1.2.4"']),
+                           ("AT+CGCONTRDP=1", [f'1,5,"internet.mts.ru",,,"{DNS}"'])):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                probe.context(modem({**data, key: value}), 1)
 
     def test_refuse_ambiguous_or_mismatched_context(self):
         for key, value in (

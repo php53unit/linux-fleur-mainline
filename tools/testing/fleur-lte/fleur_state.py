@@ -3,12 +3,13 @@
 from dataclasses import asdict, dataclass, replace
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
 import tempfile
 
-from fleur_cellular import APNS, PORT, Unavailable, manual_request, require
+from fleur_cellular import APNS, DATA_PORTS, PORT, Unavailable, manual_request, require
 
 STATE_PATH = Path("/var/lib/fleur-cellular/state.json")
 
@@ -111,6 +112,8 @@ def restore_radio(radio, pref):
 def nm(*args):
     result = subprocess.run(["nmcli", "--wait", "45", *args], capture_output=True,
                             text=True, timeout=50, env={**os.environ, "LC_ALL": "C"})
+    if result.returncode == 3:
+        raise TimeoutError("NetworkManager timeout")
     if result.returncode:
         raise Unavailable("NetworkManager command failed")
     return result.stdout.strip()
@@ -135,13 +138,28 @@ def profile_active(slot):
     ours = False
     for line in active.splitlines():
         uuid, _, device = line.partition(":")
-        if device in (PORT, "ccmni0"):
+        if device == PORT or device in DATA_PORTS:
             require(uuid == PROFILE_IDS[slot], "another connection owns the modem")
             ours = True
     return ours
 
 
-def activate_data(slot, still_wanted):
+def cancel_preparing(slot, can_cancel):
+    # nmcli завершает ожидание, но запрос в NetworkManager может остаться.
+    # Отменяем только подготовку своего профиля по пути конкретной активации.
+    active = nm("-t", "-f", "UUID,DEVICE,STATE,ACTIVE-PATH", "connection", "show", "--active")
+    for row in active.splitlines():
+        parts = row.split(":")
+        if len(parts) != 4 or parts[:3] != [PROFILE_IDS[slot], PORT, "activating"]:
+            continue
+        if not re.fullmatch(r"/org/freedesktop/NetworkManager/ActiveConnection/[0-9]+", parts[3]):
+            continue
+        if can_cancel() and nm("-g", "GENERAL.STATE", "device", "show", PORT).split(" ", 1)[0] == "40":
+            nm("connection", "down", "apath", parts[3])
+        return
+
+
+def activate_data(slot, still_wanted, *, can_cancel=None):
     uuid = PROFILE_IDS[slot]
     apn = APNS[slot]
     require(not profile_active(slot) and still_wanted(), "connection state changed")
@@ -158,8 +176,13 @@ def activate_data(slot, still_wanted):
     require(fields == ["gsm", PORT, apn, "yes", "no", "auto", "disabled", "no"],
             "unexpected connection profile")
     require(not profile_active(slot) and still_wanted(), "connection state changed")
-    with manual_request(slot):
-        nm("connection", "up", "uuid", uuid, "ifname", PORT)
+    try:
+        with manual_request(slot):
+            nm("connection", "up", "uuid", uuid, "ifname", PORT)
+    except (TimeoutError, subprocess.TimeoutExpired) as exc:
+        if can_cancel is not None:
+            cancel_preparing(slot, can_cancel)
+        raise Unavailable("mobile activation timed out") from exc
 
 
 def deactivate_data(slot, still_wanted):

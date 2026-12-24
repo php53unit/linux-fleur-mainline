@@ -19,19 +19,30 @@ class SlotRadio(Radio):
         super().__init__(modem)
         self.idle, self.wait = idle, wait
         require(initial_slot in (1, 2), "invalid initial slot")
-        self.slot = self.mask()
-        if self.slot == 3:
-            # После перезапуска адаптера маска не определяет SIM для данных.
-            self.slot = self.current_channel()
-            self.verify(self.slot)
-        elif self.slot == 0:
-            require(self.send("AT+CFUN?") == [["0"]], "unknown low power mode")
-            self.slot = initial_slot
-        else:
+        self.slot = initial_slot
+        mask = self.power_mask()
+        if mask:
+            # После перезапуска адаптера маска 3 не определяет SIM для данных.
+            self.slot = self.current_channel() if mask == 3 else mask
             self.verify(self.slot)
 
+    def power_mask(self):
+        mask = self.mask()
+        fun = self.send("AT+CFUN?")
+        if fun == [["0"]]:
+            # После CFUN=0 на второй SIM остаются EFUN=1 и ESUO=5.
+            # Маска другой SIM не должна менять выбор или включать радио.
+            require(not self.owns_context, "radio off with owned context")
+            if mask:
+                require(mask == 3 - self.slot, "unexpected low power mask")
+                self.verify_channel(self.slot)
+                self.require_inactive()
+            return 0
+        require(mask and fun == [["1"]], "active channel mismatch")
+        return mask
+
     def enable(self, on):
-        if not on or self.mask() != 0:
+        if not on or self.power_mask() != 0:
             return super().enable(on)
         target = self.slot
         require(self.send("AT+CFUN?") == [["0"]], "unknown low power mode")
@@ -67,8 +78,8 @@ class SlotRadio(Radio):
         require(self.idle() and not self.owns_context, "disconnect mobile data first")
         self.require_inactive()
 
-    def current_channel(self):
-        rows = self.send("AT+ESUO?")
+    def current_channel(self, *, fresh=False):
+        rows = self.send("AT+ESUO?", fresh=fresh)
         require(len(rows) == 1 and len(rows[0]) == 2 and rows[0][0] in ("4", "5")
                 and rows[0][1] in ("4", "5"), "AT channel mismatch")
         return int(rows[0][0]) - 3
@@ -133,9 +144,11 @@ class SlotRadio(Radio):
             self.check_idle()
             self.send("AT+EDALLOW=0", 8)
 
-    def allow_data(self):
+    def allow_data(self, *, before_attach=False):
+        if before_attach:
+            require(self.idle() and not self.owns_context, "disconnect mobile data first")
         try:
-            return super().allow_data()
+            return super().allow_data(before_attach=before_attach)
         except ATError as exc:
             if (self.desynced or exc.command != "AT+EDALLOW"
                     or exc.family != "CME" or exc.code != 4117):
@@ -144,16 +157,28 @@ class SlotRadio(Radio):
         print("CCCI: EDALLOW 4117, checking idle peer", flush=True)
         self.clear_peer_permission()
         self.check_idle()
-        require(self.snapshot().home_data, "home network changed")
-        self.check_apn()
+        if not before_attach:
+            require(self.snapshot().home_data, "home network changed")
+            self.check_apn()
         print("CCCI: original AT channel verified, retrying EDALLOW once", flush=True)
-        super().allow_data()
+        super().allow_data(before_attach=before_attach)
+
+    def disconnect_confirmed(self):
+        require(self.current_channel(fresh=True) == self.slot, "AT channel mismatch")
+        return super().disconnect_confirmed()
+
+    def disconnect(self):
+        if self.owns_context:
+            self.verify(self.slot)
+        return super().disconnect()
 
     def snapshot(self):
-        if not self.mask():
-            require(self.send("AT+CFUN?") == [["0"]], "unknown low power mode")
+        mask = self.power_mask()
+        if not mask:
             return State(slot=self.slot)
-        self.verify(self.slot)
+        if mask == 3:
+            self.verify_channel(self.slot)
+        require(mask in (self.slot, 3), "active channel mismatch")
         return replace(super().snapshot(), slot=self.slot)
 
     def select(self, target):

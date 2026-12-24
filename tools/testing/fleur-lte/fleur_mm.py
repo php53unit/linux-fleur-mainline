@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Временный адаптер CCCI для Phosh и NetworkManager, только системная шина."""
 from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
 import os
 import re
 import pwd
@@ -8,10 +9,11 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 from gi.repository import Gio, GLib
 
-from fleur_cellular import ATError, APNS, DEV, PORT, Unavailable, at, open_port, running
+from fleur_cellular import ATError, APNS, DATA_PORTS, DEV, PORT, Unavailable, at, open_port, running
 from fleur_slots import SlotRadio
 from fleur_sms import DATABASE, Receiver
 import fleur_sms_send as outgoing
@@ -37,7 +39,7 @@ PROPERTIES = {
         "State:i StateFailedReason:u AccessTechnologies:u SignalQuality:(ub) "
         "PowerState:u SupportedModes:a(uu) CurrentModes:(uu) SupportedIpFamilies:u"),
     G: "RegistrationState:u OperatorName:s OperatorCode:s PacketServiceState:u Pco:a(ubay) InitialEpsBearer:o",
-    I: "Active:b OperatorName:s SimType:u",
+    I: "Active:b OperatorName:s SimType:u PreferredNetworks:a(su)",
     B: ("Interface:s Connected:b Suspended:b Ip4Config:a{sv} Ip6Config:a{sv} "
         "IpTimeout:u BearerType:u Properties:a{sv}"),
 }
@@ -57,6 +59,7 @@ def properties(state):
         source, dns = state.ip
         ip = {"method": V("u", 2), "address": V("s", source), "prefix": V("u", 32),
               "dns1": V("s", dns)}
+    packet = 0 if state.attached is None else (2 if state.attached else 1)
     slots = ["/", "/"]
     if state.sim:
         slots[state.slot - 1] = SIMS[state.slot - 1]
@@ -71,20 +74,22 @@ def properties(state):
                     DeviceIdentifier="fleur-md1", Device="fleur-md1",
                     Physdev=os.path.realpath("/sys/class/net/" + DEV),
                     Drivers=["fleur_ccci"], Plugin="fleur-ccci", PrimaryPort=PORT,
-                    Ports=[(PORT, 3), (DEV, 2)], UnlockRequired=1 if state.sim else 0,
+                    Ports=[(PORT, 3)] + [(dev, 2) for dev in DATA_PORTS],
+                    UnlockRequired=1 if state.sim else 0,
                     UnlockRetries={}, State=state.number, StateFailedReason=0,
                     AccessTechnologies=state.technology, SignalQuality=state.quality,
                     PowerState=3 if state.power else 2, SupportedModes=[(14, 0)],
                     CurrentModes=(14, 0), SupportedIpFamilies=1),
-            G: dict(RegistrationState=state.reg, OperatorName=state.operator,
-                    OperatorCode="", PacketServiceState=2 if state.attached else 1,
+            G: dict(RegistrationState=state.registration, OperatorName=state.operator,
+                    OperatorCode="", PacketServiceState=packet,
                     Pco=[], InitialEpsBearer="/"),
             S: {},
         },
         **{path: {I: dict(Active=path in slots,
-                          OperatorName=state.operator if path in slots else "", SimType=1)}
+                          OperatorName=state.operator if path in slots else "", SimType=1,
+                          PreferredNetworks=[])}
            for path in SIMS},
-        BEARER: {B: dict(Interface=DEV, Connected=bool(state.ip), Suspended=False,
+        BEARER: {B: dict(Interface=state.interface, Connected=bool(state.ip), Suspended=False,
                          Ip4Config=ip, Ip6Config={"method": V("u", 0)}, IpTimeout=30,
                          BearerType=1, Properties={"apn": V("s", APNS[state.slot]), "ip-type": V("u", 1),
                                                   "allow-roaming": V("b", False)})}
@@ -113,6 +118,21 @@ def interface(name):
     return Gio.DBusNodeInfo.new_for_xml("".join(xml)).interfaces[0]
 
 
+def initial_snapshot(radio):
+    state = radio.snapshot()
+    if not state.power or state.sim:
+        return state
+    # После READY модема SIM ещё может загружаться. Если отдать NM путь «/»,
+    # он может остаться в WAIT_FOR_SIM даже при последующей регистрации.
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        if radio.read("AT+CPIN?") == ["READY"]:
+            return radio.snapshot()
+    # При отсутствии карты или запросе PIN оставляем доступным управление радио.
+    return radio.snapshot()
+
+
 class Bridge:
     def __init__(self, bus, radio, pool, is_ready=running, store=None, restore=None):
         self.bus, self.radio, self.pool = bus, radio, pool
@@ -121,11 +141,12 @@ class Bridge:
         self.sms = Receiver(radio) if store and DATABASE.is_file() else None
         self.restore = restore
         self.syncing = bool(restore)
-        self.state = radio.snapshot()
+        self.state = initial_snapshot(radio)
         self.values = properties(self.state)
         self.busy = False
         self.polling = False
-        self.pending = None
+        self.pending = []
+        self.shutdown = None
         self.errors = 0
         self.done = False
         self.loop = GLib.MainLoop()
@@ -192,13 +213,24 @@ class Bridge:
             return inv.return_dbus_error(MM + ".Error.Core.Unauthorized", "Active Phosh required")
         if not select_slot and not self.is_nm(sender):
             return inv.return_dbus_error(MM + ".Error.Core.Unauthorized", "NetworkManager only")
+        args = params.unpack()
+        shutdown = None
+        if iface == M and ((method == "Enable" and not args[0]) or
+                           (method == "SetPowerState" and args[0] == 2)):
+            shutdown = "disable"
+        elif iface == S and method == "Disconnect" and args[0] in ("/", BEARER):
+            shutdown = "disconnect"
         if self.busy:
-            # При совпадении нажатия с фоновым опросом дождёмся конца AT-ответа.
-            if self.polling and self.pending is None:
-                self.pending = (conn, sender, path, iface, method, params, inv)
+            # NM может одновременно выключить радио и освободить подключение.
+            # Допускаем одну такую пару, в том числе за фоновым опросом.
+            first = self.pending[0][0] if self.polling and self.pending else self.shutdown
+            pair = {first, shutdown} == {"disable", "disconnect"}
+            room = len(self.pending) < (2 if self.polling else 1)
+            if (self.polling and not self.pending) or (pair and room):
+                self.pending.append((shutdown, (conn, sender, path, iface, method, params, inv)))
                 return
             return inv.return_dbus_error(MM + ".Error.Core.InProgress", "CCCI busy")
-        args = params.unpack()
+        self.shutdown = shutdown
         if select_slot:
             return self.submit(lambda: self.radio.select(args[0]), inv, action="slot")
         if iface == M and method == "Enable":
@@ -222,6 +254,8 @@ class Bridge:
 
         def finish(future):
             self.busy = self.polling = False
+            shutdown, self.shutdown = self.shutdown, None
+            failed = False
             try:
                 state = future.result()
                 self.publish(state)
@@ -237,6 +271,7 @@ class Bridge:
                 if inv is not None:
                     inv.return_value(V("(o)", (BEARER,)) if connect else V("()", ()))
             except Exception as exc:
+                failed = True
                 # Не журналируем AT-команды, номера, APN и содержимое исключений модема.
                 reason = str(exc) if isinstance(exc, Unavailable) else type(exc).__name__
                 if isinstance(exc, ATError):
@@ -253,9 +288,10 @@ class Bridge:
                     self.errors += 1
                 if self.radio.desynced or self.errors >= 3 or not self.is_ready():
                     self.stop()
-            if self.pending is not None:
-                request, self.pending = self.pending, None
-                if self.done:
+            while self.pending and not self.busy:
+                _, request = self.pending.pop(0)
+                if self.done or (failed and shutdown):
+                    # Второй запрос не должен повторять неудавшееся отключение.
                     request[-1].return_dbus_error(MM + ".Error.Core.Failed", "CCCI unavailable")
                 else:
                     # Повторно проверяем текущего владельца имени NetworkManager.
@@ -345,6 +381,24 @@ class Bridge:
             Gio.bus_unown_name(owner)
 
 
+def prepare_handoff(radio, flag=Path("/run/fleur-ccci-resume-cid1"), cid=1, *, slot=2):
+    # Одноразовая пустая отметка установщика в /run. Штатная загрузка
+    # не принимает чужие или оставшиеся после сбоя соединения.
+    try:
+        flag.unlink()
+    except FileNotFoundError:
+        return
+    try:
+        if radio.slot != slot or not radio.idle():
+            raise Unavailable("unexpected SIM or CCMNI already in use")
+        radio.prepare_resume(cid)
+        print(f"CCCI: CID {cid} verified, waiting for manual request", flush=True)
+    except (ATError, Unavailable, ValueError):
+        if radio.desynced:
+            raise
+        print(f"CCCI: CID {cid} transfer unavailable", flush=True)
+
+
 def main():
     fd = open_port()
     try:
@@ -368,6 +422,9 @@ def main():
                 store.save(prefs.Preference(initial.power, initial.slot, False))
             except Unavailable:
                 print("Исходный выбор не сохранён, состояние PDP неизвестно", flush=True)
+        prepare_handoff(radio)
+        prepare_handoff(radio, Path("/run/fleur-ccci-resume-cid0"), 0)
+        prepare_handoff(radio, Path("/run/fleur-ccci-resume-sim1-cid0"), 0, slot=1)
         with ThreadPoolExecutor(max_workers=1) as pool:
             bridge = Bridge(Gio.bus_get_sync(Gio.BusType.SYSTEM), radio, pool, store=store, restore=target)
             bridge.run()

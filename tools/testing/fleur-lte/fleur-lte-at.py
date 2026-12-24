@@ -29,6 +29,30 @@ class AT:
         self.pending = bytearray()
 
     def command(self, command, prefix, timeout=15):
+        return self._exchange(command, prefix, timeout)
+
+    def confirmed_query(self, command, prefix, timeout=4):
+        if command not in ("AT+ESUO?", "AT+CGACT?"):
+            raise ValueError("unexpected disconnect query")
+        return self._exchange(command, prefix, timeout, fresh=True)
+
+    def pdn_interface(self, cid):
+        if type(cid) is not int or cid not in (0, 1):
+            raise ValueError("unsupported CID")
+        # В P89 на обычном ttyC0 приходит EAPNINFO без завершающего OK.
+        # Принимаем событие только после эха и отдельно проверяем границы
+        # следующего ответа CGACT. Поздний OK от другой команды не подходит.
+        event, = self._exchange(f'AT+EPDN={cid},"ifst",4', "+EAPNINFO:", 5, framed=True)
+        rows = self._exchange("AT+CGACT?", "+CGACT:", 4, framed=True)
+        info = fields(event)
+        if (len(info) != 10 or info[:4] != ["EPDN", "at", str(cid), "4"]
+                or info[4].lower() not in ("ipv4", "ipv4v6") or info[6] != "4"
+                or not re.fullmatch(r"0|[1-9][0-9]?", info[5])
+                or not all(re.fullmatch(r"[0-9a-fA-F]{1,8}", v) for v in info[7:])):
+            raise ValueError("unconfirmed EPDN interface")
+        return int(info[5]), [fields(line) for line in rows]
+
+    def _exchange(self, command, prefix, timeout, *, framed=False, fresh=False):
         # AT-порт возвращает строки частями, включая незапрошенные события.
         data = memoryview((command + "\r").encode("ascii"))
         deadline = time.monotonic() + timeout
@@ -47,12 +71,28 @@ class AT:
                 raise ModemError("AT-порт не принял данные")
             data = data[written:]
         lines = []
+        echoed = False
         sms_body = False
         while time.monotonic() < deadline:
             while b"\n" in self.pending:
                 raw, _, rest = self.pending.partition(b"\n")
                 self.pending = bytearray(rest)
                 line = raw.decode("ascii", "replace").strip()
+                # После EAPNACT возможен лишний завершающий ответ.
+                # Только для контрольных чтений отбрасываем хвост до своего эха.
+                if fresh and not echoed and line != command:
+                    continue
+                if framed or fresh:
+                    if line == command:
+                        if echoed:
+                            raise ModemError("повторное эхо AT")
+                        echoed = True
+                        continue
+                    if framed and line.startswith(("+EPDN:", "+EAPNINFO:", "+CGACT:")):
+                        if not echoed or not line.startswith(prefix):
+                            raise ModemError("нарушен порядок ответа EPDN")
+                    if line == "OK" and (not echoed or not lines):
+                        raise ModemError("неожиданный OK до данных запроса")
                 if line == "OK":
                     return lines
                 if line == "ERROR" or line.startswith(("+CME ERROR:", "+CMS ERROR:")):
@@ -63,6 +103,8 @@ class AT:
                     raise ModemError("модем отклонил " + command.split("=")[0], code, family)
                 if line.startswith(prefix):
                     lines.append(line[len(prefix):].strip())
+                    if framed and prefix == "+EAPNINFO:":
+                        return lines
                     sms_body = command == "AT+CMGL=0" and prefix == "+CMGL:"
                 elif sms_body and re.fullmatch(r"[0-9a-fA-F]{2,512}", line):
                     # Уведомления +CMTI между заголовком и PDU не являются телом.

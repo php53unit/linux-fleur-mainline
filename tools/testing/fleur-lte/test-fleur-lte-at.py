@@ -77,6 +77,81 @@ class TestAT(unittest.TestCase):
             os.close(master)
             os.close(slave)
 
+    def read_interface(self, chunks):
+        sent = []
+        def write(fd, data):
+            sent.append(bytes(data))
+            return len(data)
+        with patch.object(client.os, "write", side_effect=write), \
+                patch.object(client.os, "read", side_effect=chunks), \
+                patch.object(client.select, "select", return_value=([99], [], [])):
+            result = client.AT(99).pdn_interface(0)
+        self.assertEqual(sent, [b'AT+EPDN=0,"ifst",4\r', b'AT+CGACT?\r'])
+        return result
+
+    echo = b'AT+EPDN=0,"ifst",4\r\r\n'
+    event = b'+EAPNINFO: EPDN, "at", 0, 4, "IPv4", 5, 4, 0, 0, 0\r\n'
+    status = b'AT+CGACT?\r\n+CGACT: 0,1\r\n+CGACT: 1,0\r\nOK\r\n'
+
+    def test_epdn_event_has_no_final_ok(self):
+        chunks = [self.echo + b'+CMTI: "SM",1\r\n' + self.event[:8],
+                  self.event[8:], self.status[:4], self.status[4:]]
+        self.assertEqual(self.read_interface(chunks), (5, [["0", "1"], ["1", "0"]]))
+
+    def test_epdn_rejects_stale_or_unframed_replies(self):
+        for start, end in ((b"", self.status), (self.echo * 2, self.status),
+                           (self.echo, b"OK\r\n" + self.status),
+                           (self.echo, self.status.split(b"\n", 1)[1]),
+                           (self.echo, self.event + self.status),
+                           (self.echo, b"AT+CGACT?\r\nOK\r\n")):
+            with self.subTest(start=start, end=end), self.assertRaises(client.ModemError):
+                self.read_interface([start + self.event, end])
+
+    def test_epdn_rejects_wrong_context_family_and_port(self):
+        for bad in (self.event.replace(b'"at", 0', b'"at", 1'),
+                    self.event.replace(b"IPv4", b"IPv6"), self.event.replace(b", 5,", b", 05,"),
+                    self.event.replace(b", 5,", b", x,"), self.event.replace(b"4, 0,", b"6, 0,")):
+            with self.subTest(event=bad), self.assertRaises(ValueError):
+                self.read_interface([self.echo + bad, self.status])
+
+    def test_disconnect_trailing_result_does_not_shift_channel_or_mask(self):
+        for late in (b"OK", b"ERROR", b"+CME ERROR: 57"):
+            chunks = [b"AT+EAPNACT=0,0,1\r\nERROR\r\n" + late + b"\r\n",
+                      b"AT+ESUO?\r\r\n+ESUO: 5, 4\r\nOK\r\n",
+                      b"+CGACT: 0,0\r\nOK\r\nAT+CG",
+                      b"ACT?\r\n+CGACT: 0,1\r\nOK\r\n",
+                      b"AT+EFUN?\r\n+EFUN: 3\r\nOK\r\n"]
+            with self.subTest(late=late), patch.object(client.os, "write", side_effect=lambda fd, b: len(b)), \
+                    patch.object(client.os, "read", side_effect=chunks), \
+                    patch.object(client.select, "select", return_value=([99], [], [])):
+                modem = client.AT(99)
+                with self.assertRaises(client.ModemError):
+                    modem.command("AT+EAPNACT=0,0,1", "+EAPNACT:")
+                self.assertEqual(modem.confirmed_query("AT+ESUO?", "+ESUO:"), ["5, 4"])
+                self.assertEqual(modem.confirmed_query("AT+CGACT?", "+CGACT:"), ["0,1"])
+                self.assertEqual(modem.command("AT+EFUN?", "+EFUN:"), ["3"])
+                self.assertFalse(modem.pending)
+
+    def test_disconnect_requires_own_echo_and_status(self):
+        for reply in (b"+CGACT: 0,0\r\nOK\r\n", b"AT+CGACT?\r\nOK\r\n",
+                      b"AT+CGACT?\r\nAT+CGACT?\r\n+CGACT: 0,0\r\nOK\r\n",
+                      b"AT+CGACT?\r\nERROR\r\n"):
+            with self.subTest(reply=reply), patch.object(client.os, "write", return_value=10), \
+                    patch.object(client.os, "read", side_effect=[reply, b""]), \
+                    patch.object(client.select, "select", return_value=([99], [], [])):
+                with self.assertRaises(client.ModemError):
+                    client.AT(99).confirmed_query("AT+CGACT?", "+CGACT:")
+        with patch.object(client.os, "write") as write, self.assertRaises(ValueError):
+            client.AT(99).confirmed_query("AT+CFUN=0", "+CFUN:")
+        write.assert_not_called()
+
+    def test_disconnect_query_timeout_ignores_unmatched_ok(self):
+        with patch.object(client.os, "write", side_effect=lambda fd, b: len(b)), \
+                patch.object(client.os, "read", return_value=b"OK\r\n"), \
+                patch.object(client.select, "select", side_effect=[([99], [], []), ([], [], [])]):
+            with self.assertRaisesRegex(client.ModemError, "тайм-аут"):
+                client.AT(99).confirmed_query("AT+CGACT?", "+CGACT:")
+
     def test_error_code_without_command_arguments(self):
         for reply, code in ((b"+CME ERROR: 57", 57), (b"+CMS ERROR: 500", 500),
                             (b"ERROR", None), (b"+CME ERROR: text", None)):

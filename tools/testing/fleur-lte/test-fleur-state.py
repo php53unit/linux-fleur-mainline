@@ -41,7 +41,70 @@ class PowerModel:
                 "AT+CGACT?": ["0,0"]}[command]
 
 
+class ResidualMask(PowerModel):
+    # На SIM 2 после CFUN=0 остались ESUO=5,4 и EFUN=1.
+    def __init__(self, slot=2):
+        super().__init__(3)
+        self.channel = slot
+        self.off = False
+        self.active = False
+
+    def command(self, command, prefix, timeout=10):
+        self.commands.append(command)
+        if command == "AT+ESUO?":
+            return [f"{self.channel + 3},4"]
+        if command == "AT+CFUN=0":
+            self.off = True
+            self.mask = 3 - self.channel
+            return []
+        if command == "AT+CFUN=1":
+            self.off = False
+            self.mask = 3
+            return []
+        if command == "AT+CFUN?":
+            return ["0" if self.off else "1" if self.mask & self.channel else "4"]
+        if command == "AT+CGACT?":
+            return ["0,0", f"1,{int(self.active)}"]
+        self.commands.pop()
+        return super().command(command, prefix, timeout)
+
+
 class StateTests(unittest.TestCase):
+    def test_residual_mask_off_poll_restart_and_on(self):
+        for slot in (1, 2):
+            with self.subTest(slot=slot):
+                modem = ResidualMask(slot)
+                radio = SlotRadio(modem, lambda: True, lambda _: None, initial_slot=slot)
+                off = radio.enable(False)
+                self.assertEqual((off.number, off.slot, modem.mask), (3, slot, 3 - slot))
+                self.assertEqual(s.updated(s.Preference(True, slot, True), off, "radio"),
+                                 s.Preference(False, slot, False))
+                for _ in range(4):
+                    self.assertEqual(radio.snapshot(), off)
+                self.assertEqual(radio.disconnect(), off)
+                self.assertEqual(radio.enable(False), off)
+                self.assertEqual(modem.commands.count("AT+CFUN=0"), 1)
+                radio = SlotRadio(modem, lambda: True, lambda _: None, initial_slot=slot)
+                self.assertEqual(radio.snapshot(), off)
+                state = s.restore_radio(radio, s.Preference(True, slot, True))
+                self.assertEqual((state.power, state.slot, modem.channel), (True, slot, slot))
+                self.assertEqual(modem.commands.count("AT+CFUN=1"), 1)
+                self.assertFalse(any(c.startswith(("AT+EAPNACT", "AT+EDALLOW", "AT+EFUN=",
+                                                   "AT+CGDCONT=")) for c in modem.commands))
+
+    def test_residual_mask_blocks_wrong_channel_or_active_context(self):
+        for fault in ("channel", "active", "standby", "mask"):
+            with self.subTest(fault=fault):
+                modem = ResidualMask()
+                modem.off = fault != "standby"
+                modem.mask = 3 if fault == "mask" else 1
+                modem.active = fault == "active"
+                if fault == "channel":
+                    modem.channel = 1
+                with self.assertRaises(Unavailable):
+                    SlotRadio(modem, lambda: True, lambda _: None, initial_slot=2)
+                self.assertFalse(any("=" in cmd for cmd in modem.commands))
+
     def test_store_and_permissions(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "private" / "state.json"
@@ -114,6 +177,44 @@ class StateTests(unittest.TestCase):
                 s.activate_data(slot, lambda: True)
                 self.assertFalse(cell.consume_request(slot))
                 self.assertEqual([args for args, allowed in calls if allowed], [("connection", "up")])
+
+    def test_timeout_cancels_only_pending_activation(self):
+        path = "/org/freedesktop/NetworkManager/ActiveConnection/12"
+        for slot in (1, 2):
+            uuid = s.PROFILE_IDS[slot]
+            fields = "\n".join(("gsm", s.PORT, s.APNS[slot], "yes", "no", "auto", "disabled", "no"))
+            record = f"{uuid}:{s.PORT}:activating:{path}"
+            for failure in (TimeoutError(), s.subprocess.TimeoutExpired("nmcli", 50)):
+                with patch.object(s, "manual_request"), patch.object(s, "nm",
+                        side_effect=["", uuid, fields, "", failure, record, "40 (connecting (prepare))", ""]) as nm:
+                    with self.assertRaisesRegex(Unavailable, "timed out"):
+                        s.activate_data(slot, iter([True, True]).__next__, can_cancel=lambda: True)
+                    self.assertEqual(nm.call_args.args, ("connection", "down", "apath", path))
+
+            for row, status, wanted in (
+                (record.replace(uuid, s.PROFILE_IDS[3 - slot]), "40", True),
+                (record.replace(s.PORT, "wlan0"), "40", True),
+                (record.replace("activating", "activated"), "40", True),
+                (record.replace(path, "/invalid"), "40", True),
+                (record, "100 (connected)", True),
+                (record, "40", False),
+                ("", "40", True),
+            ):
+                with self.subTest(slot=slot, row=row), patch.object(s, "nm", side_effect=[row, status]) as nm:
+                    s.cancel_preparing(slot, lambda: wanted)
+                    self.assertFalse(any(c.args[:2] == ("connection", "down") for c in nm.call_args_list))
+
+    def test_nmcli_timeout_exit_status(self):
+        with patch.object(s.subprocess, "run", return_value=s.subprocess.CompletedProcess([], 3)):
+            with self.assertRaises(TimeoutError):
+                s.nm("connection", "show")
+
+    def test_second_link_also_checks_profile_owner(self):
+        for slot, dev in ((1, "ccmni9"), (2, "ccmni2"), (2, "ccmni5")):
+            with patch.object(s, "nm", return_value=s.PROFILE_IDS[slot] + ":" + dev):
+                self.assertTrue(s.profile_active(slot))
+                with self.assertRaises(Unavailable):
+                    s.profile_active(3 - slot)
 
     def test_activate_only_validated_profile(self):
         self.enterContext(patch.object(cell, "_MANUAL", b"\0fleur-ccci-test-%d" % os.getpid()))

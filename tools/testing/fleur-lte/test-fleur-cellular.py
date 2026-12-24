@@ -19,6 +19,16 @@ ADDRESS = "10.23.4.5"
 
 
 class Model:
+    if_id = 5
+
+    def confirmed_query(self, command, prefix, timeout=4):
+        return self.command(command, prefix, timeout)
+
+    def pdn_interface(self, cid):
+        self.commands.append(f'AT+EPDN={cid},"ifst",4')
+        rows = self.command("AT+CGACT?", "+CGACT:")
+        return self.if_id, [cell.at["fields"](s) for s in rows]
+
     def __init__(self):
         self.commands = []
         self.reg = 1
@@ -31,11 +41,16 @@ class Model:
         self.act = "7"
         self.operator = "Test"
         self.packet_reg = 1
+        self.voice_reg = 1
+        self.attached = "1"
+        self.attach_reply = (1, "1")
         self.apn_readback = "internet"
         self.cmee = "0"
 
     def command(self, command, prefix, timeout=10):
         self.commands.append(command)
+        if command.startswith(("AT+CGATT=", "AT+EGTYPE=")):
+            raise AssertionError("unexpected forced attach")
         if command == "AT+CMEE?":
             return [self.cmee]
         if command in ("AT+CMEE=0", "AT+CMEE=1", "AT+CMEE=2"):
@@ -56,7 +71,8 @@ class Model:
         return {
             "AT": [], "AT+EDALLOW=1": [],
             "AT+CFUN?": [str(int(self.power))], "AT+CPIN?": [self.pin],
-            "AT+CEREG?": [f"0,{self.reg}"], "AT+CGATT?": ["1"],
+            "AT+CEREG?": [f"0,{self.reg}"], "AT+CGATT?": [self.attached],
+            "AT+CREG?": [f"0,{self.voice_reg}"],
             "AT+CSQ": [f"{self.rssi},99"], "AT+COPS?": [f'0,0,"{self.operator}",{self.act}'],
             "AT+CGREG?": [f"0,{self.packet_reg}"],
             "AT+CGACT?": [f"0,{int(self.active)}", "1,0"],
@@ -94,6 +110,8 @@ class DualModel(Model):
                 raise cell.ATError("модем отклонил AT+EDALLOW", 4117, "CME")
             else:
                 self.permission = self.channel
+                if self.channel == 2 and self.attached == "0":
+                    self.packet_reg, self.attached = self.attach_reply
             return []
         if command.startswith("AT+ESUO="):
             self.channel = int(command[-1]) - 3
@@ -106,20 +124,366 @@ class DualModel(Model):
         if command == "AT+CFUN?":
             if self.mask == 2 and self.fail_after_switch:
                 return ["1"]
-            return ["1" if self.channel == self.mask else "4"]
+            return ["1" if self.mask & self.channel else "4"]
         if command == "AT+CGACT?" and self.channel == 2 and self.secondary_busy:
             return ["0,1"]
         self.commands.pop()
         return super().command(command, prefix, timeout)
 
 
+class SecondCidModel(DualModel):
+    if_id = 2
+
+    def __init__(self):
+        super().__init__()
+        self.channel, self.mask = 2, 3
+        self.apn, self.operator, self.act = "internet", "25002", "2"
+        self.extra_cid = False
+        self.second_apn = "internet"
+
+    def command(self, command, prefix, timeout=10):
+        overrides = {
+            "AT+CGACT?": [f"0,{int(self.extra_cid)}", f"1,{int(self.active)}"],
+            "AT+CGDCONT?": ['0,"IP","internet"', f'1,"IP","{self.second_apn}"'],
+            'AT+EPDN=1,"ran"': ['1,"ran",1'],
+            "AT+CGPADDR=1": [f'1,"{self.reported}"'],
+            'AT+EPDN=1,"addr"': [f'1,"addr",1,"{ADDRESS}"'],
+            "AT+CGCONTRDP=1": ['1,5,"internet",,,"10.23.4.1"'],
+        }
+        if command in overrides:
+            self.commands.append(command)
+            return overrides[command]
+        if command == "AT+EAPNACT=0,1,1":
+            self.commands.append(command)
+            self.active = False
+            return []
+        return super().command(command, prefix, timeout)
+
+
 class TestSlots(unittest.TestCase):
     def setUp(self):
         self.model = DualModel()
+        self.netdev = self.enterContext(patch.object(cell.Path, "is_dir", return_value=True))
         self.model.operator = "25002"
         self.radio = SlotRadio(self.model, lambda: True, lambda seconds: None)
         self.enterContext(patch.object(cell, "_MANUAL", b"\0fleur-ccci-test-%d" % os.getpid()))
         self.enterContext(patch.object(cell.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid())))
+
+    def lte_sim2(self, active=False):
+        self.radio.select(2)
+        self.model.apn, self.model.active = "internet", active
+        return dict(PROFILE, apn="internet")
+
+    def test_mts_manual_transfer_and_reconnect(self):
+        self.model.active, self.model.operator, self.model.if_id = True, "25001", 9
+        self.radio.prepare_resume(0)
+        self.assertFalse(self.radio.snapshot().ip)
+        with self.assertRaisesRegex(cell.Unavailable, "manual"):
+            self.radio.connect(PROFILE)
+        with cell.manual_request(2), self.assertRaisesRegex(cell.Unavailable, "manual"):
+            self.radio.connect(PROFILE)
+        self.assertFalse(any("ifst" in cmd for cmd in self.model.commands))
+        with cell.manual_request(1):
+            state = self.radio.connect(PROFILE)
+        self.assertEqual((state.slot, state.cid, state.interface), (1, 0, "ccmni9"))
+        self.assertEqual(self.radio.snapshot().interface, "ccmni9")
+        self.assertIsNone(self.radio.resume)
+        self.assertFalse(any(cmd.startswith(("AT+EAPNACT=", "AT+EDALLOW=", "AT+CGDCONT="))
+                             for cmd in self.model.commands))
+        for index in (0, 10):
+            self.radio.disconnect()
+            self.assertIsNone(self.radio.data_port)
+            self.model.if_id = index
+            with cell.manual_request(1):
+                state = self.radio.connect(PROFILE)
+            self.assertEqual((state.cid, state.interface), (0, f"ccmni{index}"))
+        self.assertEqual(self.model.commands.count('AT+EPDN=0,"ifst",4'), 3)
+        self.assertEqual(self.model.commands.count("AT+EAPNACT=0,0,1"), 2)
+        self.assertFalse(any(cmd.startswith("AT+EAPNACT=0,9,") for cmd in self.model.commands))
+
+    def test_mts_no_fallback_on_failed_transfer(self):
+        self.model.active, self.model.operator = True, "25001"
+        with self.assertRaises(cell.Unavailable):
+            self.radio.prepare_resume(1)
+        for index, exists, rows in ((8, True, ["0,1"]), (21, True, ["0,1"]),
+                                    (9, False, ["0,1"]), (9, True, ["0,1", "1,1"]),
+                                    (9, True, ["0,0", "1,1"])):
+            with self.subTest(index=index, exists=exists, rows=rows):
+                self.netdev.return_value = exists
+                self.radio.prepare_resume(0)
+                reply = (index, [row.split(",") for row in rows])
+                with patch.object(self.model, "pdn_interface", return_value=reply), \
+                        cell.manual_request(1), self.assertRaises(cell.Unavailable):
+                    self.radio.connect(PROFILE)
+                self.assertFalse(self.radio.owns_context)
+                self.assertIsNone(self.radio.data_port)
+                self.assertIsNone(self.radio.resume)
+        self.assertFalse(any("EAPNACT=" in cmd for cmd in self.model.commands))
+
+    def test_mts_handoff_refuses_apn_or_address_change(self):
+        self.model.active, self.model.operator = True, "25001"
+        for attr, value in (("apn", "internet"), ("reported", "10.23.4.80")):
+            self.radio.prepare_resume(0)
+
+            def lookup(cid):
+                setattr(self.model, attr, value)
+                return 9, [["0", "1"]]
+            with self.subTest(attr=attr), patch.object(self.model, attr, getattr(self.model, attr)), \
+                    patch.object(self.model, "pdn_interface", side_effect=lookup), \
+                    cell.manual_request(1), self.assertRaises((cell.Unavailable, ValueError)):
+                self.radio.connect(PROFILE)
+            self.assertFalse(self.radio.owns_context)
+            self.assertIsNone(self.radio.data_port)
+        self.assertFalse(any("EAPNACT=" in cmd for cmd in self.model.commands))
+
+    def test_mts_resume_bound_to_original_slot(self):
+        self.model.active, self.model.operator = True, "25001"
+        self.radio.prepare_resume(0)
+        self.model.channel = self.model.mask = self.radio.slot = 2
+        self.model.operator, self.model.apn = "25002", "internet"
+        with cell.manual_request(2), self.assertRaisesRegex(cell.Unavailable, "CID already"):
+            self.radio.connect(dict(PROFILE, apn="internet"))
+        self.assertFalse(self.radio.owns_context)
+
+    def test_mts_apn_change_prevents_rollback_and_publication(self):
+        self.model.operator = "25001"
+
+        def lookup(cid):
+            self.model.apn = "ims"
+            return 9, [["0", "1"]]
+
+        with patch.object(self.model, "pdn_interface", side_effect=lookup), \
+                cell.manual_request(1), self.assertRaisesRegex(cell.Unavailable, "APN mismatch"):
+            self.radio.connect(PROFILE)
+        self.assertFalse(self.radio.owns_context)
+        self.assertFalse(self.radio.snapshot().ip)
+        self.assertTrue(self.model.active)
+        self.assertFalse(any(c.startswith("AT+EAPNACT=0,") for c in self.model.commands))
+        with cell.manual_request(1), self.assertRaisesRegex(cell.Unavailable, "CID already"):
+            self.radio.connect(PROFILE)
+
+    def test_mts_missing_port_rolls_back_only_new_session(self):
+        self.model.operator, self.model.if_id = "25001", 9
+        self.netdev.return_value = False
+        with cell.manual_request(1), self.assertRaisesRegex(cell.Unavailable, "missing data port"):
+            self.radio.connect(PROFILE)
+        self.assertFalse(self.model.active)
+        self.assertFalse(self.radio.owns_context)
+        self.assertEqual(self.model.commands.count("AT+EAPNACT=0,0,1"), 1)
+
+    def test_lte_cid0_manual_transfer_does_not_reactivate(self):
+        options = self.lte_sim2(True)
+        self.radio.prepare_resume(0)
+        with self.assertRaisesRegex(cell.Unavailable, "manual"):
+            self.radio.connect(options)
+        self.assertFalse(self.radio.snapshot().ip)
+        self.assertFalse(any("ifst" in s for s in self.model.commands))
+        with cell.manual_request(2):
+            state = self.radio.connect(options)
+        self.assertTrue(state.lte)
+        self.assertEqual((state.cid, state.interface), (0, "ccmni5"))
+        self.assertEqual(self.radio.snapshot().interface, state.interface)
+        self.assertEqual(self.model.commands.count('AT+EPDN=0,"ifst",4'), 1)
+        self.assertFalse(any(s.startswith(("AT+EDALLOW=", "AT+EAPNACT=", "AT+CGDCONT="))
+                             for s in self.model.commands))
+        self.radio.disconnect()
+        self.assertIn("AT+EAPNACT=0,0,1", self.model.commands)
+        self.assertIsNone(self.radio.data_port)
+
+    def test_same_cid_can_get_new_port(self):
+        options = self.lte_sim2()
+        for index in (5, 6):
+            self.model.if_id = index
+            with cell.manual_request(2):
+                state = self.radio.connect(options)
+            self.assertEqual((state.cid, state.interface), (0, f"ccmni{index}"))
+            self.radio.disconnect()
+
+    def test_lte_no_fallback_for_unconfirmed_port(self):
+        options = self.lte_sim2(True)
+        for index, exists, rows in ((8, True, ["0,1"]), (21, True, ["0,1"]),
+                                    (-1, True, ["0,1"]), (5, False, ["0,1"]),
+                                    (5, True, ["0,0", "1,1"]), (5, True, ["0,1", "1,1"]),
+                                    (5, True, ["0,1", "0,1"])):
+            with self.subTest(index=index, exists=exists, rows=rows):
+                self.netdev.return_value = exists
+                self.radio.prepare_resume(0)
+                reply = (index, [s.split(",") for s in rows])
+                with patch.object(self.model, "pdn_interface", return_value=reply), \
+                        cell.manual_request(2), self.assertRaises(cell.Unavailable):
+                    self.radio.connect(options)
+                self.assertFalse(self.radio.owns_context)
+                self.assertFalse(self.radio.snapshot().ip)
+                self.assertIsNone(self.radio.resume)
+        self.assertFalse(any("EAPNACT" in s for s in self.model.commands))
+
+    def test_lte_timeout_blocks_further_at(self):
+        options = self.lte_sim2(True)
+        self.radio.prepare_resume(0)
+        with patch.object(self.model, "pdn_interface", side_effect=cell.ATError("тайм-аут")), \
+                cell.manual_request(2), self.assertRaises(cell.ATError):
+            self.radio.connect(options)
+        self.assertTrue(self.radio.desynced)
+        self.assertFalse(self.radio.owns_context)
+        with patch.object(self.model, "command") as send, self.assertRaises(cell.Unavailable):
+            self.radio.snapshot()
+        send.assert_not_called()
+
+    def test_new_session_uses_real_cid_until_disconnect(self):
+        model = SecondCidModel()
+        radio = SlotRadio(model, lambda: True, lambda _: None)
+        with cell.manual_request(2):
+            state = radio.connect(dict(PROFILE, apn="internet"))
+        self.assertEqual(state.ip, (ADDRESS, "10.23.4.1"))
+        self.assertEqual(radio.owned_cid, 1)
+        self.assertEqual(state.interface, "ccmni2")
+        self.assertEqual(radio.snapshot().ip, state.ip)
+        self.assertEqual(radio.snapshot().interface, "ccmni2")
+        self.assertEqual(radio.disconnect().number, 8)
+        self.assertIsNone(radio.snapshot().cid)
+        self.assertFalse(radio.owns_context)
+        self.assertIn("AT+EAPNACT=0,1,1", model.commands)
+        self.assertNotIn("AT+EAPNACT=0,0,1", model.commands)
+        self.assertEqual(sum(c.startswith("AT+EAPNACT=1") for c in model.commands), 1)
+
+    def test_handoff_requires_flag_and_tap_without_reactivation(self):
+        model = SecondCidModel()
+        model.active = True
+        radio = SlotRadio(model, lambda: True, lambda _: None)
+        options = dict(PROFILE, apn="internet")
+        with cell.manual_request(2), self.assertRaises(cell.Unavailable):
+            radio.connect(options)
+        radio.prepare_resume(1)
+        self.assertFalse(radio.snapshot().ip)
+        with cell.manual_request(1), self.assertRaisesRegex(cell.Unavailable, "manual"):
+            radio.connect(options)
+        with cell.manual_request(2):
+            accepted = radio.connect(options)
+        self.assertTrue(accepted.ip)
+        self.assertEqual(accepted.interface, "ccmni2")
+        self.assertFalse(any(c.startswith(("AT+EAPNACT=", "AT+EDALLOW=", "AT+CGDCONT="))
+                             for c in model.commands))
+        self.assertIsNone(radio.resume)
+        model.active = False
+        self.assertFalse(radio.snapshot().ip)
+        model.active = True
+        with cell.manual_request(2), self.assertRaises(cell.Unavailable):
+            radio.connect(options)
+
+    def test_cid1_rejects_ambiguous_foreign_changed_and_wrong_sim(self):
+        options = dict(PROFILE, apn="internet")
+        for field, value in (("extra_cid", True), ("second_apn", "ims"),
+                             ("reported", "10.23.4.7"), ("operator", "25001")):
+            model = SecondCidModel()
+            model.active = True
+            radio = SlotRadio(model, lambda: True, lambda _: None)
+            radio.prepare_resume(1)
+            setattr(model, field, value)
+            with self.subTest(field=field), cell.manual_request(2), \
+                    self.assertRaises((cell.Unavailable, ValueError)):
+                radio.connect(options)
+            self.assertFalse(radio.owns_context)
+            self.assertFalse(any(c.startswith("AT+EAPNACT=") for c in model.commands))
+        model.channel = 1
+        radio = SlotRadio(model, lambda: True, lambda _: None)
+        with self.assertRaises(cell.Unavailable):
+            radio.prepare_resume(1)
+
+    def test_cid1_never_disconnects_another_channel(self):
+        model = SecondCidModel()
+        model.active = True
+        radio = SlotRadio(model, lambda: True, lambda _: None)
+        radio.prepare_resume(1)
+        with cell.manual_request(2):
+            radio.connect(dict(PROFILE, apn="internet"))
+        model.channel = 1
+        with self.assertRaises(cell.Unavailable):
+            radio.disconnect()
+        self.assertTrue(model.active)
+
+    def connected_sim2(self, cid):
+        if cid:
+            model = SecondCidModel()
+            radio = SlotRadio(model, lambda: True, lambda _: None)
+        else:
+            self.lte_sim2()
+            model, radio = self.model, self.radio
+        with cell.manual_request(2):
+            radio.connect(dict(PROFILE, apn="internet"))
+        model.commands.clear()
+        return model, radio
+
+    def reject_disconnect(self, model, *, timeout=False):
+        original = model.command
+
+        def command(cmd, *args, **kwargs):
+            if cmd.startswith("AT+EAPNACT=0,"):
+                model.commands.append(cmd)
+                if timeout:
+                    raise cell.ATError("тайм-аут ответа AT+EAPNACT")
+                raise cell.ATError("модем отклонил AT+EAPNACT")
+            return original(cmd, *args, **kwargs)
+
+        return patch.object(model, "command", side_effect=command)
+
+    def test_error_after_close_verifies_twice_without_repeating(self):
+        for cid in (0, 1):
+            model, radio = self.connected_sim2(cid)
+            states = iter((False, True, False, False))
+            statuses = []
+
+            def query(cmd, prefix, timeout):
+                statuses.append(cmd)
+                if cmd == "AT+CGACT?":
+                    model.active = next(states)
+                return model.command(cmd, prefix, timeout)
+
+            with self.subTest(cid=cid), self.reject_disconnect(model), \
+                    patch.object(model, "confirmed_query", side_effect=query), patch.object(cell.time, "sleep"):
+                state = radio.disconnect()
+            self.assertEqual(statuses, ["AT+ESUO?", "AT+CGACT?"] * 4)
+            self.assertEqual((state.number, state.slot, state.ip), (8, 2, ()))
+            self.assertFalse(radio.owns_context)
+            self.assertIsNone(radio.data_port)
+            self.assertFalse(radio.desynced)
+            read_only = ("AT+EPDN=", "AT+CGPADDR=", "AT+CGCONTRDP=")
+            writes = [c for c in model.commands if "=" in c and not c.startswith(read_only)]
+            self.assertEqual(writes, [f"AT+EAPNACT=0,{cid},1"])
+            self.assertFalse(mm.properties(state)[mm.MODEM][mm.M]["Bearers"].unpack())
+            old = mm.prefs.Preference(True, 2, True)
+            self.assertEqual(mm.prefs.updated(old, state, "disconnect"),
+                             mm.prefs.Preference(True, 2, False))
+            self.assertEqual(radio.snapshot(), state)
+
+    def test_rejected_disconnect_still_active(self):
+        model, radio = self.connected_sim2(0)
+        with self.reject_disconnect(model), patch.object(cell.time, "sleep"), \
+                self.assertRaises(cell.ATError):
+            radio.disconnect()
+        self.assertEqual(model.commands.count("AT+EAPNACT=0,0,1"), 1)
+        self.assertTrue(radio.owns_context)
+        self.assertEqual(radio.snapshot().interface, "ccmni5")
+
+    def test_rejected_disconnect_bad_channel_or_context(self):
+        for channel, cids in (("4,4", ["0,0", "1,0"]), ("5,4", ["0,0"]),
+                              ("5,4", ["0,0", "1,0", "1,1"]), ("5,4", ["0,1", "1,0"])):
+            model, radio = self.connected_sim2(1)
+            with self.subTest(channel=channel, cids=cids), self.reject_disconnect(model), \
+                    patch.object(model, "confirmed_query", side_effect=[[channel], cids]), \
+                    self.assertRaises(cell.Unavailable):
+                radio.disconnect()
+            self.assertEqual(model.commands.count("AT+EAPNACT=0,1,1"), 1)
+            self.assertTrue(radio.owns_context)
+
+    def test_disconnect_timeout_stops_without_status_queries(self):
+        model, radio = self.connected_sim2(0)
+        with self.reject_disconnect(model, timeout=True), \
+                patch.object(model, "confirmed_query") as read, self.assertRaises(cell.ATError):
+            radio.disconnect()
+        read.assert_not_called()
+        self.assertEqual(model.commands[-1], "AT+EAPNACT=0,0,1")
+        self.assertTrue(radio.desynced)
+        self.assertTrue(radio.owns_context)
 
     def test_roundtrip_no_data(self):
         for target in (2, 1):
@@ -325,6 +689,280 @@ class TestSlots(unittest.TestCase):
                 self.assertLess(check, cmds.index("AT+EDALLOW=1"))
                 self.assertEqual(self.radio.disconnect().number, 8)
 
+    def detached_3g(self):
+        self.radio.select(2)
+        self.model.act, self.model.packet_reg, self.model.attached = "2", 0, "0"
+        self.model.apn = None
+        self.model.commands.clear()
+        return dict(PROFILE, apn="internet")
+
+    def test_attach_before_apn_only_on_tap(self):
+        options = self.detached_3g()
+        state = self.radio.snapshot()
+        self.assertFalse(state.home_data)
+        self.assertEqual((state.reg, state.registration, state.number), (0, 1, 8))
+        network = mm.properties(state)[mm.MODEM][mm.G]
+        self.assertEqual(network["PacketServiceState"].unpack(), 1)
+        with self.assertRaisesRegex(cell.Unavailable, "manual"):
+            self.radio.connect(options)
+        self.assertNotIn("AT+EDALLOW=1", self.model.commands)
+        with cell.manual_request(2):
+            self.assertTrue(self.radio.connect(options).ip)
+            self.assertFalse(cell.consume_request(2))
+        cmds = self.model.commands
+        self.assertNotIn("AT+CGATT=1", cmds)
+        self.assertEqual(cmds.count("AT+EDALLOW=1"), 1)
+        attach = cmds.index("AT+EDALLOW=1")
+        apn = cmds.index('AT+CGDCONT=0,"IP","internet"')
+        self.assertIn("AT+CREG?", cmds[:attach])
+        self.assertEqual(cmds[attach + 1:attach + 3], ["AT+CMEE=0", "AT+CMEE?"])
+        for command in ("AT+CGREG?", "AT+CGATT?", "AT+COPS?", "AT+CGACT?"):
+            self.assertIn(command, cmds[attach + 1:apn])
+        self.assertLess(apn, cmds.index('AT+EAPNACT=1,"internet","default",0'))
+
+    def test_no_attach_when_unsafe(self):
+        options = self.detached_3g()
+        for key, value in (("voice_reg", 5), ("voice_reg", 0), ("pin", "SIM PIN"),
+                           ("packet_reg", 5), ("packet_reg", 2), ("packet_reg", 4),
+                           ("operator", "25001"), ("act", "7"), ("active", True),
+                           ("attached", "unknown")):
+            with self.subTest(key=key, value=value), patch.object(self.model, key, value), \
+                    cell.manual_request(2), self.assertRaises(cell.Unavailable):
+                self.radio.connect(options)
+        self.assertNotIn("AT+EDALLOW=1", self.model.commands)
+        self.assertIsNone(self.model.apn)
+
+    def test_3g_previous_denial_requires_home_voice_and_manual_permission(self):
+        options = self.detached_3g()
+        self.model.packet_reg = 3
+        for voice in (0, 2, 3, 5):
+            self.model.voice_reg = voice
+            with cell.manual_request(2), self.assertRaises(cell.Unavailable):
+                self.radio.connect(options)
+        self.model.voice_reg = 1
+        state = self.radio.snapshot()
+        self.assertEqual((state.number, state.registration, state.home_data), (8, 3, False))
+        with self.assertRaisesRegex(cell.Unavailable, "manual"):
+            self.radio.connect(options)
+        self.assertFalse(self.model.permission_log)
+        self.model.attach_reply = (3, "0")
+
+        def registered(_):
+            self.model.packet_reg, self.model.attached = 1, "1"
+
+        with patch.object(cell.time, "sleep", side_effect=registered), cell.manual_request(2):
+            self.assertTrue(self.radio.connect(options).ip)
+        self.assertEqual(self.model.permission_log, [(2, 1)])
+
+    def test_3g_denial_cannot_activate_a_profile(self):
+        for next_reg in (2, 3):
+            options = self.detached_3g()
+            self.model.packet_reg = 3
+            self.model.attach_reply = (next_reg, "0")
+
+            def denied(_):
+                self.model.packet_reg = 3
+
+            reason = "denied" if next_reg == 2 else "timed out"
+            with cell.manual_request(2), patch.object(cell.time, "sleep", side_effect=denied), \
+                    patch.object(cell.time, "monotonic", side_effect=[0, 0, 1, 15]), \
+                    self.assertRaisesRegex(cell.Unavailable, reason):
+                self.radio.connect(options)
+            self.assertIsNone(self.model.apn)
+            self.assertEqual(self.model.commands.count("AT+EDALLOW=1"), 1)
+            self.assertFalse(self.model.active)
+
+    def test_3g_conflict_with_idle_mts_in_dual_standby(self):
+        options = self.detached_3g()
+        self.model.mask = 3
+        self.model.permission = 1
+        with cell.manual_request(2):
+            self.assertTrue(self.radio.connect(options).ip)
+        self.assertEqual(self.model.permission_log, [(2, 1), (1, 0), (2, 1)])
+        self.assertEqual((self.model.mask, self.model.channel), (3, 2))
+        cmds = self.model.commands
+        self.assertFalse(any(c.startswith(("AT+CFUN=", "AT+EFUN=", "AT+CGATT=")) for c in cmds))
+        self.assertEqual(sum(c.startswith("AT+EAPNACT=1") for c in cmds), 1)
+        self.assertLess(cmds.index("AT+EDALLOW=0"), cmds.index('AT+CGDCONT=0,"IP","internet"'))
+
+    def test_3g_conflict_rechecks_operator_and_apn(self):
+        for field, value in (("operator", "25001"), ("apn", "ims"), ("voice_reg", 5)):
+            self.model = DualModel()
+            self.model.operator = "25002"
+            self.radio = SlotRadio(self.model, lambda: True, lambda _: None)
+            options = self.detached_3g()
+            self.model.mask = 3
+            self.model.permission = 1
+            original = self.model.command
+
+            def changed(cmd, *args, **kwargs):
+                if cmd == "AT+ESUO=5":
+                    setattr(self.model, field, value)
+                return original(cmd, *args, **kwargs)
+
+            with self.subTest(field=field), patch.object(self.model, "command", side_effect=changed), \
+                    cell.manual_request(2), self.assertRaises(cell.Unavailable):
+                self.radio.connect(options)
+            self.assertEqual(self.model.permission_log, [(2, 1), (1, 0)])
+            self.assertEqual(self.model.channel, 2)
+            self.assertFalse(self.model.active)
+
+    def test_3g_busy_or_foreign_apn_blocks_permission(self):
+        options = self.detached_3g()
+        for idle, apn in ((False, None), (True, "ims"), (True, "")):
+            self.model.apn = apn
+            self.radio.idle = lambda: idle
+            with cell.manual_request(2), self.assertRaises(cell.Unavailable):
+                self.radio.connect(options)
+        self.assertFalse(self.model.permission_log)
+
+    def test_3g_wait_can_finish_on_lte_only_on_same_operator(self):
+        for target in ("25001", "25002"):
+            options = self.detached_3g()
+            self.model.attach_reply = (2, "0")
+
+            def switch(_):
+                self.model.operator = target
+                self.model.act, self.model.reg, self.model.attached = "7", 1, "1"
+
+            with patch.object(cell.time, "sleep", side_effect=switch), cell.manual_request(2):
+                if target == "25001":
+                    with self.assertRaisesRegex(cell.Unavailable, "operator changed"):
+                        self.radio.connect(options)
+                    self.assertIsNone(self.model.apn)
+                    self.model.operator = "25002"
+                else:
+                    self.assertTrue(self.radio.connect(options).ip)
+            self.assertEqual(self.model.commands.count("AT+EDALLOW=1"), 1)
+
+    def test_attach_waits_for_both_confirmations(self):
+        options = self.detached_3g()
+        for result in ((0, "1"), (1, "0"), (2, "0")):
+            self.model.packet_reg, self.model.attached = 0, "0"
+            self.model.attach_reply = result
+            with self.subTest(result=result), cell.manual_request(2), \
+                    patch.object(cell.time, "monotonic", side_effect=[0, 0, 15]), \
+                    patch.object(cell.time, "sleep"), self.assertRaisesRegex(cell.Unavailable, "timed out"):
+                self.radio.connect(options)
+        self.assertEqual(self.model.commands.count("AT+EDALLOW=1"), 3)
+        self.assertNotIn("AT+CGATT=1", self.model.commands)
+        self.assertIsNone(self.model.apn)
+        self.assertFalse(self.radio.desynced)
+
+    def test_attach_late_success_and_roaming(self):
+        options = self.detached_3g()
+        for reg in (3, 5):
+            self.model.attach_reply = (reg, "1")
+            with cell.manual_request(2), self.assertRaisesRegex(cell.Unavailable, "registration denied"):
+                self.radio.connect(options)
+            self.assertIsNone(self.model.apn)
+            options = self.detached_3g()
+        self.model.attach_reply = (2, "0")
+
+        def registered(_):
+            self.model.packet_reg, self.model.attached = 1, "1"
+
+        with patch.object(cell.time, "sleep", side_effect=registered), cell.manual_request(2):
+            self.assertTrue(self.radio.connect(options).ip)
+        self.assertEqual(self.model.commands.count("AT+EDALLOW=1"), 1)
+
+    def test_attach_numeric_error_restores_mode_without_retry(self):
+        options = self.detached_3g()
+        original = self.model.command
+
+        def reject(cmd, prefix, timeout):
+            if cmd == "AT+EDALLOW=1":
+                self.assertEqual((self.model.cmee, timeout), ("1", 4))
+                self.model.commands.append(cmd)
+                raise cell.ATError("модем отклонил AT+EDALLOW", 107, "CME")
+            return original(cmd, prefix, timeout)
+
+        for mode in ("0", "1", "2"):
+            self.model.cmee = mode
+            self.model.commands.clear()
+            with self.subTest(mode=mode), patch.object(self.model, "command", side_effect=reject), \
+                    cell.manual_request(2), self.assertRaises(cell.ATError) as error:
+                self.radio.connect(options)
+            exc = error.exception
+            self.assertEqual((exc.command, exc.family, exc.code), ("AT+EDALLOW", "CME", 107))
+            self.assertEqual(self.model.cmee, mode)
+            commands = self.model.commands
+            expected = ["AT+CMEE?", "AT+EDALLOW=1"]
+            if mode != "1":
+                expected[1:1] = ["AT+CMEE=1", "AT+CMEE?"]
+                expected += ["AT+CMEE=" + mode, "AT+CMEE?"]
+            self.assertEqual(commands[commands.index("AT+CMEE?"):], expected)
+            self.assertIsNone(self.model.apn)
+
+    def test_attach_needs_confirmed_cmee_restore(self):
+        options = self.detached_3g()
+        original = self.model.command
+
+        def ignore_restore(cmd, prefix, timeout):
+            if cmd == "AT+CMEE=0":
+                return []
+            return original(cmd, prefix, timeout)
+
+        with patch.object(self.model, "command", side_effect=ignore_restore), \
+                cell.manual_request(2), self.assertRaisesRegex(cell.Unavailable, "CMEE restore"):
+            self.radio.connect(options)
+        self.assertEqual(self.model.commands.count("AT+EDALLOW=1"), 1)
+        self.assertFalse(self.model.active)
+        self.assertIsNone(self.model.apn)
+
+    def test_attach_rejected_or_no_reply(self):
+        options = self.detached_3g()
+        original = self.model.command
+        for message, desynced in (("модем отклонил AT+EDALLOW", False), ("тайм-аут ответа AT+EDALLOW", True)):
+            def reject(cmd, prefix, timeout):
+                if cmd == "AT+EDALLOW=1":
+                    self.assertEqual(timeout, 4)
+                    raise cell.ATError(message)
+                return original(cmd, prefix, timeout)
+
+            with patch.object(self.model, "command", side_effect=reject), cell.manual_request(2), \
+                    self.assertRaises(cell.ATError):
+                self.radio.connect(options)
+            self.assertEqual(self.radio.desynced, desynced)
+            self.assertEqual(self.model.cmee, "1" if desynced else "0")
+            self.assertIsNone(self.model.apn)
+            self.assertFalse(self.model.active)
+
+    def test_sim2_delayed_apn_publication_never_rewrites(self):
+        options = self.detached_3g()
+        original = self.model.command
+        delayed = [[], ['0,"IP",""']]
+
+        def readback(cmd, *args, **kwargs):
+            if cmd == "AT+CGDCONT?" and self.model.apn is not None and delayed:
+                return delayed.pop(0)
+            return original(cmd, *args, **kwargs)
+
+        with patch.object(self.model, "command", side_effect=readback), \
+                patch.object(cell.time, "sleep") as wait, cell.manual_request(2):
+            self.assertTrue(self.radio.connect(options).ip)
+        self.assertEqual(wait.call_count, 2)
+        self.assertEqual(self.model.commands.count('AT+CGDCONT=0,"IP","internet"'), 1)
+        self.assertEqual(self.model.permission_log, [(2, 1)])
+
+    def test_new_apn_must_appear_without_overwriting_foreign_data(self):
+        for rows, waits in (([], 8), (['0,"IP","ims"'], 0)):
+            options = self.detached_3g()
+            original = self.model.command
+
+            def readback(cmd, *args, **kwargs):
+                if cmd == "AT+CGDCONT?" and self.model.apn is not None:
+                    return rows
+                return original(cmd, *args, **kwargs)
+
+            with self.subTest(rows=rows), patch.object(self.model, "command", side_effect=readback), \
+                    patch.object(cell.time, "sleep") as wait, cell.manual_request(2), \
+                    self.assertRaisesRegex(cell.Unavailable, "APN mismatch"):
+                self.radio.connect(options)
+            self.assertEqual(wait.call_count, waits)
+            self.assertEqual(self.model.commands.count('AT+CGDCONT=0,"IP","internet"'), 1)
+            self.assertFalse(self.model.active)
+
     def test_3g_checks_packet_registration(self):
         self.radio.select(2)
         self.model.act, self.model.reg, self.model.apn = "2", 4, None
@@ -401,6 +1039,8 @@ class TestSlots(unittest.TestCase):
 class TestCell(unittest.TestCase):
     def setUp(self):
         self.model = Model()
+        self.model.if_id = 9
+        self.enterContext(patch.object(cell.Path, "is_dir", return_value=True))
         self.radio = cell.Radio(self.model)
         # Проверки реального одноразового сокета для обеих SIM выполняет TestSlots.
         self.enterContext(patch.object(cell, "consume_request", return_value=True))
@@ -491,6 +1131,7 @@ class TestCell(unittest.TestCase):
     def test_connected(self):
         state = self.radio.connect(PROFILE)
         self.assertEqual((state.number, state.ip), (11, (ADDRESS, "10.23.4.1")))
+        self.assertEqual((state.cid, state.interface), (0, "ccmni9"))
         self.assertEqual(self.radio.connect(PROFILE), state)
         self.assertEqual(self.model.commands.count("AT+EDALLOW=1"), 1)
         self.assertEqual(self.radio.disconnect().number, 8)
@@ -499,6 +1140,7 @@ class TestCell(unittest.TestCase):
     def test_adopt_existing_context(self):
         self.model.active = True
         state = self.radio.adopt()
+        self.assertEqual(state.interface, "ccmni9")
         self.assertTrue(state.ip)
         self.assertTrue(self.radio.owns_context)
         self.assertFalse(any("EAPNACT" in c for c in self.model.commands))
@@ -589,7 +1231,7 @@ class TestCell(unittest.TestCase):
                         self.assertTrue(started.wait(2))
 
                         def release_poll():
-                            if bridge.pending is None:
+                            if not bridge.pending:
                                 return not resume.is_set()
                             resume.set()
                             return False
@@ -602,6 +1244,7 @@ class TestCell(unittest.TestCase):
                             resume.set()
                         props, = call(mm.BEARER, mm.PROP, "GetAll", mm.V("(s)", (mm.B,)))
                         self.assertEqual(props["Ip4Config"]["address"], ADDRESS)
+                        self.assertEqual(props["Interface"], "ccmni9")
                         call(mm.MODEM, mm.S, "Disconnect", mm.V("(o)", ("/",)))
                         self.assertFalse(self.model.active)
                     finally:

@@ -34,22 +34,29 @@ def ipv4(value):
     return str(addr)
 
 
-def context(modem):
+def context(modem, cid=0):
+    require(type(cid) is int and cid in (0, 1))
+    key = str(cid)
     modem.command("AT", "__unused__")
     states = [at["fields"](s) for s in modem.command("AT+CGACT?", "+CGACT:")]
-    require([s for s in states if s and s[0] == "0"] == [["0", "1"]])
-    ran = at["single"](modem.command('AT+EPDN=0,"ran"', "+EPDN:"))
-    require(ran == ["0", "ran", "1"])
-    row = at["single"](modem.command("AT+CGPADDR=0", "+CGPADDR:"))
-    require(len(row) >= 2 and row[0] == "0")
+    require([s for s in states if s and s[0] == key] == [[key, "1"]])
+    if cid == 1:
+        require([s for s in states if s and s[0] == "0"] == [["0", "0"]])
+        require(all(len(s) == 2 and (s[0] == key or s[1] == "0") for s in states))
+    ran = at["single"](modem.command(f'AT+EPDN={key},"ran"', "+EPDN:"))
+    require(ran == [key, "ran", "1"])
+    row = at["single"](modem.command(f"AT+CGPADDR={key}", "+CGPADDR:"))
+    require(len(row) >= 2 and row[0] == key)
     source = ipv4(row[1])
-    pdn = [at["fields"](s) for s in modem.command('AT+EPDN=0,"addr"', "+EPDN:")]
-    require([r for r in pdn if r[:3] == ["0", "addr", "1"]] == [["0", "addr", "1", source]])
-    records = [at["fields"](s) for s in modem.command("AT+CGCONTRDP=0", "+CGCONTRDP:")]
+    pdn = [at["fields"](s) for s in modem.command(f'AT+EPDN={key},"addr"', "+EPDN:")]
+    require([r for r in pdn if r[:3] == [key, "addr", "1"]] == [[key, "addr", "1", source]])
+    records = [at["fields"](s) for s in modem.command(f"AT+CGCONTRDP={key}", "+CGCONTRDP:")]
     # У двухстекового контекста своя строка для каждого семейства.
-    records = [r for r in records if len(r) >= 6 and r[0] == "0" and
+    records = [r for r in records if len(r) >= 6 and r[0] == key and
                r[5].count(".") == 3 and (not r[3] or r[3].split(".")[:4] == source.split("."))]
-    require(len(records) == 1 and records[0][2].lower().split(".")[0] == "internet")
+    require(len(records) == 1)
+    apn = records[0][2].lower()
+    require(apn == "internet" if cid == 1 else apn.split(".")[0] == "internet")
     dns = ipv4(records[0][5])
     require(dns != source)
     return source, dns
