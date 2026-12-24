@@ -77,6 +77,18 @@ class TestAT(unittest.TestCase):
             os.close(master)
             os.close(slave)
 
+    def test_error_code_without_command_arguments(self):
+        for reply, code in ((b"+CME ERROR: 57", 57), (b"+CMS ERROR: 500", 500),
+                            (b"ERROR", None), (b"+CME ERROR: text", None)):
+            with patch.object(client.os, "write", return_value=1), \
+                    patch.object(client.select, "select", return_value=([42], [], [])), \
+                    patch.object(client.os, "read", return_value=b"\r\n" + reply + b"\r\n"):
+                with self.assertRaises(client.ModemError) as caught:
+                    client.AT(42).command('AT+EAPNACT=1,"private"', "unused")
+                self.assertEqual(caught.exception.code, code)
+                self.assertEqual(caught.exception.family, reply[1:4].decode() if code else None)
+                self.assertNotIn("private", str(caught.exception))
+
     def test_ccci_no_pollout(self):
         with patch.object(client.os, "write", side_effect=[BlockingIOError(), 1, 2]) as write, \
                 patch.object(client.time, "sleep") as sleep, \

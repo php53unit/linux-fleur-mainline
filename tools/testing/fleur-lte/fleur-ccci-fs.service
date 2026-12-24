@@ -1,0 +1,14 @@
+[Unit]
+Description=Fleur CCCI fs
+After=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B /usr/local/lib/fleur-lte/fleur-autostart.py fs
+Restart=on-failure
+RestartSec=5
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

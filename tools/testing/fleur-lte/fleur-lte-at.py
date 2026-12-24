@@ -17,7 +17,10 @@ import xml.etree.ElementTree as ET
 
 
 class ModemError(Exception):
-    pass
+    def __init__(self, message, code=None, family=None):
+        super().__init__(message)
+        self.code = code
+        self.family = family
 
 
 class AT:
@@ -44,6 +47,7 @@ class AT:
                 raise ModemError("AT-порт не принял данные")
             data = data[written:]
         lines = []
+        sms_body = False
         while time.monotonic() < deadline:
             while b"\n" in self.pending:
                 raw, _, rest = self.pending.partition(b"\n")
@@ -52,9 +56,18 @@ class AT:
                 if line == "OK":
                     return lines
                 if line == "ERROR" or line.startswith(("+CME ERROR:", "+CMS ERROR:")):
-                    raise ModemError("модем отклонил " + command.split("=")[0])
+                    # Сохраняем тип и числовой код ошибки без аргументов команды.
+                    match = re.fullmatch(r"\+(CME|CMS) ERROR:\s*([0-9]{1,5})", line)
+                    code = int(match.group(2)) if match else None
+                    family = match.group(1) if match else None
+                    raise ModemError("модем отклонил " + command.split("=")[0], code, family)
                 if line.startswith(prefix):
                     lines.append(line[len(prefix):].strip())
+                    sms_body = command == "AT+CMGL=0" and prefix == "+CMGL:"
+                elif sms_body and re.fullmatch(r"[0-9a-fA-F]{2,512}", line):
+                    # Уведомления +CMTI между заголовком и PDU не являются телом.
+                    lines[-1] += "," + line
+                    sms_body = False
             if len(self.pending) > 65536:
                 raise ModemError("слишком длинный ответ модема")
             remaining = deadline - time.monotonic()

@@ -1,0 +1,27 @@
+[Unit]
+Description=Выбор SIM из Phosh при работающем CCCI
+BindsTo=ModemManager.service
+PartOf=ModemManager.service
+After=dbus.service ModemManager.service
+ConditionPathExists=/run/systemd/system/ModemManager.service.d/90-fleur-ccci.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=fleur-sim-access
+RuntimeDirectoryMode=0755
+# Проверяем и назначенный процесс, и объект, получивший имя на системной шине.
+ExecCondition=/usr/bin/grep -Fxq 'ExecStart=/usr/bin/python3 -B /usr/local/lib/fleur-lte/fleur_mm.py' /run/systemd/system/ModemManager.service.d/90-fleur-ccci.conf
+ExecCondition=/bin/sh -c 'busctl --system --auto-start=no --timeout=4 get-property org.freedesktop.ModemManager1 /org/freedesktop/ModemManager1/Modem/0 org.freedesktop.ModemManager1.Modem Plugin | grep -Fxq "s \\"fleur-ccci\\""'
+ExecStart=/usr/bin/install -m 0644 /usr/local/lib/fleur-lte/fleur-sim.conf /run/fleur-sim-access/slot.conf
+ExecStart=/usr/bin/busctl --system --timeout=5 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
+ExecStopPost=/usr/bin/rm -f /run/fleur-sim-access/slot.conf
+ExecStopPost=/usr/bin/busctl --system --timeout=5 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=ModemManager.service
