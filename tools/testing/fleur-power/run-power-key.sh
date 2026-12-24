@@ -24,7 +24,7 @@ firmware=()
 if [[ -n ${QEMU_SHARE:-} ]]; then
     firmware=(-L "$QEMU_SHARE")
 fi
-timeout 50 "${QEMU:-qemu-system-aarch64}" "${firmware[@]}" -machine virt -cpu cortex-a53 \
+timeout 50 "${QEMU:-qemu-system-aarch64}" "${firmware[@]}" -machine virt -nic none -cpu cortex-a53 \
     -m 512M -nographic -no-reboot -kernel "$kernel/arch/arm64/boot/Image" \
     -initrd "$out/initramfs.gz" -append 'console=ttyAMA0' > "$out/qemu.log" 2>&1
 grep 'MIEL_POWER_SHORT_OK' "$out/qemu.log"

@@ -11,7 +11,12 @@ import sys
 import tempfile
 import time
 
-BASE = Path("/usr/local/lib/fleur-lte/boot")
+# При возврате к предыдущему boot_b используется его исходный комплект.
+BUNDLES = {
+    "6.16.4-fleur": Path("/usr/local/lib/fleur-lte/boot"),
+    "6.18.71-fleur": Path("/usr/local/lib/fleur-lte/boot-6.18.71-fleur"),
+}
+BASE = BUNDLES.get(os.uname().release)
 RAM = Path("/run/fleur-md1")
 STATUS = Path("/run/fleur-cellular-status")
 ATTEMPT = RAM / "start-attempted"
@@ -87,7 +92,7 @@ def verify_tree():
 
 def verify_boot():
     require(os.geteuid() == 0, "нужен root")
-    require(os.uname().release == "6.16.4-fleur", "другое ядро")
+    require(BASE is not None and BUNDLES.get(os.uname().release) == BASE, "другое ядро")
     compat = Path("/sys/firmware/devicetree/base/compatible").read_bytes().split(b"\0")
     require(compat[0] == b"xiaomi,miel" and b"mediatek,mt6781" in compat, "другая плата")
     for path in ("/proc/cmdline", "/sys/firmware/devicetree/base/chosen/bootargs"):

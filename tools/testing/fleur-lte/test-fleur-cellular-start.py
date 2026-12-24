@@ -45,6 +45,16 @@ class Tests(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
+    def test_kernel_bundles(self):
+        self.assertEqual(start.BUNDLES["6.16.4-fleur"].name, "boot")
+        self.assertEqual(start.BUNDLES["6.18.71-fleur"].name, "boot-6.18.71-fleur")
+        for release, base in (("other", None), ("6.18.71-fleur", start.BUNDLES["6.16.4-fleur"])):
+            with patch.object(start.os, "geteuid", return_value=0), patch.object(start, "BASE", base), \
+                    patch.object(start.os, "uname") as uname:
+                uname.return_value.release = release
+                with self.assertRaisesRegex(RuntimeError, "другое ядро"):
+                    start.verify_boot()
+
     def test_valid(self):
         start.verify_tree()
 

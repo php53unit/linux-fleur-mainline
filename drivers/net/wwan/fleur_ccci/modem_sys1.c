@@ -1643,9 +1643,24 @@ static void md_cd_sysfs_init(struct ccci_modem *md)
 			ccci_md_attr_md_smem.attr.name, ret);
 }
 
-static struct syscore_ops ccci_modem_sysops = {
-	.suspend = ccci_modem_syssuspend,
-	.resume = ccci_modem_sysresume,
+/* В 6.18 syscore передаёт контекст, а CCCI сам находит MD1 по индексу. */
+static int fleur_syscore_suspend(void *data)
+{
+	return ccci_modem_syssuspend();
+}
+
+static void fleur_syscore_resume(void *data)
+{
+	ccci_modem_sysresume();
+}
+
+static const struct syscore_ops ccci_modem_sysops = {
+	.suspend = fleur_syscore_suspend,
+	.resume = fleur_syscore_resume,
+};
+
+static struct syscore ccci_modem_syscore = {
+	.ops = &ccci_modem_sysops,
 };
 
 #define DMA_BIT_MASK(n) (((n) == 64) ? ~0ULL : ((1ULL<<(n))-1))
@@ -1765,7 +1780,7 @@ static int ccci_modem_probe(struct platform_device *plat_dev)
 	ccci_hif_init(md->index, md->hif_flag);
 
 	/* register SYS CORE suspend resume call back */
-	register_syscore_ops(&ccci_modem_sysops);
+	register_syscore(&ccci_modem_syscore);
 
 	/* add sysfs entries */
 	md_cd_sysfs_init(md);
@@ -1783,6 +1798,7 @@ wakeup_error:
 
 static void ccci_modem_remove_compat(struct platform_device *dev)
 {
+	unregister_syscore(&ccci_modem_syscore);
 	ccci_modem_remove(dev);
 }
 

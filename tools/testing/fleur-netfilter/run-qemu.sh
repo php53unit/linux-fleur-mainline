@@ -62,7 +62,7 @@ ip6tables-nft -X MIEL_TEST
 INIT
 chmod +x "$root/init"
 (cd "$root"; find . -print0 | cpio -o -0 -H newc --quiet | gzip) > "$out/initramfs.gz"
-timeout 120 "${QEMU:-qemu-system-aarch64}" -machine virt -cpu cortex-a53 -m 768 \
+timeout 120 "${QEMU:-qemu-system-aarch64}" -machine virt -nic none -cpu cortex-a53 -m 768 \
     -nographic -no-reboot -kernel "$kernel" -initrd "$out/initramfs.gz" \
     -append 'console=ttyAMA0 rdinit=/init panic=-1' > "$out/qemu.log" 2>&1
 grep MIEL_NETFILTER_QEMU_OK "$out/qemu.log"
