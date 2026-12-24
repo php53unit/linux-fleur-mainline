@@ -35,7 +35,7 @@ static const struct regmap_config bd79703_regmap_config = {
 	.reg_bits = 8,
 	.val_bits = 8,
 	.max_register = BD79703_MAX_REGISTER,
-	.cache_type = REGCACHE_RBTREE,
+	.cache_type = REGCACHE_MAPLE,
 };
 
 /* Dynamic driver private data */
@@ -72,6 +72,9 @@ static int bd79703_write_raw(struct iio_dev *idev,
 			     int val2, long mask)
 {
 	struct bd79703_data *data = iio_priv(idev);
+
+	if (mask != IIO_CHAN_INFO_RAW)
+		return -EINVAL;
 
 	if (val < 0 || val >= 1 << BD79703_DAC_BITS)
 		return -EINVAL;

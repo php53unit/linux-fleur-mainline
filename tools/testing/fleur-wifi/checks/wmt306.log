@@ -1,6 +1,0 @@
-V306 disabled case=0 rc=0 calls=8 events=0 state=idle owner=-61
-V306 disabled case=1 rc=0 calls=8 events=1 state=idle owner=-61
-V306 disabled case=2 rc=-11 calls=5 events=1 state=unknown owner=-61
-V306 okay case=0 rc=0 calls=8 events=0 state=idle owner=-61
-V306 okay case=1 rc=0 calls=8 events=1 state=idle owner=-61
-V306 okay case=2 rc=-11 calls=5 events=1 state=unknown owner=-61

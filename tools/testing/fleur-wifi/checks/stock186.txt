@@ -1,2 +1,0 @@
-V186_SELECT initial=1 gt=0x1d47ae8 le=0x1d479d8
-V186_SPI irq_domain_set_info chip=x24 handler=handle_fasteoi_irq

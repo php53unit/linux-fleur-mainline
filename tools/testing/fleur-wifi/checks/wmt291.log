@@ -1,8 +1,0 @@
-V291 disabled case=0 gen=1 rc=-16 delegated=0 active=0 blocked=0 opens=0 writes=0 users=0
-V291 disabled case=1 gen=2 rc=0 delegated=1 active=0 blocked=0 opens=1 writes=2 users=0
-V291 disabled case=2 gen=3 rc=-117 delegated=1 active=0 blocked=1 opens=1 writes=2 users=0
-V291 disabled case=3 gen=0 rc=-117 delegated=0 active=0 blocked=1 opens=0 writes=0 users=0
-V291 okay case=0 gen=1 rc=-16 delegated=0 active=0 blocked=0 opens=0 writes=0 users=0
-V291 okay case=1 gen=2 rc=0 delegated=1 active=0 blocked=0 opens=1 writes=2 users=0
-V291 okay case=2 gen=3 rc=-117 delegated=1 active=0 blocked=1 opens=1 writes=2 users=0
-V291 okay case=3 gen=0 rc=-117 delegated=0 active=0 blocked=1 opens=0 writes=0 users=0

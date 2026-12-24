@@ -319,24 +319,6 @@ static const struct chip_data mt6331_mt6332_core = {
 	.irq_init = mt6397_irq_init,
 };
 
-/* Для теста кнопки не регистрируем регуляторы и остальные блоки PMIC. */
-static const struct mfd_cell miel_mt6358_keys[] = {
-	{
-		.name = "mt6358-keys",
-		.num_resources = ARRAY_SIZE(mt6358_keys_resources),
-		.resources = mt6358_keys_resources,
-		.of_compatible = "mediatek,mt6358-keys",
-	},
-};
-
-static const struct chip_data miel_mt6358_core = {
-	.cid_addr = MT6358_SWCID,
-	.cid_shift = 8,
-	.cells = miel_mt6358_keys,
-	.cell_size = ARRAY_SIZE(miel_mt6358_keys),
-	.irq_init = mt6358_irq_init,
-};
-
 static const struct chip_data mt6358_core = {
 	.cid_addr = MT6358_SWCID,
 	.cid_shift = 8,
@@ -417,9 +399,6 @@ static int mt6397_probe(struct platform_device *pdev)
 
 static const struct of_device_id mt6397_of_match[] = {
 	{
-		.compatible = "xiaomi,miel-mt6358-keys-pmic",
-		.data = &miel_mt6358_core,
-	}, {
 		.compatible = "mediatek,mt6323",
 		.data = &mt6323_core,
 	}, {

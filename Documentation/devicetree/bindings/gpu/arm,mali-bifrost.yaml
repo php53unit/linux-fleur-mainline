@@ -19,7 +19,6 @@ properties:
           - enum:
               - allwinner,sun50i-h616-mali
               - amlogic,meson-g12a-mali
-              - mediatek,mt6785-mali
               - mediatek,mt8183-mali
               - mediatek,mt8183b-mali
               - mediatek,mt8186-mali
@@ -41,8 +40,10 @@ properties:
           - const: arm,mali-valhall-jm # Mali Valhall GPU model/revision is fully discoverable
       - items:
           - enum:
+              - allwinner,sun55i-a523-mali
               - mediatek,mt8188-mali
               - mediatek,mt8192-mali
+              - mediatek,mt8370-mali
           - const: arm,mali-valhall-jm # Mali Valhall GPU model/revision is fully discoverable
 
   reg:
@@ -206,25 +207,6 @@ allOf:
       properties:
         compatible:
           contains:
-            const: mediatek,mt6785-mali
-    then:
-      properties:
-        power-domains:
-          minItems: 4
-          maxItems: 4
-        power-domain-names:
-          items:
-            - const: core0
-            - const: core1
-            - const: core2
-            - const: core3
-      required:
-        - power-domains
-        - power-domain-names
-  - if:
-      properties:
-        compatible:
-          contains:
             enum:
               - mediatek,mt8183b-mali
               - mediatek,mt8188-mali
@@ -245,7 +227,9 @@ allOf:
       properties:
         compatible:
           contains:
-            const: mediatek,mt8186-mali
+            enum:
+              - mediatek,mt8186-mali
+              - mediatek,mt8370-mali
     then:
       properties:
         power-domains:

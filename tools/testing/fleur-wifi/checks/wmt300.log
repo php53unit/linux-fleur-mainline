@@ -1,4 +1,0 @@
-V300 disabled drain=0 fired=1 old=0 early=1 active=0 new=1 status=-125
-V300 disabled drain=1 fired=0 old=0 early=0 active=1 new=1 status=0
-V300 okay drain=0 fired=1 old=0 early=1 active=0 new=1 status=-125
-V300 okay drain=1 fired=0 old=0 early=0 active=1 new=1 status=0

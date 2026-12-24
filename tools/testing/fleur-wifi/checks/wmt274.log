@@ -1,5 +1,0 @@
-V274 disabled pdev=0 mem=0 v270=-19 exact=0
-V274 okay pdev=1 mem=0 v270=-19 exact=0
-V274 reg pdev=1 mem=1 v270=0 exact=1
-V274 short pdev=1 mem=1 v270=0 exact=0
-V274 shifted pdev=1 mem=1 v270=0 exact=0

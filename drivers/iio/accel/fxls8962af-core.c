@@ -222,7 +222,6 @@ static int fxls8962af_power_off(struct fxls8962af_data *data)
 	struct device *dev = regmap_get_device(data->regmap);
 	int ret;
 
-	pm_runtime_mark_last_busy(dev);
 	ret = pm_runtime_put_autosuspend(dev);
 	if (ret)
 		dev_err(dev, "failed to power off\n");
@@ -970,6 +969,8 @@ static int fxls8962af_fifo_flush(struct iio_dev *indio_dev)
 	count = reg & FXLS8962AF_BUF_STATUS_BUF_CNT;
 	if (!count)
 		return 0;
+
+	count = min(count, FXLS8962AF_FIFO_LENGTH);
 
 	data->old_timestamp = data->timestamp;
 	data->timestamp = iio_get_time_ns(indio_dev);

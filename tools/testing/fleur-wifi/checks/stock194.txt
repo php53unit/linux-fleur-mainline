@@ -1,1 +1,0 @@
-V194_DISABLE bus_offset=264 irq_offset=1768 flag_offset=0x27668

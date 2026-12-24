@@ -283,22 +283,6 @@ static int mtk_smi_larb_config_port_gen2_general(struct device *dev)
 	return 0;
 }
 
-static const u8 mtk_smi_larb_mt6785_ostd[][SMI_LARB_PORT_NR_MAX] = {
-	[0] = {0x2, 0x2, 0x1, 0x1f, 0x1, 0x1, 0xa, 0xa, 0x28},
-	[1] = {0x2, 0x1, 0x1c, 0x1c, 0xa, 0x1, 0x1, 0xd, 0xd, 0xe, 0x1, 0xe, 0x1,
-	       0x28},
-	[2] = {0x18, 0x1, 0x8, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x2, 0x1, 0x1},
-	[3] = {0x1, 0x3, 0x2, 0x1, 0x1, 0x1, 0x1, 0x4, 0x2, 0x1, 0x4, 0x1, 0x1,
-	       0x1, 0x1, 0x4, 0xb, 0x13, 0x14},
-	[4] = {0x1, 0x1, 0x1},
-	[5] = {0xc, 0x1, 0x4, 0x4, 0x1, 0x2, 0x2, 0x6, 0x1, 0x9, 0x2, 0x2, 0x2,
-	       0x1, 0x6, 0x9, 0x1, 0x1, 0x6, 0x4, 0x4, 0x1, 0x1, 0x1, 0x1, 0x2},
-	[6] = {0x1f, 0x14, 0x2, 0x2, 0x2, 0x1, 0x16, 0x8, 0x2, 0x2, 0x2, 0x1, 0xa,
-	       0xa, 0x4, 0x2, 0x2, 0x2, 0x2, 0x2, 0x2, 0x2, 0x2, 0x2, 0x2, 0x1,
-	       0x1, 0x1, 0x1, 0x1, 0x1},
-	[7] = {0x1f, 0x14, 0x1f, 0x1f, 0x14},
-};
-
 static const u8 mtk_smi_larb_mt6893_ostd[][SMI_LARB_PORT_NR_MAX] = {
 	[0] = {0x2, 0x6, 0x2, 0x2, 0x2, 0x28, 0x18, 0x18, 0x1, 0x1, 0x1, 0x8,
 	       0x8, 0x1, 0x3f},
@@ -334,6 +318,38 @@ static const u8 mtk_smi_larb_mt6893_ostd[][SMI_LARB_PORT_NR_MAX] = {
 		0x4, 0x2, 0x8, 0x4, 0x4},
 	[19] = {0x2, 0x2, 0x4, 0x2},
 	[20] = {0x9, 0x9, 0x5, 0x5, 0x1, 0x1},
+};
+
+static const u8 mtk_smi_larb_mt8186_ostd[][SMI_LARB_PORT_NR_MAX] = {
+	[0] = {0x2, 0x1, 0x8, 0x1,},
+	[1] = {0x1, 0x3, 0x1, 0x1,},
+	[2] = {0x6, 0x1, 0x4, 0x1,},
+	[3] = {},
+	[4] = {0xf, 0x1, 0x5, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1,
+	       0x1, 0x1, 0x1,},
+	[5] = {},
+	[6] = {},
+	[7] = {0x1, 0x3, 0x1, 0x1, 0x1, 0x3, 0x2, 0xd, 0x7, 0x5, 0x3,
+	       0x1, 0x5,},
+	[8] = {0x1, 0x2, 0x2,},
+	[9] = {0x9, 0x7, 0xf, 0x8, 0x1, 0x8, 0x9, 0x3, 0x3, 0xb, 0x7, 0x4,
+	       0x9, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x1,
+	       0x1, 0x1, 0x1, 0x1, 0x1,},
+	[10] = {},
+	[11] = {0x9, 0x7, 0xf, 0x8, 0x1, 0x8, 0x9, 0x3, 0x3, 0xb, 0x7, 0x4,
+		0x9, 0x1, 0x1, 0x1, 0x1, 0x1, 0x8, 0x7, 0x7, 0x1, 0x6, 0x2,
+		0xf, 0x8, 0x1, 0x1, 0x1,},
+	[12] = {},
+	[13] = {0x1, 0x1, 0x1, 0x1, 0x1, 0x1, 0x6, 0x6, 0x6, 0x1, 0x1, 0x1,},
+	[14] = {0x1, 0x1, 0x1, 0x1, 0x1, 0x1,},
+	[15] = {},
+	[16] = {0x28, 0x14, 0x2, 0xc, 0x18, 0x1, 0x14, 0x1, 0x4, 0x4, 0x4,
+		0x2, 0x4, 0x2, 0x8, 0x4, 0x4,},
+	[17] = {0x28, 0x14, 0x2, 0xc, 0x18, 0x1, 0x14, 0x1, 0x4, 0x4, 0x4,
+		0x2, 0x4, 0x2, 0x8, 0x4, 0x4,},
+	[18] = {},
+	[19] = {0x1, 0x1, 0x1, 0x1,},
+	[20] = {0x2, 0x2, 0x2, 0x2, 0x1, 0x1,},
 };
 
 static const u8 mtk_smi_larb_mt8188_ostd[][SMI_LARB_PORT_NR_MAX] = {
@@ -482,16 +498,6 @@ static const struct mtk_smi_larb_gen mtk_smi_larb_mt6779 = {
 		/* DUMMY | IPU0 | IPU1 | CCU | MDLA */
 };
 
-static const struct mtk_smi_larb_gen mtk_smi_larb_mt6781 = {
-	.config_port = mtk_smi_larb_config_port_gen2_general,
-};
-
-static const struct mtk_smi_larb_gen mtk_smi_larb_mt6785 = {
-	.config_port                = mtk_smi_larb_config_port_gen2_general,
-	.flags_general	            = MTK_SMI_FLAG_THRT_UPDATE | MTK_SMI_FLAG_SW_FLAG,
-	.ostd		            = mtk_smi_larb_mt6785_ostd,
-};
-
 static const struct mtk_smi_larb_gen mtk_smi_larb_mt6893 = {
 	.config_port                = mtk_smi_larb_config_port_gen2_general,
 	.flags_general	            = MTK_SMI_FLAG_THRT_UPDATE | MTK_SMI_FLAG_SW_FLAG,
@@ -517,6 +523,7 @@ static const struct mtk_smi_larb_gen mtk_smi_larb_mt8183 = {
 static const struct mtk_smi_larb_gen mtk_smi_larb_mt8186 = {
 	.config_port                = mtk_smi_larb_config_port_gen2_general,
 	.flags_general	            = MTK_SMI_FLAG_SLEEP_CTL,
+	.ostd			    = mtk_smi_larb_mt8186_ostd,
 };
 
 static const struct mtk_smi_larb_gen mtk_smi_larb_mt8188 = {
@@ -542,8 +549,6 @@ static const struct of_device_id mtk_smi_larb_of_ids[] = {
 	{.compatible = "mediatek,mt2701-smi-larb", .data = &mtk_smi_larb_mt2701},
 	{.compatible = "mediatek,mt2712-smi-larb", .data = &mtk_smi_larb_mt2712},
 	{.compatible = "mediatek,mt6779-smi-larb", .data = &mtk_smi_larb_mt6779},
-	{.compatible = "mediatek,mt6781-smi-larb", .data = &mtk_smi_larb_mt6781},
-	{.compatible = "mediatek,mt6785-smi-larb", .data = &mtk_smi_larb_mt6785},
 	{.compatible = "mediatek,mt6795-smi-larb", .data = &mtk_smi_larb_mt8173},
 	{.compatible = "mediatek,mt6893-smi-larb", .data = &mtk_smi_larb_mt6893},
 	{.compatible = "mediatek,mt8167-smi-larb", .data = &mtk_smi_larb_mt8167},
@@ -669,6 +674,7 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 err_pm_disable:
 	pm_runtime_disable(dev);
 	device_link_remove(dev, larb->smi_common_dev);
+	put_device(larb->smi_common_dev);
 	return ret;
 }
 
@@ -679,6 +685,7 @@ static void mtk_smi_larb_remove(struct platform_device *pdev)
 	device_link_remove(&pdev->dev, larb->smi_common_dev);
 	pm_runtime_disable(&pdev->dev);
 	component_del(&pdev->dev, &mtk_smi_larb_component_ops);
+	put_device(larb->smi_common_dev);
 }
 
 static int __maybe_unused mtk_smi_larb_resume(struct device *dev)
@@ -758,7 +765,6 @@ static const struct mtk_smi_common_plat mtk_smi_common_mt6779 = {
 	.has_gals = true,
 	.bus_sel  = F_MMU1_LARB(1) | F_MMU1_LARB(2) | F_MMU1_LARB(4) |
 		    F_MMU1_LARB(5) | F_MMU1_LARB(6) | F_MMU1_LARB(7),
-	.init     = mtk_smi_common_mt8195_init,
 };
 
 static const struct mtk_smi_common_plat mtk_smi_common_mt6795 = {
@@ -831,24 +837,7 @@ static const struct mtk_smi_common_plat mtk_smi_common_mt8365 = {
 	.bus_sel  = F_MMU1_LARB(2) | F_MMU1_LARB(4),
 };
 
-/* Значения общей шины из штатной конфигурации MT6781. */
-static const struct mtk_smi_reg_pair mt6781_smi_init[] = {
-	{SMI_L1LEN, 0xb},
-	{SMI_M4U_TH, 0xe100e10},
-	{SMI_FIFO_TH1, 0x90a090a},
-	{SMI_FIFO_TH2, 0x506090a},
-	{SMI_DCM, 0x4f1},
-	{SMI_DUMMY, 1},
-};
-
-static const struct mtk_smi_common_plat mtk_smi_common_mt6781 = {
-	.type = MTK_SMI_GEN2,
-	.bus_sel = 0x1414,
-	.init = mt6781_smi_init,
-};
-
 static const struct of_device_id mtk_smi_common_of_ids[] = {
-	{.compatible = "mediatek,mt6781-smi-common", .data = &mtk_smi_common_mt6781},
 	{.compatible = "mediatek,mt2701-smi-common", .data = &mtk_smi_common_gen1},
 	{.compatible = "mediatek,mt2712-smi-common", .data = &mtk_smi_common_gen2},
 	{.compatible = "mediatek,mt6779-smi-common", .data = &mtk_smi_common_mt6779},
@@ -930,6 +919,7 @@ static void mtk_smi_common_remove(struct platform_device *pdev)
 	if (common->plat->type == MTK_SMI_GEN2_SUB_COMM)
 		device_link_remove(&pdev->dev, common->smi_common_dev);
 	pm_runtime_disable(&pdev->dev);
+	put_device(common->smi_common_dev);
 }
 
 static int __maybe_unused mtk_smi_common_resume(struct device *dev)

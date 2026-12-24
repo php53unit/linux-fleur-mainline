@@ -1,1 +1,0 @@
-V220_TIMER exclusions=3 acpi_set=skip acpi_query_ms=2000 no_ack_ms=300

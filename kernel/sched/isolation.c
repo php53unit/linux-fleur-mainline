@@ -7,6 +7,8 @@
  * Copyright (C) 2017-2018 SUSE, Frederic Weisbecker
  *
  */
+#include <linux/sched/isolation.h>
+#include "sched.h"
 
 enum hk_flags {
 	HK_FLAG_DOMAIN		= BIT(HK_TYPE_DOMAIN),
@@ -81,6 +83,17 @@ bool housekeeping_test_cpu(int cpu, enum hk_type type)
 	return true;
 }
 EXPORT_SYMBOL_GPL(housekeeping_test_cpu);
+
+void __init housekeeping_set_cpu(int cpu, enum hk_type type)
+{
+	/* Only CPU setting of HK_TYPE_KERNEL_NOISE is currently supported */
+	if (type != HK_TYPE_KERNEL_NOISE)
+		return;
+
+	if (static_branch_unlikely(&housekeeping_overridden) &&
+	    (housekeeping.flags & BIT(type)))
+		cpumask_set_cpu(cpu, housekeeping.cpumasks[type]);
+}
 
 void __init housekeeping_init(void)
 {

@@ -142,6 +142,9 @@ static void dpaa2_xsk_rx(struct dpaa2_eth_priv *priv,
 	/* Send the skb to the Linux networking stack */
 	dpaa2_eth_receive_skb(priv, ch, fd, vaddr, fq, percpu_stats, skb);
 
+	/* The packet was copied into the skb, return the frame to the pool. */
+	dpaa2_eth_recycle_buf(priv, ch, addr);
+
 	return;
 
 err_alloc_skb:
@@ -447,8 +450,6 @@ bool dpaa2_xsk_tx(struct dpaa2_eth_priv *priv,
 		dpaa2_eth_free_tx_fd(priv, ch, fq, &fds[i], false);
 		percpu_stats->tx_errors++;
 	}
-
-	xsk_tx_release(ch->xsk_pool);
 
 	return total_enqueued == budget;
 }

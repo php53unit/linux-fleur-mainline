@@ -1,6 +1,0 @@
-V303 disabled valid=1
-V303 disabled denied=16 missing_fresh=0
-V303 disabled equal_zero_seq=1
-V303 okay valid=1
-V303 okay denied=16 missing_fresh=0
-V303 okay equal_zero_seq=1

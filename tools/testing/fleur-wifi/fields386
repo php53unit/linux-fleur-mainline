@@ -1,9 +1,0 @@
-# При отказе модуля не подставляем успешный результат.
-state=conn=unavailable
-path=/sys/module/conn386/parameters/state
-if test -r "$path" && value=$(cat "$path") &&
-   test "${#value}" -le 190 && test "$(printf '%s\n' "$value" | wc -l)" = 1 &&
-   printf '%s\n' "$value" | grep -Eq '^conn=(unavailable|blocked:[a-z0-9-]+|(ok|prot-timeout|pulse-timeout|restore-timeout|act-fail|verify-fail) pre=[01]{2}:[0-9a-f]{2} pulse=[01]{2} mid=[0-9a-f]{5}:[0-9a-f]{5} act=[01]{2}:[0-9a-f]{2}:[0-9a-f]{5}:[0-9a-f]{5} post=[01]{2}:[0-9a-f]{2} bus=[0-9a-f]{5}:[0-9a-f]{5}~[0-9a-f]{5}:[0-9a-f]{5} rst=[01]:[01] v18=(off|on|unknown):(off|on|unknown))$'; then
-    state=$value
-fi
-body="$body $state"

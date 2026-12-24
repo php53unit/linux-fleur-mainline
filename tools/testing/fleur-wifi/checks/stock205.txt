@@ -1,1 +1,0 @@
-V205_WAIT hif=0x67b90 rx=0x67bb0 main=0x67b50 oid=0x67b70 bit=2
