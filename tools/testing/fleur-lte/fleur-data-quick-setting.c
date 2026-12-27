@@ -32,6 +32,7 @@ render_data (FleurData *self)
   g_autoptr (GVariant) slot = owner ? g_dbus_proxy_get_cached_property (self->modem, "PrimarySimSlot") : NULL;
   g_autoptr (GVariant) state = owner ? g_dbus_proxy_get_cached_property (self->modem, "State") : NULL;
   g_autoptr (GVariant) bearers = owner ? g_dbus_proxy_get_cached_property (self->modem, "Bearers") : NULL;
+  g_autoptr (GVariant) restoring = owner ? g_dbus_proxy_get_cached_property (self->modem, "FleurRestoringData") : NULL;
   gboolean ready = plugin && g_variant_is_of_type (plugin, G_VARIANT_TYPE_STRING) &&
     g_str_equal (g_variant_get_string (plugin, NULL), "fleur-ccci") &&
     slot && g_variant_is_of_type (slot, G_VARIANT_TYPE_UINT32) &&
@@ -40,14 +41,17 @@ render_data (FleurData *self)
   guint current = ready ? g_variant_get_uint32 (slot) : 0;
   gboolean on = ready && g_variant_get_int32 (state) == 11 && g_variant_n_children (bearers) > 0;
 
-  if (self->slot != current)
+  gboolean pending = ready && !on && restoring &&
+    g_variant_is_of_type (restoring, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean (restoring);
+
+  if (self->slot != current || pending)
     self->message = NULL;
   self->slot = current;
   g_object_set (self->icon, "icon-name", on ? "mobile-data-symbolic" : "mobile-data-disabled-symbolic", NULL);
-  phosh_status_icon_set_info (self->icon, self->busy ? "Ожидание…" :
+  phosh_status_icon_set_info (self->icon, pending ? "Подключение…" : self->busy ? "Ожидание…" :
                               self->message ? self->message : on ? "Модем вкл" : "Модем выкл");
   phosh_quick_setting_set_active (PHOSH_QUICK_SETTING (self), on);
-  gtk_widget_set_sensitive (GTK_WIDGET (self), !self->busy && (current == 1 || current == 2));
+  gtk_widget_set_sensitive (GTK_WIDGET (self), !self->busy && !pending && (current == 1 || current == 2));
 }
 
 static gboolean

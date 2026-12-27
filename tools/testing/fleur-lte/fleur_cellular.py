@@ -27,6 +27,7 @@ LTE = 1 << 14
 UTRAN = {"2": 1 << 5, "4": 1 << 6, "5": 1 << 7, "6": 1 << 8}
 MEGAFON = {"25002", "мегафон", "megafon"}
 _MANUAL = b"\0fleur-phosh-data-sim"
+_RESTORE = b"\0fleur-restore-data-sim"
 
 
 def supports_data(slot, technology, operator):
@@ -50,17 +51,33 @@ def manual_request(slot):
         yield
 
 
-def consume_request(slot):
-    # На системной шине Connect приходит от NetworkManager даже при автозапуске.
-    # Проверяем владельца отметки. Второй запрос без нового нажатия не проходит.
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        client.setblocking(False)
-        try:
-            client.connect(_MANUAL + str(slot).encode("ascii"))
-            _, uid, _ = struct.unpack("iII", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-            return uid == pwd.getpwnam("phosh").pw_uid
-        except (OSError, KeyError):
-            return False
+@contextmanager
+def restore_request(slot):
+    # Восстановление разрешает только root после проверки сохранённого выбора.
+    require(slot in APNS and os.geteuid() == 0, "invalid restore request")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as marker:
+        marker.bind(_RESTORE + str(slot).encode("ascii"))
+        marker.listen(0)
+        yield
+
+
+def consume_request(slot, *, manual_only=False):
+    # NM всегда вызывает Connect сам. Разрешаем только живую отметку
+    # нажатия Phosh либо однократного восстановления от root.
+    for prefix, allowed in ((_MANUAL, "phosh"), (_RESTORE, "root")):
+        if manual_only and prefix == _RESTORE:
+            continue
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.setblocking(False)
+            try:
+                client.connect(prefix + str(slot).encode("ascii"))
+                _, uid, _ = struct.unpack("iII", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+                expected = 0 if allowed == "root" else pwd.getpwnam("phosh").pw_uid
+                if uid == expected:
+                    return True
+            except (OSError, KeyError):
+                pass
+    return False
 
 
 class Unavailable(Exception):
@@ -156,6 +173,7 @@ class Radio:
         self.data_port = None
         self.resume = None
         self.desynced = False
+        self._last_ps_check = None
 
     @property
     def owns_context(self):
@@ -183,6 +201,16 @@ class Radio:
                 raise
             return []
         return rows[0] if len(rows) == 1 else []
+
+    def voice_command(self, command):
+        require(not self.desynced, "AT desynchronized")
+        try:
+            return self.modem.confirmed_voice_command(command)
+        except ATError as exc:
+            # После тайм-аута ответ вызова нельзя относить к следующей команде.
+            if not str(exc).startswith("модем отклонил "):
+                self.desynced = True
+            raise
 
     def active_cids(self, *, fresh=False):
         rows = self.send("AT+CGACT?", fresh=fresh)
@@ -248,10 +276,23 @@ class Radio:
             registration = self.read("AT+CGREG?")
         reg = int(registration[1]) if len(registration) > 1 and registration[1] in tuple("012345") else 4
         attachable = False
-        if (sim and not self.owns_context and attached is False and reg in (0, 1, 3)
+        # Только явно полученный CGREG: <n>,4 допускает проверку домашней
+        # голосовой сети. Пустой ответ и ERROR тоже дают reg=4 в ModemManager.
+        diagnostic = None
+        if (sim and not self.owns_context and attached is False
                 and supports_attach(self.slot, utran, operator)):
-            voice = self.read("AT+CREG?")
-            attachable = len(voice) >= 2 and voice[1] == "1"
+            unknown = (reg == 4 and len(registration) >= 2
+                       and registration[0] in ("0", "1", "2") and registration[1] == "4")
+            if reg in (0, 1, 3) or unknown:
+                voice = self.read("AT+CREG?")
+                attachable = (len(voice) >= 2 and voice[0] in ("0", "1", "2")
+                              and voice[1] == "1")
+            if reg == 4:
+                diagnostic = ("unreadable" if not unknown else
+                              "unknown-home" if attachable else "unknown-no-home")
+        if diagnostic and diagnostic != self._last_ps_check:
+            print("CCCI: SIM2 PS", diagnostic, flush=True)
+        self._last_ps_check = diagnostic
         lte = act == "7"
         csq = self.read("AT+CSQ")
         rssi = int(csq[0]) if csq and csq[0].isdigit() else 99
@@ -352,7 +393,7 @@ class Radio:
                 self.send("AT+CMEE=" + mode[0][0])
                 require(self.send("AT+CMEE?") == mode, "CMEE restore not confirmed")
 
-    def allow_data(self, *, before_attach=False):
+    def allow_data(self, *, before_attach=None):
         if before_attach:
             # Проверяем заново и после возврата с AT-канала другой карты при 4117.
             self.require_inactive()
@@ -360,6 +401,8 @@ class Radio:
             state = self.snapshot()
             require(state.slot == 2 and (state.attachable or state.home_data),
                     "home network changed before data permission")
+            # Повтор после 4117 тоже не должен расширять разрешение на ходу.
+            require(state.reg != 4 or before_attach.reg == 4, "packet status changed")
         self._send_numeric("AT+EDALLOW=1")
 
     def wait_for_attach(self, previous_denial):
@@ -391,7 +434,7 @@ class Radio:
         active = self.active_cids()
         require(not active or (self.resume and self.slot == self.resume[0]
                                and active == {self.resume[1]} and now.home_data), "CID already in use")
-        require(consume_request(self.slot), "manual data request required")
+        require(consume_request(self.slot, manual_only=now.reg == 4), "manual data request required")
         resume, self.resume = self.resume, None
         if active:
             _, cid, expected = resume
@@ -399,7 +442,7 @@ class Radio:
             require(self.address(cid) == expected, "context changed before transfer")
             return self.take_existing(cid, expected)
         if now.attachable:
-            self.allow_data(before_attach=True)
+            self.allow_data(before_attach=now)
             self.wait_for_attach(previous_denial=now.reg == 3)
         self.check_apn(prepare=True)
         if not now.attachable:

@@ -152,6 +152,28 @@ class TestAT(unittest.TestCase):
             with self.assertRaisesRegex(client.ModemError, "тайм-аут"):
                 client.AT(99).confirmed_query("AT+CGACT?", "+CGACT:")
 
+    def test_voice_empty_reply_requires_own_echo(self):
+        with patch.object(client.os, "write", side_effect=lambda fd, b: len(b)), \
+                patch.object(client.os, "read", return_value=b"OK\r\nAT+CLCC\r\nOK\r\n"), \
+                patch.object(client.select, "select", return_value=([99], [], [])):
+            self.assertEqual(client.AT(99).confirmed_query("AT+CLCC", "+CLCC:"), [])
+        with patch.object(client.os, "write", side_effect=lambda fd, b: len(b)), \
+                patch.object(client.os, "read", return_value=b"OK\r\n"), \
+                patch.object(client.select, "select", side_effect=[([99], [], []), ([], [], [])]):
+            with self.assertRaisesRegex(client.ModemError, "тайм-аут"):
+                client.AT(99).confirmed_voice_command("AT+CHUP")
+        with patch.object(client.os, "write", side_effect=lambda fd, b: len(b)), \
+                patch.object(client.os, "read", return_value=b"AT+CHUP\r\nOK\r\n"), \
+                patch.object(client.select, "select", return_value=([99], [], [])):
+            self.assertEqual(client.AT(99).confirmed_voice_command("AT+CHUP"), [])
+        with self.assertRaises(ValueError):
+            client.AT(99).confirmed_voice_command("ATD123;AT+CFUN=0")
+        with patch.object(client.os, "write", side_effect=lambda fd, b: len(b)), \
+                patch.object(client.os, "read", return_value=b"ATD112;\r\nNO CARRIER\r\n"), \
+                patch.object(client.select, "select", return_value=([99], [], [])):
+            with self.assertRaisesRegex(client.ModemError, "отклонил голосовую"):
+                client.AT(99).confirmed_voice_command("ATD112;")
+
     def test_error_code_without_command_arguments(self):
         for reply, code in ((b"+CME ERROR: 57", 57), (b"+CMS ERROR: 500", 500),
                             (b"ERROR", None), (b"+CME ERROR: text", None)):

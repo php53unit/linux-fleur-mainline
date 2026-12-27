@@ -29,6 +29,7 @@ static const char *xml =
   "<property name='Plugin' type='s' access='read'/><property name='PrimarySimSlot' type='u' access='read'/>"
   "<property name='Sim' type='o' access='read'/>"
   "<property name='State' type='i' access='read'/><property name='SimSlots' type='ao' access='read'/>"
+  "<property name='FleurRestoringData' type='b' access='read'/>"
   "<property name='Bearers' type='ao' access='read'/>"
   "<method name='SetPrimarySimSlot'><arg type='u' direction='in'/></method></interface>"
   "<interface name='org.freedesktop.NetworkManager'><property name='WwanEnabled' type='b' access='read'/></interface>"
@@ -42,6 +43,7 @@ getprop (GDBusConnection *c, const gchar *sender, const gchar *path, const gchar
 {
   if (!strcmp (prop, "Plugin")) return g_variant_new_string ("fleur-ccci");
   if (!strcmp (prop, "PrimarySimSlot")) return g_variant_new_uint32 (slot);
+  if (!strcmp (prop, "FleurRestoringData")) return g_variant_new_boolean (FALSE);
   if (!strcmp (prop, "State")) return g_variant_new_int32 (8);
   if (!strcmp (prop, "WwanEnabled")) return g_variant_new_boolean (TRUE);
   if (!strcmp (prop, "Sim")) return g_variant_new_object_path (sim_paths[slot - 1]);
@@ -85,7 +87,7 @@ expect_data (FleurData *tile, const char *text, gboolean active)
   assert (gtk_widget_get_allocated_width (GTK_WIDGET (tile)) == 160);
   assert (!pango_layout_is_ellipsized (gtk_label_get_layout (GTK_LABEL (label))));
   assert (phosh_quick_setting_get_active (PHOSH_QUICK_SETTING (tile)) == active);
-  assert (gtk_widget_get_sensitive (GTK_WIDGET (tile)));
+  assert (gtk_widget_get_sensitive (GTK_WIDGET (tile)) == !g_str_equal (text, "Подключение…"));
 }
 
 static void
@@ -163,6 +165,12 @@ main (int argc, char **argv)
   gtk_widget_show (data_win);
   pump ();
   assert (data->slot == 1);
+  expect_data (data, "Модем выкл", FALSE);
+  emit_prop ("FleurRestoringData", g_variant_new_boolean (TRUE));
+  pump ();
+  expect_data (data, "Подключение…", FALSE);
+  emit_prop ("FleurRestoringData", g_variant_new_boolean (FALSE));
+  pump ();
   expect_data (data, "Модем выкл", FALSE);
   expect_label (tile, names[0]);
   emit_changed (sim_paths[0], SIM_IFACE, "OperatorName", g_variant_new_string ("   "));
@@ -269,9 +277,14 @@ main (int argc, char **argv)
   pump ();
   assert (calls == 1 + G_N_ELEMENTS (cases));
   expect_data (data, "Модем выкл", FALSE);
+  emit_prop ("FleurRestoringData", g_variant_new_boolean (TRUE));
+  pump ();
+  expect_data (data, "Подключение…", FALSE);
   emit_prop ("State", g_variant_new_int32 (11));
   pump ();
   expect_data (data, "Модем вкл", TRUE);
+  emit_prop ("FleurRestoringData", g_variant_new_boolean (FALSE));
+  pump ();
   g_signal_emit_by_name (data, "clicked");
   pump ();
   g_autofree char *record = NULL;

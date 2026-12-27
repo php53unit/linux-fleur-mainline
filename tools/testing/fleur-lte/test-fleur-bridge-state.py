@@ -28,6 +28,28 @@ class Pool:
 
 
 class BridgeTests(unittest.TestCase):
+    def test_data_restore_indicator(self):
+        key = "FleurRestoringData"
+        for slot in (1, 2):
+            radio = Mock()
+            radio.snapshot.return_value = State(True, True, slot=slot)
+            for wanted, other, pending in ((True, False, True), (False, False, False),
+                                           (True, True, False)):
+                target = s.Preference(True, 3 - slot if other else slot, wanted)
+                bus = Mock()
+                bridge = mm.Bridge(bus, radio, Pool(), restore=target)
+                self.assertEqual(bridge.values[mm.MODEM][mm.M][key].unpack(), pending)
+                with patch("builtins.print"):
+                    bridge.restore_synced("data")
+                self.assertFalse(bridge.values[mm.MODEM][mm.M][key].unpack())
+                if pending:
+                    self.assertEqual(bus.emit_signal.call_args.args[-1].unpack(),
+                                     (mm.M, {key: False}, []))
+            bridge = mm.Bridge(Mock(), radio, Pool(), restore=s.Preference(True, slot, True))
+            bridge.publish(State(True, True, 1, True, ip=("10.0.0.2", "10.0.0.1"),
+                                 slot=slot, cid=0, data_port="ccmni0"))
+            self.assertFalse(bridge.values[mm.MODEM][mm.M][key].unpack())
+
     def test_interface_tracks_owned_context_not_cid_index(self):
         for slot, cid, expected in ((1, 0, "ccmni0"), (1, 0, "ccmni9"),
                                     (2, 0, "ccmni5"), (2, 1, "ccmni2")):
@@ -221,17 +243,75 @@ class BridgeTests(unittest.TestCase):
                 bridge.submit(lambda: State(False), action="radio")
             self.assertEqual(store.load(), s.Preference(True, 1, True))
 
-    def test_no_automatic_data_even_after_previous_connection(self):
+    def test_restore_data_only_after_saved_connection(self):
         for slot in (1, 2):
-            bridge = mm.Bridge.__new__(mm.Bridge)
-            bridge.restore = s.Preference(True, slot, True).checked()
-            bridge.syncing = True
-            bridge.state = State(True, True, 1, True, lte=True, slot=slot)
+            target = s.Preference(True, slot, True)
+            store = Mock(load=Mock(return_value=target))
+            with patch.object(s, "profile_active", side_effect=[False, True]), \
+                 patch("fleur_data.check", return_value=0), \
+                 patch.object(s, "activate_data") as connect:
+                mm.restore_data(Mock(), store, target, lambda: False)
+                connect.assert_called_once()
+                self.assertEqual(connect.call_args.args[0], slot)
+                self.assertIs(connect.call_args.kwargs["gate"], mm.restore_request)
             with patch.object(s, "activate_data") as connect:
-                bridge.restore_synced(False)
-                self.assertIsNone(bridge.restore)
-                self.assertFalse(bridge.syncing)
+                mm.restore_data(Mock(), store, s.Preference(True, slot, False), lambda: False)
                 connect.assert_not_called()
+
+    def test_restore_data_refuses_changed_state_or_wrong_sim(self):
+        target = s.Preference(True, 1, True)
+        store = Mock(load=Mock(return_value=s.Preference(True, 2, False)))
+        with patch.object(s, "activate_data") as connect:
+            with self.assertRaises(mm.Unavailable):
+                mm.restore_data(Mock(), store, target, lambda: False)
+            connect.assert_not_called()
+        store.load.return_value = target
+        with patch.object(s, "profile_active", return_value=False), \
+             patch("fleur_data.check", return_value=2), \
+             patch.object(s, "activate_data") as connect:
+            with self.assertRaises(mm.Unavailable):
+                mm.restore_data(Mock(), store, target, lambda: False)
+            connect.assert_not_called()
+
+    def test_late_home_registration(self):
+        target = s.Preference(True, 2, True)
+        store = Mock(load=Mock(return_value=target))
+        for elapsed in (117, 179, 180, 181):
+            with patch.object(s, "profile_active", side_effect=[False, False, True]), \
+                 patch("fleur_data.check", side_effect=[4, 0]), \
+                 patch.object(mm.time, "monotonic", side_effect=[0, 0, elapsed, elapsed]), \
+                 patch.object(mm.time, "sleep"), patch.object(s, "activate_data") as connect:
+                if elapsed >= 180:
+                    with self.assertRaises(mm.Unavailable):
+                        mm.restore_data(Mock(), store, target, lambda: False)
+                    connect.assert_not_called()
+                else:
+                    mm.restore_data(Mock(), store, target, lambda: False)
+                    connect.assert_called_once()
+                    self.assertEqual(connect.call_args.args[0], 2)
+
+    def test_cancel_during_late_registration(self):
+        target = s.Preference(True, 2, True)
+        for new in (s.Preference(True, 2, False), s.Preference(True, 1, False)):
+            store = Mock(load=Mock(side_effect=[target, new]))
+            with patch.object(s, "profile_active", return_value=False), \
+                 patch("fleur_data.check", return_value=4), patch.object(mm.time, "sleep"), \
+                 patch.object(mm.time, "monotonic", side_effect=[0, 0, 117]), \
+                 patch.object(s, "activate_data") as connect:
+                with self.assertRaises(mm.Unavailable):
+                    mm.restore_data(Mock(), store, target, lambda: False)
+                connect.assert_not_called()
+
+    def test_restore_data_waits_for_packet_registration(self):
+        target = s.Preference(True, 1, True)
+        store = Mock(load=Mock(return_value=target))
+        with patch.object(s, "profile_active", side_effect=[False, False, True]), \
+             patch("fleur_data.check", side_effect=[4, 0, 0]), \
+             patch.object(mm.time, "sleep") as sleep, \
+             patch.object(s, "activate_data") as connect:
+            mm.restore_data(Mock(), store, target, lambda: False)
+            sleep.assert_called_once_with(2)
+            connect.assert_called_once()
 
 
 if __name__ == "__main__":

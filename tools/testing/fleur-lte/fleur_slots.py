@@ -144,7 +144,7 @@ class SlotRadio(Radio):
             self.check_idle()
             self.send("AT+EDALLOW=0", 8)
 
-    def allow_data(self, *, before_attach=False):
+    def allow_data(self, *, before_attach=None):
         if before_attach:
             require(self.idle() and not self.owns_context, "disconnect mobile data first")
         try:

@@ -109,6 +109,20 @@ class Tests(unittest.TestCase):
             self.assertEqual(data.run(bus, "on", 2), 0)
             activate.assert_called_once()
 
+    def test_ps_unknown_manual_only_after_confirmed_home_voice(self):
+        bus = MockBus(slot=2, reg=4, utran=32)
+        with patch.object(data, "activate_data") as activate:
+            for voice in (False, True):
+                bus.state = State(True, True, 4, False, "25002", slot=2, utran=32, attachable=voice)
+                self.assertEqual(data.check(bus, 2, True), 4)
+                self.assertEqual(data.run(bus, "check", 2), 0 if voice else 4)
+            activate.assert_not_called()
+            self.assertEqual(data.run(bus, "on", 2), 0)
+            wanted = activate.call_args.args[1]
+            self.assertTrue(wanted())
+            bus.state = State(True, True, 4, False, "25002", slot=2, utran=32)
+            self.assertFalse(wanted())
+
     def test_reject_without_profile_activation(self):
         with patch.object(data, "activate_data") as on:
             self.assertEqual(data.run(MockBus(slot=2, reg=5, lte=True), "on", 2), 4)

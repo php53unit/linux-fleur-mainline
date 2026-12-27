@@ -159,7 +159,7 @@ def cancel_preparing(slot, can_cancel):
         return
 
 
-def activate_data(slot, still_wanted, *, can_cancel=None):
+def activate_data(slot, still_wanted, *, can_cancel=None, gate=None):
     uuid = PROFILE_IDS[slot]
     apn = APNS[slot]
     require(not profile_active(slot) and still_wanted(), "connection state changed")
@@ -177,7 +177,7 @@ def activate_data(slot, still_wanted, *, can_cancel=None):
             "unexpected connection profile")
     require(not profile_active(slot) and still_wanted(), "connection state changed")
     try:
-        with manual_request(slot):
+        with (manual_request if gate is None else gate)(slot):
             nm("connection", "up", "uuid", uuid, "ifname", PORT)
     except (TimeoutError, subprocess.TimeoutExpired) as exc:
         if can_cancel is not None:

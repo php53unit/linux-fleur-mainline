@@ -13,11 +13,13 @@ import time
 
 from gi.repository import Gio, GLib
 
-from fleur_cellular import ATError, APNS, DATA_PORTS, DEV, PORT, Unavailable, at, open_port, running
+from fleur_cellular import (ATError, APNS, DATA_PORTS, DEV, PORT, Unavailable,
+                            at, open_port, restore_request, running)
 from fleur_slots import SlotRadio
 from fleur_sms import DATABASE, Receiver
 import fleur_sms_send as outgoing
 import fleur_state as prefs
+from fleur_voice import VoiceBook, VoiceError, dial_command, dtmf_command
 
 MM = "org.freedesktop.ModemManager1"
 NM = "org.freedesktop.NetworkManager"
@@ -26,13 +28,15 @@ MODEM, BEARER = ROOT + "/Modem/0", ROOT + "/Bearer/0"
 SIMS = (ROOT + "/SIM/0", ROOT + "/SIM/1")
 M, G, S = MM + ".Modem", MM + ".Modem.Modem3gpp", MM + ".Modem.Simple"
 B, I = MM + ".Bearer", MM + ".Sim"
+MV, C = MM + ".Modem.Voice", MM + ".Call"
+CALL_ROOT = ROOT + "/Call"
 OM, PROP = "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Properties"
 V = GLib.Variant
 
 # Минимальный контракт libmm-glib 1.24. Идентификаторы абонента не запрашиваем.
 PROPERTIES = {
     MM: "Version:s",
-    M: ("Sim:o SimSlots:ao PrimarySimSlot:u Bearers:ao SupportedCapabilities:au "
+    M: ("Sim:o SimSlots:ao PrimarySimSlot:u FleurRestoringData:b Bearers:ao SupportedCapabilities:au "
         "CurrentCapabilities:u MaxBearers:u MaxActiveBearers:u MaxActiveMultiplexedBearers:u "
         "Manufacturer:s Model:s Revision:s DeviceIdentifier:s Device:s Physdev:s Drivers:as "
         "Plugin:s PrimaryPort:s Ports:a(su) UnlockRequired:u UnlockRetries:a{uu} "
@@ -42,18 +46,25 @@ PROPERTIES = {
     I: "Active:b OperatorName:s SimType:u PreferredNetworks:a(su)",
     B: ("Interface:s Connected:b Suspended:b Ip4Config:a{sv} Ip6Config:a{sv} "
         "IpTimeout:u BearerType:u Properties:a{sv}"),
+    MV: "Calls:ao EmergencyOnly:b",
+    C: "State:i StateReason:i Direction:i Number:s Multiparty:b AudioPort:s AudioFormat:a{sv}",
 }
 METHODS = {
     OM: {"GetManagedObjects": ("", "a{oa{sa{sv}}}")},
     M: {"Enable": ("b", ""), "SetPowerState": ("u", ""), "ListBearers": ("", "ao"),
         "SetPrimarySimSlot": ("u", "")},
     S: {"Connect": ("a{sv}", "o"), "Disconnect": ("o", ""), "GetStatus": ("", "a{sv}")},
+    MV: {"ListCalls": ("", "ao"), "CreateCall": ("a{sv}", "o"),
+         "DeleteCall": ("o", ""), "CallWaitingQuery": ("", "b"),
+         "HangupAll": ("", "")},
+    C: {"Start": ("", ""), "Accept": ("", ""), "Hangup": ("", ""),
+        "SendDtmf": ("s", "")},
 }
 TYPES = {iface: dict(word.split(":") for word in props.split())
          for iface, props in PROPERTIES.items()}
 
 
-def properties(state):
+def properties(state, voice=None, restore=None):
     ip = {"method": V("u", 0)}
     if state.ip:
         source, dns = state.ip
@@ -67,6 +78,9 @@ def properties(state):
         ROOT: {MM: {"Version": "1.24.0-fleur"}, OM: {}},
         MODEM: {
             M: dict(Sim=slots[state.slot - 1], SimSlots=slots,
+                    # Только восстановление выбранной SIM, до появления реального сеанса.
+                    FleurRestoringData=bool(restore and restore.radio and restore.data and
+                                            restore.slot == state.slot and not state.ip),
                     PrimarySimSlot=state.slot, Bearers=[BEARER] if state.ip else [],
                     SupportedCapabilities=[12], CurrentCapabilities=12, MaxBearers=1,
                     MaxActiveBearers=1, MaxActiveMultiplexedBearers=0,
@@ -94,6 +108,12 @@ def properties(state):
                          BearerType=1, Properties={"apn": V("s", APNS[state.slot]), "ip-type": V("u", 1),
                                                   "allow-roaming": V("b", False)})}
     }
+    if voice is not None:
+        obj[MODEM][MV] = {"Calls": list(voice.calls), "EmergencyOnly": False}
+        for path, call in voice.calls.items():
+            obj[path] = {C: dict(State=call.state, StateReason=call.reason,
+                                 Direction=call.direction, Number=call.number,
+                                 Multiparty=call.multiparty, AudioPort="", AudioFormat={})}
     return {p: {i: {k: V(TYPES[i][k], v) for k, v in props.items()}
                 for i, props in interfaces.items()} for p, interfaces in obj.items()}
 
@@ -114,6 +134,12 @@ def interface(name):
     if name == OM:
         xml.append('<signal name="InterfacesAdded"><arg type="o"/><arg type="a{sa{sv}}"/></signal>'
                    '<signal name="InterfacesRemoved"><arg type="o"/><arg type="as"/></signal>')
+    if name == MV:
+        xml.append('<signal name="CallAdded"><arg type="o"/></signal>'
+                   '<signal name="CallDeleted"><arg type="o"/></signal>')
+    if name == C:
+        xml.append('<signal name="StateChanged"><arg type="i"/><arg type="i"/>'
+                   '<arg type="u"/></signal>')
     xml.append("</interface></node>")
     return Gio.DBusNodeInfo.new_for_xml("".join(xml)).interfaces[0]
 
@@ -133,8 +159,42 @@ def initial_snapshot(radio):
     return radio.snapshot()
 
 
+def restore_data(bus, store, target, cancelled):
+    if not target.data:
+        return
+    from fleur_data import can_cancel, check
+
+    # При холодном запуске поиск домашней сети на SIM 2 занимал
+    # 77 с после старта CCCI. Ждём регистрацию, активация только одна.
+    deadline = time.monotonic() + 180
+
+    def wanted():
+        return not cancelled() and store.load() == target and check(bus, target.slot, True) == 0
+
+    while time.monotonic() < deadline:
+        if cancelled() or store.load() != target:
+            raise Unavailable("cellular preference changed")
+        if prefs.profile_active(target.slot):
+            return
+        status = check(bus, target.slot, True)
+        if status == 0:
+            if time.monotonic() >= deadline:
+                raise Unavailable("packet network not ready")
+            break
+        if status in (2, 5):
+            raise Unavailable("cellular restore refused")
+        time.sleep(2)
+    else:
+        raise Unavailable("packet network not ready")
+    prefs.activate_data(target.slot, wanted, gate=restore_request,
+                        can_cancel=lambda: can_cancel(bus))
+    if not prefs.profile_active(target.slot):
+        raise Unavailable("data restore not confirmed")
+
+
 class Bridge:
-    def __init__(self, bus, radio, pool, is_ready=running, store=None, restore=None):
+    def __init__(self, bus, radio, pool, is_ready=running, store=None, restore=None,
+                 voice=None, call_waiting=False):
         self.bus, self.radio, self.pool = bus, radio, pool
         self.is_ready = is_ready
         self.store = store
@@ -142,7 +202,9 @@ class Bridge:
         self.restore = restore
         self.syncing = bool(restore)
         self.state = initial_snapshot(radio)
-        self.values = properties(self.state)
+        self.voice = voice
+        self.call_waiting = call_waiting
+        self.values = properties(self.state, voice, self.restore)
         self.busy = False
         self.polling = False
         self.pending = []
@@ -152,23 +214,40 @@ class Bridge:
         self.loop = GLib.MainLoop()
         self.sender = None
         self.interfaces = {}
+        self.registrations = {}
         for path, interfaces in self.values.items():
             for iface in interfaces:
                 spec = self.interfaces[iface] = interface(iface)
-                bus.register_object(path, spec, self.call, self.get, None)
+                self.registrations[path] = bus.register_object(
+                    path, spec, self.call, self.get, None)
 
     def get(self, conn, sender, path, iface, name):
         return self.values[path][iface][name]
 
     def publish(self, state):
         before, previous = self.state, self.values
-        self.state, self.values = state, properties(state)
+        self.state, self.values = state, properties(state, self.voice, self.restore)
         for path, interfaces in self.values.items():
             for name, props in interfaces.items():
-                delta = {k: v for k, v in props.items() if v != previous[path][name][k]}
+                if path not in previous or name not in previous[path]:
+                    if name not in self.interfaces:
+                        self.interfaces[name] = interface(name)
+                    self.registrations[path] = self.bus.register_object(
+                        path, self.interfaces[name], self.call, self.get, None)
+                    # Корневой ObjectManager перечисляет модемы, не Call.
+                    if name != C:
+                        self.bus.emit_signal(None, ROOT, OM, "InterfacesAdded",
+                                             V("(oa{sa{sv}})", (path, {name: props})))
+                    continue
+                delta = {k: v for k, v in props.items() if v != previous[path][name].get(k)}
                 if delta:
                     self.bus.emit_signal(None, path, PROP, "PropertiesChanged",
                                          V("(sa{sv}as)", (name, delta, [])))
+        for path in previous.keys() - self.values.keys():
+            if path != ROOT and path != BEARER and path not in SIMS and not path.startswith(CALL_ROOT + "/"):
+                self.bus.emit_signal(None, ROOT, OM, "InterfacesRemoved",
+                                     V("(oas)", (path, list(previous[path]))))
+            self.bus.unregister_object(self.registrations.pop(path))
         if before.number != state.number:
             self.bus.emit_signal(None, MODEM, M, "StateChanged",
                                  V("(iiu)", (before.number, state.number, 0)))
@@ -198,9 +277,149 @@ class Bridge:
         except (GLib.Error, OSError, subprocess.TimeoutExpired, KeyError):
             return False
 
+    def voice_events(self, events):
+        self.publish(self.state)
+        for event in events:
+            kind, call, *change = event
+            if kind == "added":
+                self.bus.emit_signal(None, MODEM, MV, "CallAdded", V("(o)", (call.path,)))
+            elif kind == "deleted":
+                self.bus.emit_signal(None, MODEM, MV, "CallDeleted", V("(o)", (call.path,)))
+            else:
+                old, new, reason = change
+                self.bus.emit_signal(None, call.path, C, "StateChanged",
+                                     V("(iiu)", (old, new, reason)))
+
+    def voice_call(self, sender, path, iface, method, params, inv):
+        if self.voice is None:
+            return inv.return_dbus_error(MM + ".Error.Core.Unsupported", "Voice unavailable")
+        if iface == MV and method == "ListCalls":
+            return inv.return_value(V("(ao)", (list(self.voice.calls),)))
+        if iface == MV and method == "CallWaitingQuery":
+            return inv.return_value(V("(b)", (self.call_waiting,)))
+        if not self.slot_authorized(sender):
+            return inv.return_dbus_error(MM + ".Error.Core.Unauthorized", "Active Phosh required")
+        args = params.unpack()
+        if self.busy:
+            # Фоновый CLCC должен закончиться до команды вызова. Повторно её не отправляем.
+            if self.polling and not self.pending:
+                self.pending.append((None, (self.bus, sender, path, iface, method, params, inv)))
+                return
+            return inv.return_dbus_error(MM + ".Error.Core.InProgress", "CCCI busy")
+        if iface == MV and method == "CreateCall":
+            if not self.state.power or not self.state.sim:
+                return inv.return_dbus_error(MM + ".Error.Core.WrongState", "SIM not ready")
+            try:
+                number = args[0].get("number")
+                if isinstance(number, V):
+                    number = number.unpack()
+                call = self.voice.create(number)
+            except (VoiceError, TypeError, AttributeError):
+                return inv.return_dbus_error(MM + ".Error.Core.InvalidArgs", "Invalid call")
+            self.voice_events([("added", call)])
+            return inv.return_value(V("(o)", (call.path,)))
+        if iface == MV and method == "DeleteCall":
+            target = self.voice.calls.get(args[0])
+            if target is None:
+                return inv.return_dbus_error(MM + ".Error.Core.NotFound", "Unknown call")
+            if target.state == 7 or (target.index is None and target.state == 0):
+                del self.voice.calls[target.path]
+                self.publish(self.state)
+                self.bus.emit_signal(None, MODEM, MV, "CallDeleted", V("(o)", (target.path,)))
+                return inv.return_value(V("()", ()))
+            return self.voice_action("AT+CHUP", inv, delete=target.path)
+        if iface == MV and method == "HangupAll":
+            if not any(call.state != 7 for call in self.voice.calls.values()):
+                return inv.return_value(V("()", ()))
+            return self.voice_action("AT+CHUP", inv)
+        if iface == C and path in self.voice.calls:
+            call = self.voice.calls[path]
+            try:
+                if method == "Start" and call.direction == 2 and call.state == 0:
+                    return self.voice_action(dial_command(call.number), inv, start=path)
+                if method == "Accept" and call.direction == 1 and call.state in (3, 6):
+                    return self.voice_action("ATA", inv)
+                if method == "Hangup" and call.state != 7:
+                    return self.voice_action("AT+CHUP", inv)
+                if method == "SendDtmf" and call.state == 4:
+                    return self.voice_action(dtmf_command(args[0]), inv)
+            except VoiceError:
+                return inv.return_dbus_error(MM + ".Error.Core.InvalidArgs", "Invalid voice argument")
+        return inv.return_dbus_error(MM + ".Error.Core.WrongState", "Call not ready")
+
+    def voice_action(self, command, inv, *, start=None, delete=None):
+        self.busy = True
+        phase = "command"
+
+        def worker():
+            nonlocal phase
+            if not self.is_ready():
+                raise Unavailable("MD1 not ready")
+            self.radio.voice_command(command)
+            phase = "clcc"
+            return self.radio.send("AT+CLCC", fresh=True)
+
+        def finish(future):
+            self.busy = False
+            try:
+                rows = future.result()
+                if start:
+                    self.voice_events([self.voice.started(start)])
+                self.voice_events(self.voice.reconcile(rows))
+                if delete:
+                    target = self.voice.calls.get(delete)
+                    if target and target.state == 7:
+                        self.voice.remove(delete)
+                        self.publish(self.state)
+                        self.bus.emit_signal(None, MODEM, MV, "CallDeleted", V("(o)", (delete,)))
+                inv.return_value(V("()", ()))
+            except Exception as exc:
+                # Ни команда с номером, ни номер абонента не попадают в журнал.
+                message = str(exc)
+                reason = ("rejected" if message.startswith("модем отклонил ") else
+                          "timeout" if message.startswith("тайм-аут") else "protocol")
+                print("CCCI voice:", phase, reason, "code=", getattr(exc, "code", None),
+                      "desynced=", self.radio.desynced, flush=True)
+                inv.return_dbus_error(MM + ".Error.Core.Failed", "Voice command failed")
+                if self.radio.desynced:
+                    self.stop()
+            return False
+
+        self.pool.submit(worker).add_done_callback(lambda future: GLib.idle_add(finish, future))
+
+    def voice_poll(self):
+        if self.done or self.voice is None:
+            return False
+        if self.busy or not self.state.power or not self.state.sim:
+            return True
+        self.busy = True
+        self.polling = True
+
+        def finish(future):
+            self.busy = self.polling = False
+            try:
+                self.voice_events(self.voice.reconcile(future.result()))
+            except Exception as exc:
+                print("CCCI voice poll:", type(exc).__name__, flush=True)
+                if self.radio.desynced:
+                    self.stop()
+            while self.pending and not self.busy:
+                _, request = self.pending.pop(0)
+                if self.done:
+                    request[-1].return_dbus_error(MM + ".Error.Core.Failed", "CCCI unavailable")
+                else:
+                    self.call(*request)
+            return False
+
+        self.pool.submit(lambda: self.radio.send("AT+CLCC", fresh=True)).add_done_callback(
+            lambda future: GLib.idle_add(finish, future))
+        return True
+
     def call(self, conn, sender, path, iface, method, params, inv):
         if iface == OM and method == "GetManagedObjects":
             return inv.return_value(V("(a{oa{sa{sv}}})", ({MODEM: self.values[MODEM]},)))
+        if iface in (MV, C):
+            return self.voice_call(sender, path, iface, method, params, inv)
         if iface == M and method == "ListBearers":
             return inv.return_value(V("(ao)", ([BEARER] if self.state.ip else [],)))
         if iface == S and method == "GetStatus":
@@ -214,6 +433,17 @@ class Bridge:
         if not select_slot and not self.is_nm(sender):
             return inv.return_dbus_error(MM + ".Error.Core.Unauthorized", "NetworkManager only")
         args = params.unpack()
+        if self.voice and any(c.state != 7 for c in self.voice.calls.values()):
+            if select_slot or (iface == M and method in ("Enable", "SetPowerState")
+                               and (args[0] is False or args[0] == 2)):
+                return inv.return_dbus_error(MM + ".Error.Core.InProgress", "Call in progress")
+        # Явное выключение радио или выбор SIM отменяет запуск сохранённых данных.
+        if self.syncing and (select_slot or
+                             (iface == M and method == "Enable" and not args[0]) or
+                             (iface == M and method == "SetPowerState" and args[0] == 2)):
+            self.restore = None
+            self.syncing = False
+            self.publish(self.state)
         shutdown = None
         if iface == M and ((method == "Enable" and not args[0]) or
                            (method == "SetPowerState" and args[0] == 2)):
@@ -306,23 +536,28 @@ class Bridge:
         target = self.restore
 
         def work():
+            phase = "WWAN"
             try:
                 if self.store.load() != target:
                     raise Unavailable("preferences changed")
                 prefs.sync_wwan(target)
-                error = False
+                phase = "data"
+                restore_data(self.bus, self.store, target,
+                             lambda: self.done or self.restore is not target)
+                error = None
             except Exception:
-                error = True
+                error = phase
             GLib.idle_add(self.restore_synced, error)
 
         threading.Thread(target=work, daemon=True).start()
 
     def restore_synced(self, error):
-        # Восстанавливаем выбор радио и SIM. Данные запускаются только по нажатию.
+        # После загрузки восстанавливаем только сохранённое подтверждённое подключение.
         self.syncing = False
         self.restore = None
+        self.publish(self.state)
         if error:
-            print("Не удалось восстановить состояние WWAN", flush=True)
+            print("Не удалось восстановить состояние " + error, flush=True)
         return False
 
     def poll(self):
@@ -372,6 +607,8 @@ class Bridge:
             self.sender.start()
             self.poll()
         GLib.timeout_add_seconds(15, self.poll)
+        if self.voice is not None:
+            GLib.timeout_add_seconds(2, self.voice_poll)
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.stop)
         try:
             self.loop.run()
@@ -425,8 +662,19 @@ def main():
         prepare_handoff(radio)
         prepare_handoff(radio, Path("/run/fleur-ccci-resume-cid0"), 0)
         prepare_handoff(radio, Path("/run/fleur-ccci-resume-sim1-cid0"), 0, slot=1)
+        voice = None
+        waiting = False
+        try:
+            radio.send("AT+CLCC", fresh=True)
+            voice = VoiceBook(CALL_ROOT)
+            waiting = radio.send("AT+CCWA?", fresh=True) == [["1"]]
+        except (ATError, Unavailable):
+            if radio.desynced:
+                raise
+            print("CCCI: voice capability unavailable", flush=True)
         with ThreadPoolExecutor(max_workers=1) as pool:
-            bridge = Bridge(Gio.bus_get_sync(Gio.BusType.SYSTEM), radio, pool, store=store, restore=target)
+            bridge = Bridge(Gio.bus_get_sync(Gio.BusType.SYSTEM), radio, pool,
+                            store=store, restore=target, voice=voice, call_waiting=waiting)
             bridge.run()
     finally:
         os.close(fd)

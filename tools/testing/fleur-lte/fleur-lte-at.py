@@ -32,9 +32,18 @@ class AT:
         return self._exchange(command, prefix, timeout)
 
     def confirmed_query(self, command, prefix, timeout=4):
-        if command not in ("AT+ESUO?", "AT+CGACT?"):
+        if command not in ("AT+ESUO?", "AT+CGACT?", "AT+CLCC", "AT+CCWA?"):
             raise ValueError("unexpected disconnect query")
-        return self._exchange(command, prefix, timeout, fresh=True)
+        return self._exchange(command, prefix, timeout, fresh=True,
+                              allow_empty=command in ("AT+CLCC", "AT+CCWA?"))
+
+    def confirmed_voice_command(self, command, timeout=15):
+        # Номер уже проверен вызывающим кодом. Эхо отделяет ответ от позднего OK.
+        if command not in ("ATA", "AT+CHUP") and not re.fullmatch(
+                r"ATD\+?[0-9]{1,20};|AT\+VTS=[0-9A-D*#]", command):
+            raise ValueError("unexpected voice command")
+        return self._exchange(command, "\0", timeout, fresh=True, allow_empty=True,
+                              voice=True)
 
     def pdn_interface(self, cid):
         if type(cid) is not int or cid not in (0, 1):
@@ -52,7 +61,8 @@ class AT:
             raise ValueError("unconfirmed EPDN interface")
         return int(info[5]), [fields(line) for line in rows]
 
-    def _exchange(self, command, prefix, timeout, *, framed=False, fresh=False):
+    def _exchange(self, command, prefix, timeout, *, framed=False, fresh=False,
+                  allow_empty=False, voice=False):
         # AT-порт возвращает строки частями, включая незапрошенные события.
         data = memoryview((command + "\r").encode("ascii"))
         deadline = time.monotonic() + timeout
@@ -91,7 +101,7 @@ class AT:
                     if framed and line.startswith(("+EPDN:", "+EAPNINFO:", "+CGACT:")):
                         if not echoed or not line.startswith(prefix):
                             raise ModemError("нарушен порядок ответа EPDN")
-                    if line == "OK" and (not echoed or not lines):
+                    if line == "OK" and (not echoed or (not lines and not allow_empty)):
                         raise ModemError("неожиданный OK до данных запроса")
                 if line == "OK":
                     return lines
@@ -101,6 +111,8 @@ class AT:
                     code = int(match.group(2)) if match else None
                     family = match.group(1) if match else None
                     raise ModemError("модем отклонил " + command.split("=")[0], code, family)
+                if voice and line in ("NO CARRIER", "BUSY", "NO ANSWER", "NO DIALTONE"):
+                    raise ModemError("модем отклонил голосовую команду")
                 if line.startswith(prefix):
                     lines.append(line[len(prefix):].strip())
                     if framed and prefix == "+EAPNINFO:":

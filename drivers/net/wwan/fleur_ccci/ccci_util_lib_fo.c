@@ -292,7 +292,7 @@ unsigned int is_cdma2000_enable(int md_id)
 	return (ubin_md_support_id_to_rat(mdtype) & MD_CAP_CDMA2000);
 }
 
-static int find_ccci_tag_inf(char *name, char *buf, unsigned int size)
+static int read_ccci_tag(const char *name, void *buf, unsigned int size, bool exact)
 {
 	union {
 		struct _ccci_tag v1;
@@ -300,6 +300,7 @@ static int find_ccci_tag_inf(char *name, char *buf, unsigned int size)
 	} tag;
 	unsigned int i, offset = 0, header_size, name_size;
 	unsigned int data_offset, data_size, next;
+	int result = -ENOENT;
 	const char *tag_name;
 
 	if (!name || !buf || !s_g_lk_inf_base)
@@ -341,13 +342,23 @@ static int find_ccci_tag_inf(char *name, char *buf, unsigned int size)
 		if (!strcmp(tag_name, name)) {
 			unsigned int copied = min(size, data_size);
 
+			/* В карте памяти недопустимы усечение и неоднозначные теги. */
+			if (exact && (size != data_size || result != -ENOENT))
+				return -EINVAL;
 			memcpy_fromio(buf, (u8 __iomem *)s_g_lk_inf_base +
 				      data_offset, copied);
-			return copied;
+			if (!exact)
+				return copied;
+			result = copied;
 		}
 		offset = next;
 	}
-	return -ENOENT;
+	return result;
+}
+
+static int find_ccci_tag_inf(char *name, char *buf, unsigned int size)
+{
+	return read_ccci_tag(name, buf, size, false);
 }
 
 /*====================================================== */
@@ -1341,28 +1352,73 @@ static void parse_mpu_setting(void)
 	}
 }
 
-/* На miel резерв MD1 описан как md_mem_usage, а не старым compatible
- * RESERVEDMEM_OF_DECLARE. Принимаем его только вместе с подтверждением LK.
+/* Принимаем только единственный выделенный узел нужного типа. */
+static bool fleur_reserve_matches(const char *compat, u64 base, u64 size, bool no_map)
+{
+	struct device_node *root __free(device_node) = of_find_node_by_path("/reserved-memory");
+	bool found = false;
+
+	if (!root)
+		return false;
+	for_each_available_child_of_node_scoped(root, node) {
+		struct resource res;
+
+		if (!of_device_is_compatible(node, compat))
+			continue;
+		if (found || of_property_count_u32_elems(node, "reg") != 4 ||
+		    of_address_to_resource(node, 0, &res) ||
+		    res.start != base || resource_size(&res) != size ||
+		    of_property_read_bool(node, "no-map") != no_map ||
+		    of_property_read_bool(node, "reusable"))
+			return false;
+		found = true;
+	}
+	return found;
+}
+
+/* У обеих проверенных карт miel одинаковые теги LK v3 и Bank 4.
+ * Адрес образа может измениться, но LK и DT должны выбрать одну карту.
  */
 static int fleur_md1_reserved_init(void)
 {
-	struct device_node *node;
-	struct resource res;
-	int ret;
+	struct _modem_info image;
+	struct _smem_layout nc;
+	struct _csmem_item cache;
+	struct _ccb_layout ccb;
+	u32 count;
 
 	if (!of_machine_is_compatible("xiaomi,miel") ||
 	    !of_machine_is_compatible("mediatek,mt6781"))
 		return -ENODEV;
-	node = of_find_compatible_node(NULL, NULL, "mediatek,md_mem_usage");
-	if (!node)
-		return -ENODEV;
-	ret = of_address_to_resource(node, 0, &res);
-	of_node_put(node);
-	if (ret || res.start != 0xa2000000 ||
-	    resource_size(&res) != 0x10000000)
+	if (s_g_lk_info_tag_version != 3 || s_g_lk_ld_md_errno ||
+	    lk_load_img_err_no[MD_SYS1] ||
+	    read_ccci_tag("hdr_count", &count, sizeof(count), true) != sizeof(count) ||
+	    count != 1 ||
+	    read_ccci_tag("hdr_tbl_inf", &image, sizeof(image), true) != sizeof(image) ||
+	    image.md_id != MD_SYS1 || image.errno || image.md_type != 12 ||
+	    (image.base_addr != 0xa2000000 && image.base_addr != 0xae000000) ||
+	    image.size != SZ_128M ||
+	    !fleur_reserve_matches("mediatek,md_mem_usage", image.base_addr, SZ_256M, false))
 		return -EINVAL;
-	md_resv_mem_list[MD_SYS1] = res.start;
-	md_resv_size_list[MD_SYS1] = resource_size(&res);
+
+	if (read_ccci_tag("smem_layout", &nc, sizeof(nc), true) != sizeof(nc) ||
+	    nc.base_addr != 0x8e000000 || nc.ap_md1_smem_offset ||
+	    nc.ap_md1_smem_size != 0x700000 || nc.total_smem_size != nc.ap_md1_smem_size ||
+	    !fleur_reserve_matches("mediatek,ap_md_nc_smem", nc.base_addr,
+				   nc.total_smem_size, true))
+		return -EINVAL;
+	if (read_ccci_tag("md1_bank4_cache_info", &cache, sizeof(cache), true) != sizeof(cache) ||
+	    cache.csmem_buffer_addr != 0x8c000000 || cache.md_offset != SZ_128M ||
+	    cache.csmem_buffer_size != 0x16a0000 || cache.item_cnt != 4 ||
+	    !fleur_reserve_matches("mediatek,ap_md_c_smem", cache.csmem_buffer_addr,
+				   cache.csmem_buffer_size, true) ||
+	    read_ccci_tag("ccb_info", &ccb, sizeof(ccb), true) != sizeof(ccb) ||
+	    ccb.ccb_data_buffer_addr != cache.csmem_buffer_addr ||
+	    ccb.ccb_data_buffer_size != 0x1600000)
+		return -EINVAL;
+
+	md_resv_mem_list[MD_SYS1] = image.base_addr;
+	md_resv_size_list[MD_SYS1] = SZ_256M;
 	s_g_md_usage_case |= 1 << MD_SYS1;
 	return 0;
 }
@@ -1371,7 +1427,8 @@ static int __init collect_lk_boot_arguments(void)
 {
 	struct device_node *chosen;
 	const void *raw;
-	int len;
+	int len, ret = -EINVAL;
+	bool miel = of_machine_is_compatible("xiaomi,miel");
 
 	/* После загрузки используем живое дерево. Резервы LK остаются
 	 * зарезервированными, так как их владельцы могут быть активны.
@@ -1384,18 +1441,31 @@ static int __init collect_lk_boot_arguments(void)
 	if (raw) {
 		if (len < sizeof(struct _ccci_lk_info_v2))
 			goto invalid;
+		if (miel) {
+			struct _ccci_lk_info_v2 info;
+
+			memcpy(&info, raw, sizeof(info));
+			if (info.lk_info_version != 3 || info.lk_info_err_no ||
+			    info.lk_info_ld_md_errno[MD_SYS1] ||
+			    !(info.lk_info_ld_flag & BIT(MD_SYS1)) ||
+			    info.lk_info_base_addr != 0xbff70000 ||
+			    !fleur_reserve_matches("mediatek,ccci_tag_mem",
+						   info.lk_info_base_addr, MAX_LK_INFO_SIZE, true))
+				goto invalid;
+		}
 		if (lk_info_parsing_v2((unsigned int *)raw) != 0)
 			goto invalid;
 	} else {
 		raw = of_get_property(chosen, "ccci,modem_info", &len);
-		if (!raw || len < sizeof(struct _ccci_lk_info))
+		if (miel || !raw || len < sizeof(struct _ccci_lk_info))
 			goto invalid;
 		lk_info_parsing_v1((unsigned int *)raw);
 	}
 
-	if (of_machine_is_compatible("xiaomi,miel") &&
-	    fleur_md1_reserved_init())
-		return -EINVAL;
+	if (miel && fleur_md1_reserved_init()) {
+		pr_err("fleur-ccci: MD1 layout rejected (LK/DT)\n");
+		goto invalid;
+	}
 	parse_option_setting_from_lk();
 	parse_mpu_setting();
 	md_mem_info_parsing();
@@ -1410,6 +1480,8 @@ static int __init collect_lk_boot_arguments(void)
 	if (raw && len >= 3 * sizeof(u32))
 		parse_meta_boot_arguments((unsigned int *)raw);
 
+	ret = 0;
+invalid:
 	if (s_g_lk_inf_base) {
 		if (pfn_valid(__phys_to_pfn(s_g_tag_phy_addr)))
 			vunmap((void *)s_g_lk_inf_base);
@@ -1418,11 +1490,7 @@ static int __init collect_lk_boot_arguments(void)
 		s_g_lk_inf_base = NULL;
 	}
 	of_node_put(chosen);
-	return 0;
-
-invalid:
-	of_node_put(chosen);
-	return -EINVAL;
+	return ret;
 }
 
 /* functions will be called by external */

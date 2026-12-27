@@ -723,7 +723,7 @@ class TestSlots(unittest.TestCase):
     def test_no_attach_when_unsafe(self):
         options = self.detached_3g()
         for key, value in (("voice_reg", 5), ("voice_reg", 0), ("pin", "SIM PIN"),
-                           ("packet_reg", 5), ("packet_reg", 2), ("packet_reg", 4),
+                           ("packet_reg", 5), ("packet_reg", 2), ("packet_reg", "bad"),
                            ("operator", "25001"), ("act", "7"), ("active", True),
                            ("attached", "unknown")):
             with self.subTest(key=key, value=value), patch.object(self.model, key, value), \
@@ -731,6 +731,58 @@ class TestSlots(unittest.TestCase):
                 self.radio.connect(options)
         self.assertNotIn("AT+EDALLOW=1", self.model.commands)
         self.assertIsNone(self.model.apn)
+
+    def test_ps_unknown_needs_explicit_status_home_voice_and_tap(self):
+        options = self.detached_3g()
+        self.model.packet_reg = 4
+        for voice in (0, 2, 3, 4, 5):
+            with self.subTest(voice=voice), patch.object(self.model, "voice_reg", voice):
+                with cell.manual_request(2), self.assertRaises(cell.Unavailable):
+                    self.radio.connect(options)
+        state = self.radio.snapshot()
+        self.assertTrue(state.attachable)
+        self.assertFalse(state.home_data)
+        self.assertEqual((state.number, state.registration), (8, 4))
+        with self.assertRaisesRegex(cell.Unavailable, "manual"):
+            self.radio.connect(options)
+        with patch.object(cell, "_RESTORE", b"\0fleur-test-restore-%d" % os.getpid()), \
+                patch.object(cell.os, "geteuid", return_value=0), cell.restore_request(2):
+            with self.assertRaisesRegex(cell.Unavailable, "manual"):
+                self.radio.connect(options)
+        self.assertFalse(self.model.permission_log)
+        self.assertIsNone(self.model.apn)
+        with cell.manual_request(2):
+            self.assertTrue(self.radio.connect(options).ip)
+        self.assertEqual(self.model.permission_log, [(2, 1)])
+
+    def test_missing_or_malformed_packet_status_is_not_explicit_unknown(self):
+        options = self.detached_3g()
+        original = self.model.command
+        for rows in ([], ["4"], ["0,"], ["bad,4"], ["0,4", "0,4"], None):
+            def command(cmd, *args, **kwargs):
+                if cmd == "AT+CGREG?":
+                    if rows is None:
+                        raise cell.ATError("модем отклонил AT+CGREG?")
+                    return rows
+                return original(cmd, *args, **kwargs)
+            with self.subTest(rows=rows), patch.object(self.model, "command", side_effect=command):
+                self.assertEqual(self.radio.snapshot().number, 6)
+                with cell.manual_request(2), self.assertRaises(cell.Unavailable):
+                    self.radio.connect(options)
+        self.assertNotIn("AT+CREG?", self.model.commands)
+        self.assertFalse(self.model.permission_log)
+        self.assertIsNone(self.model.apn)
+
+    def test_ps_unknown_does_not_authorize_activation(self):
+        options = self.detached_3g()
+        self.model.packet_reg = 4
+        self.model.attach_reply = (4, "0")
+        with patch.object(cell.time, "monotonic", side_effect=[0, 16]), \
+                cell.manual_request(2), self.assertRaisesRegex(cell.Unavailable, "timed out"):
+            self.radio.connect(options)
+        self.assertEqual(self.model.permission_log, [(2, 1)])
+        self.assertIsNone(self.model.apn)
+        self.assertFalse(self.model.active)
 
     def test_3g_previous_denial_requires_home_voice_and_manual_permission(self):
         options = self.detached_3g()

@@ -38,7 +38,7 @@ def can_cancel(bus):
         return False
 
 
-def check(bus, slot, enable):
+def check(bus, slot, enable, *, manual=False):
     modem = properties(bus)
     if modem["Plugin"] != "fleur-ccci" or modem["PrimarySimSlot"] != slot:
         return 2
@@ -56,7 +56,9 @@ def check(bus, slot, enable):
     # регистрацию голоса. Запрос разрешения возможен только на SIM 2 в 3G.
     reg = network["RegistrationState"]
     if packet == 1 and supports_attach(slot, technology, operator):
-        return 0 if reg in (1, 3) else 4
+        # Не запускаем восстановление при неизвестной регистрации PS.
+        # State=8 при reg=4 требует явного CGREG=4 и домашнего CREG в CCCI.
+        return 0 if reg in (1, 3) or (manual and reg == 4) else 4
     if reg != 1 or packet != 2:
         return 4
     if not supports_data(slot, technology, operator):
@@ -66,12 +68,12 @@ def check(bus, slot, enable):
 
 def run(bus, action, slot):
     enable = action != "off"
-    error = check(bus, slot, enable)
+    error = check(bus, slot, enable, manual=True)
     if error or action == "check":
         return error
     # Повторная сверка непосредственно перед nmcli закрывает смену SIM во время создания профиля.
     def still_wanted():
-        return check(bus, slot, enable) == 0
+        return check(bus, slot, enable, manual=True) == 0
 
     if enable:
         activate_data(slot, still_wanted, can_cancel=lambda: can_cancel(bus))
