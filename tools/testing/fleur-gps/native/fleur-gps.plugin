@@ -1,0 +1,6 @@
+[Plugin]
+Id=fleur-gps
+Name=GPS
+Types=quick-setting;
+Comment=Питание спутникового приёмника L1
+Plugin=/usr/lib/aarch64-linux-gnu/phosh/plugins/libphosh-plugin-fleur-gps-quick-setting.so

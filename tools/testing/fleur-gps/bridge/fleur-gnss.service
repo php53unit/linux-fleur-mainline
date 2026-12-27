@@ -1,0 +1,30 @@
+[Unit]
+Description=Waydroid GNSS to GeoClue
+Requires=fleur-gnss-android.socket fleur-gnss-geoclue.socket fleur-gnss-state.socket
+After=fleur-gnss-android.socket fleur-gnss-geoclue.socket fleur-gnss-state.socket
+
+[Service]
+Sockets=fleur-gnss-android.socket fleur-gnss-geoclue.socket fleur-gnss-state.socket
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/fleur-gnss/relay.py @ANDROID_UID@ @GEO_UID@
+# Имя fleur-gnss уже занято группой порта GPS на Miel.
+User=fleur-nmea
+DynamicUser=yes
+RuntimeDirectory=fleur-gnss-fix
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LimitCORE=0
+StandardOutput=null
+StandardError=null
+Restart=on-failure
+RestartSec=5

@@ -19,6 +19,9 @@ struct owner407 {
 	struct miel_gen4m_live406 ops;
 	struct rom_live406 live;
 	bool retained;
+#ifdef MIEL412
+	bool gps_checked;
+#endif
 };
 static struct owner407 owner407;
 static char outcome407[64] = "pending";
@@ -59,6 +62,9 @@ static int no_drain407(void *ctx)
 
 #ifdef MIEL410
 #include "stp410.inc"
+#ifdef MIEL411
+#include "bt411.inc"
+#endif
 #endif
 
 static int enter407(const struct miel_gen4m_live406 *ops)
@@ -94,9 +100,17 @@ static int enter407(const struct miel_gen4m_live406 *ops)
 		 * потребителям и не делаем remove даже после ошибки probe. */
 		owner407.retained = true;
 		owner407.start.stage = ret ? "quarantine" : "wlan0";
+#ifdef MIEL412
+		/* После block406 повторная выдача резервов запрещена даже владельцу. */
+		owner407.gps_checked = !ret && !check407(&owner407);
+#endif
 		if (miel_wmt_memory_block406())
 			return -EUCLEAN;
 	}
+#ifdef MIEL411
+	if (!ret)
+		start_bt411();
+#endif
 	return ret;
 }
 

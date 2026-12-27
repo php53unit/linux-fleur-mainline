@@ -1,0 +1,14 @@
+[Unit]
+Description=Local GNSS input from Waydroid
+Before=waydroid-container.service
+
+[Socket]
+ListenStream=/run/fleur-gnss/android.sock
+FileDescriptorName=android
+# UID Android отсутствует в базе пользователей Debian.
+ExecStartPost=/usr/bin/chown +@ANDROID_UID@ /run/fleur-gnss/android.sock
+SocketMode=0600
+Service=fleur-gnss.service
+
+[Install]
+WantedBy=sockets.target

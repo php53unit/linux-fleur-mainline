@@ -1,0 +1,19 @@
+# Android 13. Только спутниковая часть, без mtk_agpsd, radio и INET.
+on post-fs-data
+    mkdir /data/vendor/gps 0770 gps gps
+
+service mnld /vendor/bin/mnld
+    setenv LD_LIBRARY_PATH /vendor/lib64/fleur-gnss
+    class main
+    user gps
+    group gps system wakelock
+    socket mnld stream 660 gps system
+    oneshot
+
+service vendor.gnss-default /vendor/bin/hw/android.hardware.gnss-service.mediatek
+    setenv LD_LIBRARY_PATH /vendor/lib64/fleur-gnss
+    class hal
+    user system
+    group system gps
+    oneshot
+
