@@ -18,6 +18,7 @@
 #include <sound/tlv.h>
 
 #include "mt6358.h"
+#include "mt6358-miel-lineout.h"
 
 enum {
 	AUDIO_ANALOG_VOLUME_HSOUTL,
@@ -81,6 +82,10 @@ enum {
 struct mt6358_priv {
 	struct device *dev;
 	struct regmap *regmap;
+	bool miel;
+	struct miel_lo_state lineout;
+	unsigned int miel_gpio[2];
+	bool miel_gpio_valid[2];
 
 	unsigned int dl_rate;
 	unsigned int ul_rate;
@@ -108,6 +113,39 @@ int mt6358_set_mtkaif_protocol(struct snd_soc_component *cmpnt,
 	return 0;
 }
 EXPORT_SYMBOL_GPL(mt6358_set_mtkaif_protocol);
+
+/* На Miel возвращаем исходные аудиофункции контактов после потока. */
+static int mt6358_miel_gpio(struct mt6358_priv *priv, int direction, bool enable)
+{
+	unsigned int reg = direction ? MT6358_GPIO_MODE3 : MT6358_GPIO_MODE2;
+	unsigned int value;
+	int ret, restore;
+
+	if (enable) {
+		if (priv->miel_gpio_valid[direction])
+			return -EBUSY;
+		ret = regmap_read(priv->regmap, reg, &value);
+		if (ret)
+			return ret;
+		priv->miel_gpio[direction] = value & 0x0fff;
+		/* Запись при тайм-ауте могла завершиться на стороне PMIC. */
+		priv->miel_gpio_valid[direction] = true;
+		ret = regmap_update_bits(priv->regmap, reg, 0x0fff, 0x0249);
+		if (!ret)
+			return 0;
+	} else {
+		if (!priv->miel_gpio_valid[direction])
+			return 0;
+		ret = 0;
+	}
+	restore = regmap_update_bits(priv->regmap, reg, 0x0fff,
+				   priv->miel_gpio[direction]);
+	if (!restore)
+		priv->miel_gpio_valid[direction] = false;
+	else
+		dev_err(priv->dev, "Не удалось восстановить аудиоконтакты: %d\n", restore);
+	return ret ? ret : restore;
+}
 
 static void playback_gpio_set(struct mt6358_priv *priv)
 {
@@ -223,6 +261,31 @@ enum {
 #define DL_GAIN_N_10DB_REG (DL_GAIN_N_10DB << 7 | DL_GAIN_N_10DB)
 #define DL_GAIN_N_40DB_REG (DL_GAIN_N_40DB << 7 | DL_GAIN_N_40DB)
 #define DL_GAIN_REG_MASK 0x0f9f
+
+/* На Miel последовательности не должны отключать защиту выходов. */
+static int mt6358_analog_write(struct mt6358_priv *priv, unsigned int reg,
+			       unsigned int value)
+{
+	unsigned int protect = 0;
+
+	if (priv->miel) {
+		switch (reg) {
+		case MT6358_AUDDEC_ANA_CON0:
+			protect = RG_AUDHPLSCDISABLE_VAUDP15_MASK_SFT |
+				  RG_AUDHPRSCDISABLE_VAUDP15_MASK_SFT;
+			break;
+		case MT6358_AUDDEC_ANA_CON6:
+			protect = RG_AUDHSSCDISABLE_VAUDP15_MASK_SFT;
+			break;
+		case MT6358_AUDDEC_ANA_CON7:
+			protect = RG_AUDLOLSCDISABLE_VAUDP15_MASK_SFT;
+			break;
+		}
+	}
+	if (protect)
+		return regmap_update_bits(priv->regmap, reg, 0xffff & ~protect, value);
+	return regmap_write(priv->regmap, reg, value);
+}
 
 static void hp_zcd_disable(struct mt6358_priv *priv)
 {
@@ -455,6 +518,10 @@ static int mt6358_put_wov(struct snd_kcontrol *kcontrol,
 	struct snd_soc_component *c = snd_soc_kcontrol_component(kcontrol);
 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(c);
 	int enabled = ucontrol->value.integer.value[0];
+
+	/* Режим пробуждения использует дополнительные часы и контакты PMIC. */
+	if (priv->miel)
+		return -EOPNOTSUPP;
 
 	if (enabled < 0 || enabled > 1)
 		return -EINVAL;
@@ -862,12 +929,21 @@ static int mt_aif_in_event(struct snd_soc_dapm_widget *w,
 
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
-		playback_gpio_set(priv);
+		if (priv->miel) {
+			int ret = mt6358_miel_gpio(priv, 0, true);
+
+			if (ret)
+				return ret;
+		} else {
+			playback_gpio_set(priv);
+		}
 
 		/* sdm audio fifo clock power on */
 		regmap_write(priv->regmap, MT6358_AFUNC_AUD_CON2, 0x0006);
 		/* scrambler clock on enable */
-		regmap_write(priv->regmap, MT6358_AFUNC_AUD_CON0, 0xCBA1);
+		/* В профиле Xiaomi для Miel включена инверсия левого канала. */
+		regmap_write(priv->regmap, MT6358_AFUNC_AUD_CON0,
+			     priv->miel ? 0xcfa1 : 0xcba1);
 		/* sdm power on */
 		regmap_write(priv->regmap, MT6358_AFUNC_AUD_CON2, 0x0003);
 		/* sdm fifo enable */
@@ -876,8 +952,11 @@ static int mt_aif_in_event(struct snd_soc_dapm_widget *w,
 	case SND_SOC_DAPM_POST_PMD:
 		/* DL scrambler disabling sequence */
 		regmap_write(priv->regmap, MT6358_AFUNC_AUD_CON2, 0x0000);
-		regmap_write(priv->regmap, MT6358_AFUNC_AUD_CON0, 0xcba0);
+		regmap_write(priv->regmap, MT6358_AFUNC_AUD_CON0,
+			     priv->miel ? 0xcfa0 : 0xcba0);
 
+		if (priv->miel)
+			return mt6358_miel_gpio(priv, 0, false);
 		playback_gpio_reset(priv);
 		break;
 	default:
@@ -923,8 +1002,8 @@ static int mtk_hp_enable(struct mt6358_priv *priv)
 	/* Disable AUD_ZCD */
 	hp_zcd_disable(priv);
 
-	/* Disable headphone short-circuit protection */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x3000);
+	/* Miel сохраняет защиту при записи этого регистра. */
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x3000);
 
 	/* Enable IBIST */
 	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON12, 0x0055);
@@ -944,9 +1023,9 @@ static int mtk_hp_enable(struct mt6358_priv *priv)
 	/* Enable HP aux CMFB loop */
 	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON9, 0x0c00);
 	/* Enable HP driver bias circuits */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x30c0);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x30c0);
 	/* Enable HP driver core circuits */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x30f0);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x30f0);
 	/* Short HP main output to HP aux output stage */
 	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON1, 0x00fc);
 
@@ -983,15 +1062,15 @@ static int mtk_hp_enable(struct mt6358_priv *priv)
 	/* Enable AUD_CLK */
 	regmap_update_bits(priv->regmap, MT6358_AUDDEC_ANA_CON13, 0x1, 0x1);
 	/* Enable Audio DAC  */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x30ff);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x30ff);
 	/* Enable low-noise mode of DAC */
 	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON9, 0xf201);
 	usleep_range(100, 120);
 
 	/* Switch HPL MUX to audio DAC */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x32ff);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x32ff);
 	/* Switch HPR MUX to audio DAC */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x3aff);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x3aff);
 
 	/* Disable Pull-down HPL/R to AVSS28_AUD */
 	hp_pull_down(priv, false);
@@ -1132,8 +1211,8 @@ static int mtk_hp_spk_enable(struct mt6358_priv *priv)
 	/* Disable AUD_ZCD */
 	hp_zcd_disable(priv);
 
-	/* Disable headphone short-circuit protection */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x3000);
+	/* Miel сохраняет защиту при записи этого регистра. */
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x3000);
 
 	/* Enable IBIST */
 	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON12, 0x0055);
@@ -1150,9 +1229,9 @@ static int mtk_hp_spk_enable(struct mt6358_priv *priv)
 	hp_pull_down(priv, false);
 
 	/* Enable HP driver bias circuits */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x30c0);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x30c0);
 	/* Enable HP driver core circuits */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x30f0);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x30f0);
 	/* Enable HP main CMFB loop */
 	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON9, 0x0200);
 
@@ -1173,11 +1252,11 @@ static int mtk_hp_spk_enable(struct mt6358_priv *priv)
 			    priv->ana_gain[AUDIO_ANALOG_VOLUME_HPOUTL]);
 
 	/* Set LO STB enhance circuits */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON7, 0x0110);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON7, 0x0110);
 	/* Enable LO driver bias circuits */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON7, 0x0112);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON7, 0x0112);
 	/* Enable LO driver core circuits */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON7, 0x0113);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON7, 0x0113);
 
 	/* Set LOL gain to normal gain step by step */
 	regmap_update_bits(priv->regmap, MT6358_ZCD_CON1,
@@ -1192,13 +1271,13 @@ static int mtk_hp_spk_enable(struct mt6358_priv *priv)
 	/* Enable AUD_CLK */
 	regmap_update_bits(priv->regmap, MT6358_AUDDEC_ANA_CON13, 0x1, 0x1);
 	/* Enable Audio DAC  */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x30f9);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x30f9);
 	/* Enable low-noise mode of DAC */
 	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON9, 0x0201);
 	/* Switch LOL MUX to audio DAC */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON7, 0x011b);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON7, 0x011b);
 	/* Switch HPL/R MUX to Line-out */
-	regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x35f9);
+	mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x35f9);
 
 	return 0;
 }
@@ -1379,8 +1458,8 @@ static int mt_rcv_event(struct snd_soc_dapm_widget *w,
 		/* Disable AUD_ZCD */
 		hp_zcd_disable(priv);
 
-		/* Disable handset short-circuit protection */
-		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON6, 0x0010);
+		/* Miel сохраняет защиту при записи этого регистра. */
+		mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON6, 0x0010);
 
 		/* Enable IBIST */
 		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON12, 0x0055);
@@ -1390,7 +1469,7 @@ static int mt_rcv_event(struct snd_soc_dapm_widget *w,
 		/* 01: ZCD: 4uA, HP/HS/LO: 5uA */
 		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON12, 0x0055);
 		/* Set HS STB enhance circuits */
-		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON6, 0x0090);
+		mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON6, 0x0090);
 
 		/* Disable HP main CMFB loop */
 		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON9, 0x0000);
@@ -1399,20 +1478,20 @@ static int mt_rcv_event(struct snd_soc_dapm_widget *w,
 		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON10, 0x0000);
 
 		/* Enable HS driver bias circuits */
-		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON6, 0x0092);
+		mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON6, 0x0092);
 		/* Enable HS driver core circuits */
-		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON6, 0x0093);
+		mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON6, 0x0093);
 
 		/* Enable AUD_CLK */
 		regmap_update_bits(priv->regmap, MT6358_AUDDEC_ANA_CON13,
 				   0x1, 0x1);
 
 		/* Enable Audio DAC  */
-		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON0, 0x0009);
+		mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON0, 0x0009);
 		/* Enable low-noise mode of DAC */
 		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON9, 0x0001);
 		/* Switch HS MUX to audio DAC */
-		regmap_write(priv->regmap, MT6358_AUDDEC_ANA_CON6, 0x009b);
+		mt6358_analog_write(priv, MT6358_AUDDEC_ANA_CON6, 0x009b);
 		break;
 	case SND_SOC_DAPM_PRE_PMD:
 		/* HS mux to open */
@@ -1480,9 +1559,13 @@ static int mt_aif_out_event(struct snd_soc_dapm_widget *w,
 
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
+		if (priv->miel)
+			return mt6358_miel_gpio(priv, 1, true);
 		capture_gpio_set(priv);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
+		if (priv->miel)
+			return mt6358_miel_gpio(priv, 1, false);
 		capture_gpio_reset(priv);
 		break;
 	default:
@@ -2031,15 +2114,6 @@ static const struct snd_soc_dapm_widget mt6358_dapm_widgets[] = {
 
 	SND_SOC_DAPM_DAC("DACR", NULL, SND_SOC_NOPM, 0, 0),
 
-	/* LOL */
-	SND_SOC_DAPM_MUX("LOL Mux", SND_SOC_NOPM, 0, 0, &lo_in_mux_control),
-
-	SND_SOC_DAPM_SUPPLY("LO Stability Enh", MT6358_AUDDEC_ANA_CON7,
-			    RG_LOOUTPUTSTBENH_VAUDP15_SFT, 0, NULL, 0),
-
-	SND_SOC_DAPM_OUT_DRV("LOL Buffer", MT6358_AUDDEC_ANA_CON7,
-			     RG_AUDLOLPWRUP_VAUDP15_SFT, 0, NULL, 0),
-
 	/* Headphone */
 	SND_SOC_DAPM_MUX_E("HPL Mux", SND_SOC_NOPM, 0, 0,
 			   &hpl_in_mux_control,
@@ -2219,10 +2293,7 @@ static const struct snd_soc_dapm_route mt6358_dapm_routes[] = {
 	{"DACR", NULL, "DL Power Supply"},
 
 	/* Lineout Path */
-	{"LOL Mux", "Playback", "DACL"},
-
 	{"LOL Buffer", NULL, "LOL Mux"},
-	{"LOL Buffer", NULL, "LO Stability Enh"},
 
 	{"LINEOUT L", NULL, "LOL Buffer"},
 
@@ -2331,14 +2402,75 @@ static void mt6358_codec_init_reg(struct mt6358_priv *priv)
 	capture_gpio_reset(priv);
 }
 
+static int miel_lo_event(struct snd_soc_dapm_widget *w,
+			 struct snd_kcontrol *control, int event)
+{
+	struct snd_soc_component *c = snd_soc_dapm_to_component(w->dapm);
+	struct mt6358_priv *priv = snd_soc_component_get_drvdata(c);
+
+	if (event == SND_SOC_DAPM_PRE_PMU)
+		return miel_lo_start(priv->regmap, &priv->lineout);
+	return miel_lo_stop(priv->regmap, &priv->lineout);
+}
+
+/* Виртуальный выбор не перезапишет аппаратный селектор после события DAPM. */
+static SOC_ENUM_SINGLE_VIRT_DECL(miel_lo_enum, lo_in_mux_map);
+static const struct snd_kcontrol_new miel_lo_control =
+	SOC_DAPM_ENUM("In Select", miel_lo_enum);
+
+static const struct snd_soc_dapm_widget miel_lo_widgets[] = {
+	SND_SOC_DAPM_MUX_E("LOL Mux", SND_SOC_NOPM, 0, 0, &miel_lo_control,
+			   miel_lo_event, SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_PRE_PMD),
+	SND_SOC_DAPM_OUT_DRV("LOL Buffer", SND_SOC_NOPM, 0, 0, NULL, 0),
+};
+
+static const struct snd_soc_dapm_widget mt6358_lo_widgets[] = {
+	/* LOL */
+	SND_SOC_DAPM_MUX("LOL Mux", SND_SOC_NOPM, 0, 0, &lo_in_mux_control),
+
+	SND_SOC_DAPM_SUPPLY("LO Stability Enh", MT6358_AUDDEC_ANA_CON7,
+			    RG_LOOUTPUTSTBENH_VAUDP15_SFT, 0, NULL, 0),
+
+	SND_SOC_DAPM_OUT_DRV("LOL Buffer", MT6358_AUDDEC_ANA_CON7,
+			     RG_AUDLOLPWRUP_VAUDP15_SFT, 0, NULL, 0),
+};
+
+static int mt6358_add_lineout(struct snd_soc_component *cmpnt, bool miel)
+{
+	struct snd_soc_dapm_context *dapm = snd_soc_component_get_dapm(cmpnt);
+	static const struct snd_soc_dapm_route stereo[] = {
+		{ "LOL Mux", "Playback", "DACR" },
+		{ "LOL Mux", "Playback", "DACL" },
+	};
+	static const struct snd_soc_dapm_route left[] = {
+		{ "LOL Mux", "Playback", "DACL" },
+		{ "LOL Buffer", NULL, "LO Stability Enh" },
+	};
+	int ret;
+
+	if (miel) {
+		ret = snd_soc_dapm_new_controls(dapm, miel_lo_widgets,
+						ARRAY_SIZE(miel_lo_widgets));
+		return ret ? ret : snd_soc_dapm_add_routes(dapm, stereo, ARRAY_SIZE(stereo));
+	}
+	ret = snd_soc_dapm_new_controls(dapm, mt6358_lo_widgets,
+					ARRAY_SIZE(mt6358_lo_widgets));
+	return ret ? ret : snd_soc_dapm_add_routes(dapm, left, ARRAY_SIZE(left));
+}
+
 static int mt6358_codec_probe(struct snd_soc_component *cmpnt)
 {
 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
 	int ret;
 
 	snd_soc_component_init_regmap(cmpnt, priv->regmap);
+	ret = mt6358_add_lineout(cmpnt, priv->miel);
+	if (ret)
+		return ret;
 
-	mt6358_codec_init_reg(priv);
+	/* На Miel защита и общие настройки PMIC остаются штатными. */
+	if (!priv->miel)
+		mt6358_codec_init_reg(priv);
 
 	priv->avdd_reg = devm_regulator_get(priv->dev, "Avdd");
 	if (IS_ERR(priv->avdd_reg)) {
@@ -2353,8 +2485,20 @@ static int mt6358_codec_probe(struct snd_soc_component *cmpnt)
 	return 0;
 }
 
+static void mt6358_codec_remove(struct snd_soc_component *cmpnt)
+{
+	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+
+	if (priv->miel && priv->lineout.count &&
+	    miel_lo_stop(priv->regmap, &priv->lineout))
+		dev_err(priv->dev, "Ошибка отключения линейного выхода\n");
+	if (priv->miel && !IS_ERR_OR_NULL(priv->avdd_reg))
+		regulator_disable(priv->avdd_reg);
+}
+
 static const struct snd_soc_component_driver mt6358_soc_component_driver = {
 	.probe = mt6358_codec_probe,
+	.remove = mt6358_codec_remove,
 	.controls = mt6358_snd_controls,
 	.num_controls = ARRAY_SIZE(mt6358_snd_controls),
 	.dapm_widgets = mt6358_dapm_widgets,
@@ -2381,7 +2525,25 @@ static void mt6358_parse_dt(struct mt6358_priv *priv)
 static int mt6358_platform_driver_probe(struct platform_device *pdev)
 {
 	struct mt6358_priv *priv;
-	struct mt6397_chip *mt6397 = dev_get_drvdata(pdev->dev.parent);
+	struct mt6397_chip *mt6397;
+	struct regmap *regmap;
+	bool miel = pdev->dev.parent &&
+		!strcmp(dev_name(pdev->dev.parent), "miel-audio");
+
+	if (miel) {
+		regmap = dev_get_regmap(pdev->dev.parent, NULL);
+	} else {
+		if (!pdev->dev.parent)
+			return -ENODEV;
+		mt6397 = dev_get_drvdata(pdev->dev.parent);
+		if (!mt6397)
+			return -EPROBE_DEFER;
+		regmap = mt6397->regmap;
+	}
+	if (IS_ERR(regmap))
+		return PTR_ERR(regmap);
+	if (!regmap)
+		return -EPROBE_DEFER;
 
 	priv = devm_kzalloc(&pdev->dev,
 			    sizeof(struct mt6358_priv),
@@ -2393,9 +2555,8 @@ static int mt6358_platform_driver_probe(struct platform_device *pdev)
 
 	priv->dev = &pdev->dev;
 
-	priv->regmap = mt6397->regmap;
-	if (IS_ERR(priv->regmap))
-		return PTR_ERR(priv->regmap);
+	priv->regmap = regmap;
+	priv->miel = miel;
 
 	mt6358_parse_dt(priv);
 
