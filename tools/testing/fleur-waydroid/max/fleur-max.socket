@@ -1,0 +1,13 @@
+[Unit]
+Description=Запуск MAX из Phosh
+
+[Socket]
+ListenStream=/run/fleur-max.sock
+SocketUser=phosh
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

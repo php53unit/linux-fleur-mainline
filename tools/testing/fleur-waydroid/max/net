@@ -1,0 +1,66 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+set -euo pipefail
+ns=fleur-max
+v=fmx0
+ipt=(iptables-legacy -w 5)
+# Таблица 12400 и цепочка DNS обновляются действующим владельцем CCCI.
+# При смене SIM даже пустая таблица не должна отправить трафик в main.
+test "$(cat /proc/sys/net/ipv4/ip_forward)" = 1
+ip -4 rule show | grep -Eq '^12400:.*iif .*waydroid0.*lookup 12400'
+"${ipt[@]}" -t nat -S FLEUR_WD_DNS >/dev/null
+if [[ -e /run/netns/$ns ]]; then
+    test -e /run/fleur-max-net/owned
+    ip link del "$v" 2>/dev/null || :
+    ip netns del "$ns"
+fi
+! ip link show "$v" >/dev/null 2>&1 || exit 1
+! ip -4 route show table all | grep -q '10\.236\.121\.' || exit 1
+route_rule() {
+    if ip -4 rule show | grep -q "^$1:"; then
+        ip -4 rule show | grep "^$1:" | grep -Eq "iif .*$v.*$2" || exit 1
+    else
+        ip -4 rule add priority "$1" iif "$v" ${2}
+    fi
+}
+rule() {
+    local table=$1 hook=$2
+    shift 2
+    "${ipt[@]}" -t "$table" -C "$hook" "$@" 2>/dev/null ||
+        "${ipt[@]}" -t "$table" -I "$hook" 1 "$@"
+}
+# Вход на сам телефон запрещён. Внешний канал разрешён только для
+# нумерованных интерфейсов модема и только для ответов в обратную сторону.
+for chain in FMX_TX FMX_RX; do
+    if ! "${ipt[@]}" -t mangle -S "$chain" >/dev/null 2>&1; then
+        "${ipt[@]}" -t mangle -N "$chain"
+        "${ipt[@]}" -t mangle -A "$chain" -j DROP
+    fi
+done
+for i in {0..20}; do
+    [[ "$i" != 8 ]] || continue
+    rule mangle FMX_TX -o "ccmni$i" -j RETURN
+    rule mangle FMX_RX -i "ccmni$i" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+done
+rule mangle INPUT -i "$v" -j DROP
+rule mangle FORWARD -i "$v" -j FMX_TX
+rule mangle FORWARD -o "$v" -j FMX_RX
+rule nat PREROUTING -i "$v" -d 10.236.121.1 -j FLEUR_WD_DNS
+rule nat POSTROUTING -s 10.236.121.2/32 -o ccmni+ -j MASQUERADE
+for chain in INPUT FORWARD; do
+    ip6tables-legacy -w 5 -t mangle -C "$chain" -i "$v" -j DROP 2>/dev/null ||
+        ip6tables-legacy -w 5 -t mangle -I "$chain" 1 -i "$v" -j DROP
+done
+route_rule 12399 unreachable
+route_rule 12398 "lookup 12400"
+ip netns add "$ns"
+touch /run/fleur-max-net/owned
+ip link add "$v" type veth peer name fmxc netns "$ns"
+ip addr add 10.236.121.1/30 dev "$v"
+ip -n "$ns" addr add 10.236.121.2/30 dev fmxc
+ip netns exec "$ns" sysctl -q -w net.ipv6.conf.all.disable_ipv6=1
+ip link set "$v" up
+ip -n "$ns" link set lo up
+ip -n "$ns" link set fmxc up
+ip -n "$ns" route add default via 10.236.121.1
+echo 'nameserver 10.236.121.1' >/run/fleur-max-net/resolv.conf

@@ -1,0 +1,11 @@
+[Unit]
+Description=Сеть MAX только через мобильный модем
+Requires=fleur-waydroid-cellular.service
+After=fleur-waydroid-cellular.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=fleur-max-net
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/lib/fleur-max/net

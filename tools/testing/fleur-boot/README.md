@@ -44,6 +44,7 @@ mkdir "$out/key" "$out/ccif"
 bash "$lab/fleur-power/run-power-key.sh" "$out/external/pwrap" "$out/build" "$busybox" "$out/key"
 bash "$lab/fleur-lte/run-md1-ccif.sh" "$out/build" "$busybox" "$out/ccif"
 bash "$lab/fleur-netfilter/run-qemu.sh" "$image" "$armroot" "$busybox" "$out/net"
+bash "$lab/fleur-boot/test-binder-qemu.sh" "$image" "$busybox" "$out/binder"
 bash "$lab/fleur-boot/test-lte.sh" "$image" "$out/lte/boot-6.18.71-fleur" "$busybox" "$out/lte-test"
 python3 -B "$lab/fleur-boot/test-boot.py" "$out/boot.img"
 ```
@@ -53,6 +54,9 @@ QEMU virt проверяет загрузку ядра из собранного
 загрузка поставщика MD1 на другой плате и CCCI без поставщика должна
 завершаться штатным отказом. Реальные SD, PWRAP, Wi-Fi, LTE, сенсор,
 экран и аппаратные часы проверяются на телефоне.
+Тест Binder монтирует binderfs, проверяет узлы `binder`, `hwbinder`,
+`vndbinder` и версию протокола. После установки ядра Waydroid должен
+обнаружить их сам; загрузка контейнера требует отдельной проверки на телефоне.
 
 ## Установка и откат
 
