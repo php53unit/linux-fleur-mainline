@@ -1,0 +1,12 @@
+[Unit]
+Description=Включение приёмника при запуске Log GPS
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 -IB %h/.local/bin/fleur-log-gps.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target
