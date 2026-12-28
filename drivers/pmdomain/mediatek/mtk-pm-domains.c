@@ -616,6 +616,19 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 
 		if (MTK_SCPD_CAPS(pd, MTK_SCPD_ALWAYS_ON))
 			pd->genpd.flags |= GENPD_FLAG_ALWAYS_ON;
+
+		/*
+		 * На Miel при повторном отключении DIS
+		 * защита шины остаётся без ACK.
+		 * Для pm_test оставляем DIS включённым.
+		 */
+		if (IS_ENABLED(CONFIG_PM_SLEEP_DEBUG) && id == 0 &&
+		    of_device_is_compatible(scpsys->dev->of_node,
+					    "mediatek,mt6781-power-controller") &&
+		    of_machine_is_compatible("xiaomi,miel")) {
+			pd->genpd.flags |= GENPD_FLAG_ALWAYS_ON;
+			dev_info(scpsys->dev, "Miel: keeping DIS powered for pm_test\n");
+		}
 	}
 
 	if (scpsys->domains[id]) {

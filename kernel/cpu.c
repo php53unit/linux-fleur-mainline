@@ -25,6 +25,7 @@
 #include <linux/mutex.h>
 #include <linux/gfp.h>
 #include <linux/suspend.h>
+#include <linux/miel-pm-test.h>
 #include <linux/lockdep.h>
 #include <linux/tick.h>
 #include <linux/irq.h>
@@ -1926,7 +1927,9 @@ int freeze_secondary_cpus(int primary)
 		}
 
 		trace_suspend_resume(TPS("CPU_OFF"), cpu, true);
+		miel_pm_mark("down", cpu, 0);
 		error = _cpu_down(cpu, 1, CPUHP_OFFLINE);
+		miel_pm_mark("down_done", cpu, error);
 		trace_suspend_resume(TPS("CPU_OFF"), cpu, false);
 		if (!error)
 			cpumask_set_cpu(cpu, frozen_cpus);
@@ -1976,7 +1979,9 @@ void thaw_secondary_cpus(void)
 
 	for_each_cpu(cpu, frozen_cpus) {
 		trace_suspend_resume(TPS("CPU_ON"), cpu, true);
+		miel_pm_mark("up", cpu, 0);
 		error = _cpu_up(cpu, 1, CPUHP_ONLINE);
+		miel_pm_mark("up_done", cpu, error);
 		trace_suspend_resume(TPS("CPU_ON"), cpu, false);
 		if (!error) {
 			pr_info("CPU%d is up\n", cpu);

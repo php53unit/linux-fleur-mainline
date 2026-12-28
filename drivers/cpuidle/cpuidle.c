@@ -24,6 +24,7 @@
 #include <linux/module.h>
 #include <linux/suspend.h>
 #include <linux/tick.h>
+#include <linux/miel-lpm.h>
 #include <linux/mmu_context.h>
 #include <linux/context_tracking.h>
 #include <trace/events/power.h>
@@ -191,6 +192,12 @@ static noinstr void enter_s2idle_proper(struct cpuidle_driver *drv,
 int cpuidle_enter_s2idle(struct cpuidle_driver *drv, struct cpuidle_device *dev)
 {
 	int index;
+
+	/* Miel обходит обычный idle governor. */
+	if (miel_lpm_idle()) {
+		local_irq_enable();
+		return 1;
+	}
 
 	/*
 	 * Find the deepest state with ->enter_s2idle present, which guarantees

@@ -74,6 +74,7 @@ struct mtk_wdt_dev {
 	struct watchdog_device wdt_dev;
 	void __iomem *wdt_base;
 	u32 miel_mode, miel_length;
+	u32 miel_suspend_mode;
 	spinlock_t lock; /* protects WDT_SWSYSRST reg */
 	struct reset_controller_dev rcdev;
 	bool disable_wdt_extrst;
@@ -494,6 +495,9 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 		mtk_wdt->miel_length = readl(mtk_wdt->wdt_base + WDT_LENGTH);
 	}
 	mtk_wdt_init(&mtk_wdt->wdt_dev);
+	/* Таймер LK на Miel обслуживает поток watchdog. */
+	if (miel && watchdog_hw_running(&mtk_wdt->wdt_dev) && !nowayout)
+		watchdog_stop_ping_on_suspend(&mtk_wdt->wdt_dev);
 
 	watchdog_stop_on_reboot(&mtk_wdt->wdt_dev);
 	err = devm_watchdog_register_device(dev, &mtk_wdt->wdt_dev);
@@ -529,9 +533,27 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 static int mtk_wdt_suspend(struct device *dev)
 {
 	struct mtk_wdt_dev *mtk_wdt = dev_get_drvdata(dev);
+	struct watchdog_device *wdd = &mtk_wdt->wdt_dev;
+	u32 mode;
 
-	if (watchdog_active(&mtk_wdt->wdt_dev))
-		mtk_wdt_stop(&mtk_wdt->wdt_dev);
+	/* Снимок LK есть только на Miel. */
+	if ((mtk_wdt->miel_mode & WDT_MODE_EN) && watchdog_hw_running(wdd)) {
+		if (test_bit(WDOG_NO_WAY_OUT, &wdd->status))
+			return -EBUSY;
+		if (!watchdog_active(wdd)) {
+			mode = readl(mtk_wdt->wdt_base + WDT_MODE);
+			if (mode == U32_MAX || !(mode & WDT_MODE_EN))
+				return -EIO;
+			mtk_wdt_stop(wdd);
+			if (readl(mtk_wdt->wdt_base + WDT_MODE) & WDT_MODE_EN)
+				return -EBUSY;
+			mtk_wdt->miel_suspend_mode = mode;
+			return 0;
+		}
+	}
+
+	if (watchdog_active(wdd))
+		mtk_wdt_stop(wdd);
 
 	return 0;
 }
@@ -539,10 +561,21 @@ static int mtk_wdt_suspend(struct device *dev)
 static int mtk_wdt_resume(struct device *dev)
 {
 	struct mtk_wdt_dev *mtk_wdt = dev_get_drvdata(dev);
+	struct watchdog_device *wdd = &mtk_wdt->wdt_dev;
+	u32 mode = mtk_wdt->miel_suspend_mode;
 
-	if (watchdog_active(&mtk_wdt->wdt_dev)) {
-		mtk_wdt_start(&mtk_wdt->wdt_dev);
-		mtk_wdt_ping(&mtk_wdt->wdt_dev);
+	if (mode) {
+		/* Сохраняем IRQ и DUAL от LK при pretimeout=0. */
+		mtk_wdt_set_timeout(wdd, wdd->timeout);
+		writel(mode | WDT_MODE_KEY, mtk_wdt->wdt_base + WDT_MODE);
+		mtk_wdt_ping(wdd);
+		mode = readl(mtk_wdt->wdt_base + WDT_MODE);
+		if (mode == U32_MAX || !(mode & WDT_MODE_EN))
+			return -EIO;
+		mtk_wdt->miel_suspend_mode = 0;
+	} else if (watchdog_active(wdd)) {
+		mtk_wdt_start(wdd);
+		mtk_wdt_ping(wdd);
 	}
 
 	return 0;

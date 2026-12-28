@@ -12,6 +12,8 @@
 #include <linux/debugfs.h>
 #include <linux/errno.h>
 #include <linux/linkage.h>
+#include <linux/miel-pm-test.h>
+#include <linux/miel-lpm.h>
 #include <linux/of.h>
 #include <linux/pm.h>
 #include <linux/printk.h>
@@ -99,6 +101,13 @@ static inline bool psci_power_state_loses_context(u32 state)
 
 	return state & mask;
 }
+
+#ifdef MIEL_LPM
+bool miel_psci_power_down(u32 state)
+{
+	return psci_power_state_loses_context(state);
+}
+#endif
 
 bool psci_power_state_is_valid(u32 state)
 {
@@ -532,14 +541,21 @@ static int psci_system_suspend(unsigned long unused)
 	int err;
 	phys_addr_t pa_cpu_resume = __pa_symbol(cpu_resume);
 
+	miel_pm_mark("psci_call", -1, 0);
 	err = invoke_psci_fn(PSCI_FN_NATIVE(1_0, SYSTEM_SUSPEND),
 			      pa_cpu_resume, 0, 0);
+	/* При успешном сне возврат идёт через cpu_resume(). */
+	miel_pm_mark("psci_reject", -1, err);
 	return psci_to_linux_errno(err);
 }
 
 static int psci_system_suspend_enter(suspend_state_t state)
 {
-	return cpu_suspend(0, psci_system_suspend);
+	int ret = cpu_suspend(0, psci_system_suspend);
+
+	miel_pm_mark("psci_return", -1, ret);
+	pm_pr_dbg("PM25 SYSTEM_SUSPEND return %d\n", ret);
+	return ret;
 }
 
 static const struct platform_suspend_ops psci_suspend_ops = {
