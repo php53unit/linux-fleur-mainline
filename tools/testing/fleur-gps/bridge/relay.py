@@ -145,7 +145,7 @@ def relay(listeners, users):
                     continue
                 cred = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
                 uid = struct.unpack('iII', cred)[1]
-                if uid != users[role]:
+                if uid != users[role] or (role == 'log' and role in clients):
                     client.close()
                     continue
                 client.setblocking(False)
@@ -179,7 +179,16 @@ def relay(listeners, users):
                 packet = frame(raw)
                 out = clients.get('geoclue')
                 if packet:
+                    stamp = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
                     snapshot.update(packet)
+                    # Отставший журнал отключаем, GeoClue и Android не ждут диск.
+                    if 'log' in clients:
+                        try:
+                            record = struct.pack('<Q', stamp) + packet
+                            if clients['log'].send(record) != len(record):
+                                drop('log')
+                        except OSError:
+                            drop('log')
                 if packet and out:
                     try:
                         # Нельзя копить старые координаты при медленном читателе.
@@ -192,10 +201,11 @@ def relay(listeners, users):
 
 
 if __name__ == '__main__':
-    if int(os.environ['LISTEN_PID']) != os.getpid() or os.environ['LISTEN_FDS'] != '3':
+    if int(os.environ['LISTEN_PID']) != os.getpid() or os.environ['LISTEN_FDS'] not in ('3', '4'):
         sys.exit(1)
     names = os.environ['LISTEN_FDNAMES'].split(':')
-    if sorted(names) != ['android', 'geoclue', 'state']:
+    if len(names) != int(os.environ['LISTEN_FDS']) or sorted(names) not in (
+            ['android', 'geoclue', 'state'], ['android', 'geoclue', 'log', 'state']):
         sys.exit(1)
     relay({name: socket.socket(fileno=fd) for fd, name in enumerate(names, 3)},
-          dict(android=int(sys.argv[1]), geoclue=int(sys.argv[2]), state=0))
+          dict(android=int(sys.argv[1]), geoclue=int(sys.argv[2]), state=0, log=1000))

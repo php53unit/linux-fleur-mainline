@@ -1,0 +1,6 @@
+[Plugin]
+Id=fleur-gps-log
+Name=Log GPS
+Types=quick-setting;
+Comment=Локальная запись GPS, акселерометра и гироскопа
+Plugin=/usr/lib/aarch64-linux-gnu/phosh/plugins/libphosh-plugin-fleur-gps-log-quick-setting.so

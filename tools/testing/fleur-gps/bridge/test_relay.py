@@ -3,6 +3,7 @@
 import multiprocessing
 import os
 import socket
+import struct
 import time
 import unittest
 from unittest.mock import patch
@@ -44,6 +45,12 @@ class TestRelay(unittest.TestCase):
             self.addCleanup(c.close)
             c.settimeout(1)
             c.connect(address)
+        self.log_path = path.name + '/log'
+        servers['log'] = sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        self.addCleanup(sock.close)
+        sock.bind(self.log_path)
+        sock.listen()
+        users['log'] = os.getuid() + int(bad)
         self.state_path = path.name + '/state'
         servers['state'] = sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.addCleanup(sock.close)
@@ -131,6 +138,37 @@ class TestRelay(unittest.TestCase):
         a, _ = self.socket_pair(True)
         self.assertEqual(a.recv(8), b'')
         self.assertEqual(self.snapshot(), b'')
+
+    def test_log(self):
+        a, b = self.socket_pair()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as log:
+            log.settimeout(1)
+            log.connect(self.log_path)
+            self.snapshot()
+            before = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+            packets = [nmea(b'GNGGA,,,,,,0,,,'), nmea(b'GPRMC,080000,V,,,,')]
+            a.sendall(b'bad\n' + b''.join(packets))
+            for packet in packets:
+                record = log.recv(256)
+                stamp, = struct.unpack_from('<Q', record)
+                self.assertGreaterEqual(stamp, before)
+                self.assertEqual(record[8:], packet)
+                before = stamp
+            log.send(b'no commands')
+            self.assertEqual(log.recv(8), b'')
+            a.sendall(packets[0])
+            expected = b''.join(packets) + packets[0]
+            received = bytearray()
+            while len(received) < len(expected):
+                part = b.recv(256)
+                self.assertTrue(part)
+                received.extend(part)
+            self.assertEqual(received, expected)
+        self.socket_pair(True)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as log:
+            log.settimeout(1)
+            log.connect(self.log_path)
+            self.assertEqual(log.recv(8), b'')
 
     def test_split_and_reverse(self):
         a, b = self.socket_pair()

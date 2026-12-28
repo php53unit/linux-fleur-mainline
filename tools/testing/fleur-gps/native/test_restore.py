@@ -120,6 +120,9 @@ class PreferenceTests(unittest.TestCase):
         for replies, starts, status in [
                 ([b'off'], 0, 0), ([b'busy', b'off'], 0, 0),
                 ([b'missing', b'missing', b'busy', b'on'], 1, 0),
+                ([TimeoutError(), b'missing', TimeoutError(), b'missing', b'on'], 1, 0),
+                ([TimeoutError(), b'off'], 0, 0), ([TimeoutError(), b'denied'], 0, 0),
+                ([TimeoutError()] * 60, 0, 1),
                 ([b'missing', b'off'], 1, 0), ([b'busy'] * 60, 0, 1),
                 ([b'missing', b'denied'], 1, 0), ([b'error'], 0, 1)]:
             with patch.object(restore, 'request', side_effect=replies), \

@@ -32,7 +32,8 @@ def restore():
     for _ in range(60):
         try:
             result = request()
-        except (FileNotFoundError, ConnectionRefusedError):
+        # Сокет systemd уже принимает запросы, пока Waydroid ещё запускается.
+        except (FileNotFoundError, ConnectionRefusedError, TimeoutError):
             result = b'busy'
         if result in (b'on', b'off', b'denied'):
             return 0

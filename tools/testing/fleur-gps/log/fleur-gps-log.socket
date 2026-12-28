@@ -1,0 +1,11 @@
+[Unit]
+Description=Управление записью Log GPS из Phosh
+
+[Socket]
+ListenSequentialPacket=/run/fleur-gps-log.sock
+SocketUser=phosh
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

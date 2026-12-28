@@ -6,7 +6,11 @@
 #include <unistd.h>
 
 #ifndef GPS_SOCKET
+#ifdef FLEUR_LOG
+#define GPS_SOCKET "/run/fleur-gps-log.sock"
+#else
 #define GPS_SOCKET "/run/fleur-gps.sock"
+#endif
 #endif
 
 typedef struct {
@@ -18,7 +22,21 @@ typedef struct {
 } FleurGps;
 
 typedef struct { PhoshQuickSettingClass parent; } FleurGpsClass;
+#ifdef FLEUR_LOG
+/* Оба модуля загружаются одним процессом, типы GObject должны отличаться. */
+typedef FleurGps FleurGpsLog;
+typedef FleurGpsClass FleurGpsLogClass;
+G_DEFINE_TYPE (FleurGpsLog, fleur_gps_log, PHOSH_TYPE_QUICK_SETTING)
+#define fleur_gps_init fleur_gps_log_init
+#define fleur_gps_class_init fleur_gps_log_class_init
+#define fleur_gps_parent_class fleur_gps_log_parent_class
+#define fleur_gps_get_type fleur_gps_log_get_type
+#define TILE_NAME "fleur-gps-log"
+#define g_io_phosh_plugin_fleur_gps_quick_setting_query g_io_phosh_plugin_fleur_gps_log_quick_setting_query
+#else
 G_DEFINE_TYPE (FleurGps, fleur_gps, PHOSH_TYPE_QUICK_SETTING)
+#define TILE_NAME "fleur-gps"
+#endif
 
 static void
 request (GTask *task, gpointer source, gpointer data, GCancellable *cancel)
@@ -43,13 +61,24 @@ static void
 render (FleurGps *self, const char *status)
 {
   gboolean on = g_str_equal (status, "on");
+#ifdef FLEUR_LOG
+  const char *text = on ? "Log GPS вкл" :
+    g_str_equal (status, "wait") ? "Log GPS…" :
+    g_str_equal (status, "imu") ? "Log без IMU" :
+    g_str_equal (status, "off") ? "Log GPS выкл" :
+    g_str_equal (status, "full") ? "Нет места" :
+    g_str_equal (status, "pending") ? "Log GPS…" : "Сбой записи";
+  on |= g_str_equal (status, "wait") || g_str_equal (status, "imu");
+  const char *icon = on ? "media-record-symbolic" : "media-playback-stop-symbolic";
+#else
+  const char *icon = on ? "location-services-active-symbolic" : "location-services-disabled-symbolic";
   const char *text = on ? "GPS вкл" : g_str_equal (status, "off") ? "GPS выкл" :
     g_str_equal (status, "busy") ? "GPS занят" : g_str_equal (status, "missing") ? "Нет GPS" :
     g_str_equal (status, "pending") ? "GPS…" : "Сбой GPS";
+#endif
   self->known = *status != '\0';
   phosh_status_icon_set_info (self->icon, text);
-  g_object_set (self->icon, "icon-name", on ? "location-services-active-symbolic" :
-                "location-services-disabled-symbolic", NULL);
+  g_object_set (self->icon, "icon-name", icon, NULL);
   phosh_quick_setting_set_active (PHOSH_QUICK_SETTING (self), on);
 }
 
@@ -118,7 +147,7 @@ static void fleur_gps_init (FleurGps *self)
 void g_io_module_load (GIOModule *module)
 {
   g_type_module_use (G_TYPE_MODULE (module));
-  g_io_extension_point_implement ("phosh-quick-setting-widget", fleur_gps_get_type (), "fleur-gps", 10);
+  g_io_extension_point_implement ("phosh-quick-setting-widget", fleur_gps_get_type (), TILE_NAME, 10);
 }
 void g_io_module_unload (GIOModule *module) { }
 char **g_io_phosh_plugin_fleur_gps_quick_setting_query (void)
