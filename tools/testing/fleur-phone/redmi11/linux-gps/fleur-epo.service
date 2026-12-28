@@ -1,0 +1,23 @@
+[Unit]
+Description=Эфемериды MediaTek для активного GPS L1
+After=NetworkManager.service
+ConditionPathExists=/sys/module/conn405/parameters/gps422_l1
+ConditionPathIsDirectory=/var/lib/fleur-mnld
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/fleur-gnss/epo425.py
+TimeoutStartSec=65s
+NoNewPrivileges=yes
+UMask=0077
+LimitCORE=0
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/var/lib/fleur-mnld:/run/fleur-epo-data
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

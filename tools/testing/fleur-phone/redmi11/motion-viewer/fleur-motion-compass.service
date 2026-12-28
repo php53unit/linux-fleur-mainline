@@ -1,0 +1,13 @@
+[Unit]
+Description=Движение — запись магнитного поля вместе с Log GPS
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 -IB %h/.local/lib/fleur-motion/magnetometer.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target
