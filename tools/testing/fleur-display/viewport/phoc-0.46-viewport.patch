@@ -1,0 +1,682 @@
+--- a/src/cursor.c
++++ b/src/cursor.c
+@@ -8,6 +8,7 @@
+ #define G_LOG_DOMAIN "phoc-cursor"
+ 
+ #include "phoc-config.h"
++#include "viewport.h"
+ #include "color-rect.h"
+ #include "server.h"
+ #include "timed-animation.h"
+@@ -43,6 +44,7 @@
+ static GParamSpec *props[PROP_LAST_PROP];
+ 
+ typedef struct _PhocCursorPrivate {
++  PhocPan pan;
+   /* Would be good to store on the surface itself */
+   PhocDraggableLayerSurface *drag_surface;
+   GSList                    *gestures;
+@@ -889,6 +891,7 @@
+   self->wlr_surface = surface;
+ 
+   if (surface) {
++    phoc_viewport_align_x11 (view, sx, sy);
+     send_pointer_enter (seat, surface, sx, sy);
+     send_pointer_motion (seat, surface, time, sx,sy);
+   } else {
+@@ -969,6 +972,7 @@
+   PhocCursorPrivate *priv = phoc_cursor_get_instance_private (self);
+ 
+   phoc_cursor_clear_view_state_change (self);
++  g_clear_weak_pointer (&priv->pan.view);
+   g_clear_pointer (&priv->touch_points, g_hash_table_destroy);
+   g_clear_pointer (&priv->gestures, free_gestures);
+ 
+@@ -1383,6 +1387,12 @@
+   }
+   phoc_seat_notify_activity (self->seat);
+ 
++  if (priv->pan.active && priv->pan.pointer) {
++    wlr_cursor_move (self->cursor, device, dx, dy);
++    phoc_pan_update (&priv->pan, self->seat, self->cursor->x, self->cursor->y, TRUE, 0, FALSE);
++    return;
++  }
++
+   wlr_relative_pointer_manager_v1_send_relative_motion (desktop->relative_pointer_manager,
+                                                         self->seat->seat,
+                                                         (uint64_t)time_msec * 1000,
+@@ -1462,6 +1472,14 @@
+ 
+   phoc_seat_notify_activity (self->seat);
+   g_debug ("%s %d is_touch: %d", __func__, __LINE__, is_touch);
++  PhocCursorPrivate *priv = phoc_cursor_get_instance_private (self);
++  if (!is_touch && event->button == BTN_LEFT && priv->mode == PHOC_CURSOR_PASSTHROUGH) {
++    double x = self->cursor->x, y = self->cursor->y;
++    if (event->state == WL_POINTER_BUTTON_STATE_PRESSED
++        ? phoc_pan_begin (&priv->pan, self->seat, x, y, TRUE, 0)
++        : phoc_pan_update (&priv->pan, self->seat, x, y, TRUE, 0, TRUE))
++      return;
++  }
+   if (!is_touch) {
+     type = event->state ? PHOC_EVENT_BUTTON_PRESS : PHOC_EVENT_BUTTON_RELEASE;
+     handle_gestures_for_event_at (self, self->cursor->x, self->cursor->y, type, event, sizeof (*event));
+@@ -1537,6 +1555,9 @@
+   touch_point = phoc_cursor_add_touch_point (self, event);
+   lx = touch_point->lx;
+   ly = touch_point->ly;
++  if (priv->mode == PHOC_CURSOR_PASSTHROUGH && seat->touch_id == -1 &&
++      phoc_pan_begin (&priv->pan, seat, lx, ly, FALSE, event->touch_id))
++    return;
+   handle_gestures_for_event_at (self, lx, ly, PHOC_EVENT_TOUCH_BEGIN, event, sizeof (*event));
+ 
+   if (seat->touch_id == -1 && priv->mode == PHOC_CURSOR_PASSTHROUGH) {
+@@ -1553,6 +1574,7 @@
+   if (!shell_revealed && surface && phoc_seat_allow_input (seat, surface->resource)) {
+     struct wlr_surface *root = wlr_surface_get_root_surface (surface);
+ 
++    phoc_viewport_align_x11 (view, sx, sy);
+     send_touch_down (seat, surface, event, sx, sy);
+ 
+     if (view)
+@@ -1588,6 +1610,11 @@
+   if (!touch_point)
+     return;
+ 
++  if (phoc_pan_update (&priv->pan, self->seat, touch_point->lx, touch_point->ly,
++                       FALSE, event->touch_id, TRUE)) {
++    phoc_cursor_remove_touch_point (self, event->touch_id);
++    return;
++  }
+   handle_gestures_for_event_at (self, touch_point->lx, touch_point->ly,
+                                 PHOC_EVENT_TOUCH_END, event, sizeof (*event));
+   phoc_cursor_remove_touch_point (self, event->touch_id);
+@@ -1625,6 +1652,8 @@
+   g_return_if_fail (touch_point);
+   lx = touch_point->lx;
+   ly = touch_point->ly;
++  if (phoc_pan_update (&priv->pan, self->seat, lx, ly, FALSE, event->touch_id, FALSE))
++    return;
+   handle_gestures_for_event_at (self, lx, ly, PHOC_EVENT_TOUCH_UPDATE, event, sizeof (*event));
+ 
+   point = wlr_seat_touch_get_point (self->seat->seat, event->touch_id);
+@@ -1642,7 +1671,7 @@
+   // TODO: test with input regions
+   if (surface) {
+     bool found = false;
+-    float scale = 1.0;
++
+ 
+     struct wlr_surface *root = wlr_surface_get_root_surface (surface);
+     struct wlr_layer_surface_v1 *wlr_layer_surface = wlr_layer_surface_v1_try_from_wlr_surface (root);
+@@ -1681,9 +1710,7 @@
+     } else {
+       PhocView *view = phoc_view_from_wlr_surface (root);
+       if (view) {
+-        scale = phoc_view_get_scale (view);
+-        sx = lx / scale - view->box.x;
+-        sy = ly / scale - view->box.y;
++        phoc_viewport_local (view, lx, ly, &sx, &sy);
+         found = true;
+       } else {
+         // FIXME: buggy fallback, but at least handles xdg_popups for now...
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -1,8 +1,8 @@
+ #define G_LOG_DOMAIN "phoc-desktop"
+ 
+ #include "phoc-config.h"
+-
+ #define _POSIX_C_SOURCE 200112L
++#include "viewport.h"
+ #include <assert.h>
+ #include <math.h>
+ #include <stdlib.h>
+@@ -155,8 +155,8 @@
+   if (!phoc_view_is_mapped (view))
+     return false;
+ 
+-  double view_sx = lx / phoc_view_get_scale (view) - view->box.x;
+-  double view_sy = ly / phoc_view_get_scale (view) - view->box.y;
++  double view_sx, view_sy;
++  phoc_viewport_local (view, lx, ly, &view_sx, &view_sy);
+ 
+   _surface = phoc_view_get_wlr_surface_at (view, view_sx, view_sy, &_sx, &_sy);
+   if (_surface != NULL) {
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -111,6 +111,8 @@
+   'touch.h',
+   'utils.c',
+   'utils.h',
++  'viewport.c',
++  'viewport.h',
+   'view.c',
+   'view.h',
+   'view-child.c',
+--- a/src/output.c
++++ b/src/output.c
+@@ -1,6 +1,7 @@
+ #define G_LOG_DOMAIN "phoc-output"
+ 
+ #include "phoc-config.h"
++#include "viewport.h"
+ #include "phoc-tracing.h"
+ 
+ #define _POSIX_C_SOURCE 200809L
+@@ -1264,6 +1265,13 @@
+     .scale = phoc_view_get_scale (view)
+   };
+ 
++  PhocViewport vp;
++  if (phoc_viewport_get (view, &vp)) {
++    data.ox = vp.x;
++    data.oy = vp.y;
++    data.scale = vp.scale;
++  }
++
+   phoc_view_for_each_surface (view, phoc_output_for_each_surface_iterator, &data);
+ }
+ 
+--- a/src/output.h
++++ b/src/output.h
+@@ -60,6 +60,10 @@
+   struct wl_list            layer_surfaces; // PhocLayerSurface::link
+ 
+   struct wlr_box            usable_area;
++  struct {
++    bool placed;
++    int x, y;
++  } grip;
+   int                       lx, ly;
+ 
+   struct wl_listener        commit;
+--- a/src/render.c
++++ b/src/render.c
+@@ -12,6 +12,9 @@
+ #define G_LOG_DOMAIN "phoc-render"
+ 
+ #include "phoc-config.h"
++#include "viewport.h"
++#include "cairo-texture.h"
++#include <cairo.h>
+ #include "bling.h"
+ #include "cursor.h"
+ #include "input.h"
+@@ -231,6 +234,68 @@
+ }
+ 
+ 
++/* Кнопку рисуем над окном, но под системными панелями. Обе текстуры
++ * переиспользуются на всём протяжении работы экрана. */
++static void
++render_viewport (PhocOutput *output, PhocView *view, PhocRenderContext *ctx)
++{
++  PhocViewport vp;
++  PhocSeat *seat;
++  PhocCairoTexture *button;
++  const char *key = view->pan.fit ? "viewport-original" : "viewport-fit";
++
++  if (!phoc_viewport_get (view, &vp) || vp.output != output)
++    return;
++  seat = phoc_input_get_last_active_seat (phoc_server_get_input (phoc_server_get_default ()));
++  if (!seat || view != phoc_seat_get_focus_view (seat))
++    return;
++
++  button = g_object_get_data (G_OBJECT (output), key);
++  if (!button) {
++    button = phoc_cairo_texture_new (372, 132);
++    g_object_set_data_full (G_OBJECT (output), key, button, g_object_unref);
++    cairo_t *cr = phoc_cairo_texture_get_context (button);
++    if (!cr)
++      return;
++
++    cairo_scale (cr, 3, 3);
++    cairo_arc (cr, 102, 22, 20, -G_PI_2, G_PI_2);
++    cairo_arc (cr, 22, 22, 20, G_PI_2, 3 * G_PI_2);
++    cairo_close_path (cr);
++    cairo_set_source_rgba (cr, 0.07, 0.11, 0.16, 0.95);
++    cairo_fill_preserve (cr);
++    cairo_set_line_width (cr, 1);
++    cairo_set_source_rgba (cr, 1, 1, 1, 0.42);
++    cairo_stroke (cr);
++
++    cairo_set_source_rgb (cr, 0.36, 0.84, 1);
++    for (int x = 18; x <= 24; x += 6) {
++      for (int y = 16; y <= 28; y += 6) {
++        cairo_arc (cr, x, y, 1.65, 0, 2 * G_PI);
++        cairo_fill (cr);
++      }
++    }
++    const char *label = view->pan.fit ? "1:1" : "Вписать";
++    cairo_text_extents_t ext;
++    cairo_select_font_face (cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
++    cairo_set_font_size (cr, 15);
++    cairo_text_extents (cr, label, &ext);
++    cairo_move_to (cr, 73 - ext.width / 2 - ext.x_bearing, 22 - ext.height / 2 - ext.y_bearing);
++    cairo_set_source_rgb (cr, 1, 1, 1);
++    cairo_show_text (cr, label);
++    phoc_cairo_texture_update (button);
++  }
++  struct wlr_texture *texture = phoc_cairo_texture_get_texture (button);
++  if (texture) {
++    struct wlr_fbox src = {0, 0, 372, 132};
++    struct wlr_box dst = vp.handle;
++
++    phoc_utils_scale_box (&dst, output->wlr_output->scale);
++    render_texture (output, texture, &src, &dst, &dst, WL_OUTPUT_TRANSFORM_NORMAL, 1, ctx);
++  }
++}
++
++
+ static void
+ render_view (PhocOutput *output, PhocView *view, PhocRenderContext *ctx)
+ {
+@@ -244,6 +309,7 @@
+     render_blings (output, view, ctx);
+ 
+   phoc_output_view_for_each_surface (output, view, render_surface_iterator, ctx);
++  render_viewport (output, view, ctx);
+ }
+ 
+ 
+@@ -503,8 +569,18 @@
+     for (GList *l = phoc_desktop_get_views (desktop)->tail; l; l = l->prev) {
+       PhocView *view = PHOC_VIEW (l->data);
+ 
+-      if (phoc_desktop_view_check_visibility (desktop, view))
++      if (phoc_desktop_view_check_visibility (desktop, view)) {
++        PhocViewport vp;
++
++        /* В полях вписанного окна не должны просвечивать другие приложения. */
++        if (view->pan.fit && phoc_viewport_get (view, &vp) && vp.output == output)
++          wlr_render_pass_add_rect (ctx->render_pass, &(struct wlr_render_rect_options){
++            .box = { .width = wlr_output->width, .height = wlr_output->height },
++            .color = COLOR_BLACK,
++            .clip = &transformed_damage,
++          });
+         render_view (output, view, ctx);
++      }
+     }
+     /* Render top layer above views */
+     render_layer (ZWLR_LAYER_SHELL_V1_LAYER_TOP, ctx);
+--- a/src/view.c
++++ b/src/view.c
+@@ -1559,7 +1559,7 @@
+ 
+   g_clear_object (&priv->settings);
+ 
+-  if (priv->app_id) {
++  if (priv->app_id && *priv->app_id) {
+     g_autofree gchar *munged_app_id = munge_app_id (priv->app_id);
+     g_autofree gchar *path = g_strconcat ("/sm/puri/phoc/application/", munged_app_id, "/", NULL);
+     priv->settings = g_settings_new_with_path ("sm.puri.phoc.application", path);
+--- a/src/view.h
++++ b/src/view.h
+@@ -63,6 +63,10 @@
+    * (width, height): geometry width and height */
+   struct wlr_box box;
+   struct wlr_box saved;
++  struct {
++    int dx, dy;
++    bool fit, manual;
++  } pan;
+ 
+   struct {
+     bool update_x, update_y;
+--- /dev/null
++++ b/src/viewport.c
+@@ -0,0 +1,250 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#include "phoc-config.h"
++#include "viewport.h"
++#include "desktop.h"
++#include "server.h"
++#include "output.h"
++#include "xwayland-surface.h"
++#include "xdg-surface-private.h"
++#include <wlr/types/wlr_layer_shell_v1.h>
++#include <math.h>
++#ifdef PHOC_XWAYLAND
++#include <xcb/xcbext.h>
++#include <poll.h>
++#endif
++
++/* Границы xdg_popup не входят в геометрию родителя. Считаем их в той же
++ * системе координат, в которой wlroots рисует и обрабатывает касания.
++ * Тени и декоративные подповерхности не должны включать плашку. */
++static void
++include_popup (struct wlr_surface *surface, int sx, int sy, void *data)
++{
++  struct wlr_xdg_popup *popup = wlr_xdg_popup_try_from_wlr_surface (surface);
++  struct wlr_box *bounds = data, geom;
++  int x, y;
++
++  if (!popup)
++    return;
++  wlr_xdg_surface_get_geometry (popup->base, &geom);
++  if (wlr_box_empty (&geom))
++    return;
++  x = MIN (bounds->x, sx + geom.x);
++  y = MIN (bounds->y, sy + geom.y);
++  bounds->width = MAX (bounds->x + bounds->width, sx + geom.x + geom.width) - x;
++  bounds->height = MAX (bounds->y + bounds->height, sy + geom.y + geom.height) - y;
++  bounds->x = x;
++  bounds->y = y;
++}
++
++/* Одна и та же рамка для отрисовки, damage, сдвига и ввода. */
++gboolean
++phoc_viewport_get (PhocView *view, PhocViewport *vp)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  PhocOutput *output;
++  struct wlr_box a, b = view->box;
++  struct wlr_box r = {0, 0, b.width, b.height};
++
++  if (!phoc_view_is_mapped (view) || phoc_view_is_fullscreen (view) ||
++      wl_list_length (&desktop->outputs) != 1 || b.width < 1 || b.height < 1)
++    return FALSE;
++
++  output = wl_container_of (desktop->outputs.next, output, link);
++  a = output->usable_area;
++  if (output->lx || output->ly || a.width < 144 || a.height < 112)
++    return FALSE;
++
++  if (PHOC_IS_XDG_SURFACE (view)) {
++    struct wlr_xdg_surface *xdg = phoc_xdg_surface_get_wlr_xdg_surface (PHOC_XDG_SURFACE (view));
++
++    if (wl_list_empty (&xdg->popups) && b.width <= a.width && b.height <= a.height)
++      return FALSE;
++    wlr_xdg_surface_get_geometry (xdg, &r);
++    wlr_xdg_surface_for_each_popup_surface (xdg, include_popup, &r);
++  }
++  if (r.width <= a.width && r.height <= a.height)
++    return FALSE;
++
++  vp->output = output;
++  vp->bounds = r;
++  vp->handle = (struct wlr_box) {
++    a.x + (output->grip.placed ? MIN (output->grip.x, a.width - 124) : (a.width - 124) / 2),
++    a.y + (output->grip.placed ? MIN (output->grip.y, a.height - 44) : a.height - 88),
++    124, 44
++  };
++
++  if (view->pan.fit) {
++    vp->scale = MIN ((float)a.width / r.width, (float)a.height / r.height);
++    vp->x = lround ((a.x + (a.width - r.width * vp->scale) / 2.0) / vp->scale) - r.x;
++    vp->y = lround ((a.y + (a.height - r.height * vp->scale) / 2.0) / vp->scale) - r.y;
++  } else {
++    if (!view->pan.manual && phoc_view_get_scale (view) != 1.0f)
++      return FALSE;
++    vp->scale = 1;
++    vp->x = r.width > a.width ? a.x + CLAMP (view->pan.dx, a.width - r.width - r.x, -r.x)
++                              : CLAMP (b.x, a.x - r.x, a.x + a.width - r.width - r.x);
++    vp->y = r.height > a.height ? a.y + CLAMP (view->pan.dy, a.height - r.height - r.y, -r.y)
++                                : CLAMP (b.y, a.y - r.y, a.y + a.height - r.height - r.y);
++  }
++  return TRUE;
++}
++
++void
++phoc_viewport_local (PhocView *view, double lx, double ly, double *x, double *y)
++{
++  PhocViewport vp;
++
++  if (phoc_viewport_get (view, &vp)) {
++    *x = lx / vp.scale - vp.x;
++    *y = ly / vp.scale - vp.y;
++  } else {
++    *x = lx / phoc_view_get_scale (view) - view->box.x;
++    *y = ly / phoc_view_get_scale (view) - view->box.y;
++  }
++}
++
++gboolean
++phoc_pan_begin (PhocPan *pan, PhocSeat *seat, double x, double y, gboolean pointer, int id)
++{
++  PhocView *view = phoc_seat_get_focus_view (seat), *under = NULL;
++  PhocViewport vp;
++  double sx, sy;
++
++  if (pan->active || !view || !phoc_viewport_get (view, &vp) ||
++      !wlr_box_contains_point (&vp.handle, x, y) ||
++      !phoc_seat_allow_input (seat, view->wlr_surface->resource))
++    return FALSE;
++  /* Шторка, экран блокировки и меню остаются выше ручки. */
++  struct wlr_surface *hit = phoc_desktop_wlr_surface_at (vp.output->desktop, x, y, &sx, &sy, &under);
++  if (hit && under && under != view) {
++    /* В свободном поле у вписанного диалога может быть видно родителя. */
++    GQueue *stack = phoc_desktop_get_views (vp.output->desktop);
++    if (g_queue_index (stack, under) < g_queue_index (stack, view))
++      return FALSE;
++  } else if (hit && !under) {
++    struct wlr_layer_surface_v1 *layer =
++      wlr_layer_surface_v1_try_from_wlr_surface (wlr_surface_get_root_surface (hit));
++    if (!layer || layer->current.layer >= ZWLR_LAYER_SHELL_V1_LAYER_TOP)
++      return FALSE;
++  }
++
++  g_set_weak_pointer (&pan->view, view);
++  pan->active = TRUE;
++  pan->pointer = pointer;
++  pan->id = id;
++  pan->x = x;
++  pan->y = y;
++  pan->moved = FALSE;
++  pan->grip = x < vp.handle.x + 40;
++  pan->ox = (pan->grip ? vp.handle.x : vp.x) - vp.output->usable_area.x;
++  pan->oy = (pan->grip ? vp.handle.y : vp.y) - vp.output->usable_area.y;
++  return TRUE;
++}
++
++gboolean
++phoc_pan_update (PhocPan *pan, PhocSeat *seat, double x, double y,
++                 gboolean pointer, int id, gboolean end)
++{
++  PhocViewport vp;
++  PhocView *view = pan->view;
++  double dx = x - pan->x, dy = y - pan->y;
++
++  if (!pan->active || pan->pointer != pointer || pan->id != id)
++    return FALSE;
++
++  if (view && view == phoc_seat_get_focus_view (seat) && phoc_viewport_get (view, &vp) &&
++      phoc_seat_allow_input (seat, view->wlr_surface->resource)) {
++    struct wlr_box a = vp.output->usable_area;
++
++    if (fabs (dx) > 6 || fabs (dy) > 6)
++      pan->moved = TRUE;
++    /* При отпускании тачскрин может вернуть исходную точку. Не отменяем
++     * уже применённое движение и не передаём его всплывающему меню. */
++    if (pan->grip) {
++      if (!end && pan->moved) {
++        vp.output->grip.placed = TRUE;
++        vp.output->grip.x = CLAMP (pan->ox + lround (dx), 0, a.width - vp.handle.width);
++        vp.output->grip.y = CLAMP (pan->oy + lround (dy), 0, a.height - vp.handle.height);
++      }
++    } else if (end && !pan->moved) {
++      view->pan.manual = TRUE;
++      view->pan.fit = !view->pan.fit;
++    } else if (!end && pan->moved && !view->pan.fit) {
++      struct wlr_box r = vp.bounds;
++      double room_x = dx < 0 ? pan->x - a.x : a.x + a.width - pan->x;
++      double room_y = dy < 0 ? pan->y - a.y : a.y + a.height - pan->y;
++
++      if (r.width > a.width) {
++        dx *= MAX (1.0, (r.width - a.width) / MAX (24.0, room_x - 12.0));
++        view->pan.dx = CLAMP (pan->ox + lround (dx), a.width - r.width - r.x, -r.x);
++      }
++      if (r.height > a.height) {
++        dy *= MAX (1.0, (r.height - a.height) / MAX (24.0, room_y - 12.0));
++        view->pan.dy = CLAMP (pan->oy + lround (dy), a.height - r.height - r.y, -r.y);
++      }
++    }
++    phoc_output_damage_whole (vp.output);
++  } else {
++    g_clear_weak_pointer (&pan->view);
++  }
++  if (end) {
++    pan->active = FALSE;
++    g_clear_weak_pointer (&pan->view);
++  }
++  return TRUE;
++}
++
++/* XWayland ограничивает координаты ввода корневым экраном X11. В режиме
++ * подгонки сдвигаем окно внутри X11 только при пересечении этой границы.
++ * Положение его изображения в Phoc при этом не меняется. */
++void
++phoc_viewport_align_x11 (PhocView *view, double sx, double sy)
++{
++  PhocViewport vp;
++  int w, h, x, y;
++
++  if (!view || !PHOC_IS_XWAYLAND_SURFACE (view) || !phoc_viewport_get (view, &vp))
++    return;
++
++  x = vp.x;
++  y = vp.y;
++  if (view->pan.fit) {
++    wlr_output_effective_resolution (vp.output->wlr_output, &w, &h);
++    x = view->box.x;
++    y = view->box.y;
++    if (sx + x < 0 || sx + x >= w)
++      x = CLAMP (w / 2 - (int)sx, MIN (0, w - view->box.width), 0);
++    if (sy + y < 0 || sy + y >= h)
++      y = CLAMP (h / 2 - (int)sy, MIN (0, h - view->box.height), 0);
++  }
++  if (x == view->box.x && y == view->box.y)
++    return;
++  phoc_view_move (view, x, y);
++
++#ifdef PHOC_XWAYLAND
++  /* ConfigureWindow идёт через XCB, а касание через Wayland. Проверяем
++   * порядок только при переходе за границу X11, с пределом ожидания 6 мс. */
++  struct wlr_xwayland_surface *surface =
++    phoc_xwayland_surface_get_wlr_surface (PHOC_XWAYLAND_SURFACE (view));
++  xcb_connection_t *conn = wlr_xwayland_get_xwm_connection (vp.output->desktop->xwayland);
++  if (!surface || !conn || xcb_connection_has_error (conn))
++    return;
++  xcb_get_geometry_cookie_t cookie = xcb_get_geometry (conn, surface->window_id);
++  struct pollfd ready = { .fd = xcb_get_file_descriptor (conn), .events = POLLIN };
++  gint64 deadline = g_get_monotonic_time () + 6000;
++
++  xcb_flush (conn);
++  do {
++    void *reply = NULL;
++    xcb_generic_error_t *error = NULL;
++    if (xcb_poll_for_reply (conn, cookie.sequence, &reply, &error)) {
++      free (reply);
++      free (error);
++      return;
++    }
++    if (poll (&ready, 1, 1) < 0 || (ready.revents & (POLLERR | POLLHUP | POLLNVAL)))
++      break;
++  } while (g_get_monotonic_time () < deadline);
++  xcb_discard_reply (conn, cookie.sequence);
++#endif
++}
+--- /dev/null
++++ b/src/viewport.h
+@@ -0,0 +1,27 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#pragma once
++
++#include "view.h"
++#include "seat.h"
++
++typedef struct {
++  PhocOutput *output;
++  struct wlr_box handle, bounds;
++  int x, y;
++  float scale;
++} PhocViewport;
++
++typedef struct {
++  PhocView *view; /* weak */
++  gboolean active, pointer, moved, grip;
++  int id, ox, oy;
++  double x, y;
++} PhocPan;
++
++gboolean phoc_viewport_get (PhocView *view, PhocViewport *vp);
++void phoc_viewport_local (PhocView *view, double lx, double ly, double *x, double *y);
++gboolean phoc_pan_begin (PhocPan *pan, PhocSeat *seat, double x, double y,
++                         gboolean pointer, int id);
++gboolean phoc_pan_update (PhocPan *pan, PhocSeat *seat, double x, double y,
++                          gboolean pointer, int id, gboolean end);
++void phoc_viewport_align_x11 (PhocView *view, double sx, double sy);
+--- a/src/xdg-popup.c
++++ b/src/xdg-popup.c
+@@ -19,6 +19,7 @@
+ #include "surface.h"
+ #include "server.h"
+ #include "view.h"
++#include "output.h"
+ #include "view-child-private.h"
+ #include "utils.h"
+ #include "xdg-popup.h"
+@@ -41,6 +42,7 @@
+   struct wlr_xdg_popup *wlr_popup;
+ 
+   struct wl_listener    destroy;
++  struct wlr_box        last_bounds;
+   struct wl_listener    new_popup;
+   struct wl_listener    reposition;
+   struct wl_listener    surface_commit;
+@@ -126,6 +128,30 @@
+ }
+ 
+ 
++/* Изменение рамки меню может переместить весь родительский вид и плашку,
++ * включая области, которых не касается обычный damage меню. */
++static void
++popup_damage_output (PhocViewChild *child)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  PhocOutput *output;
++
++  if (!PHOC_IS_VIEW (phoc_view_child_get_root (child)) || wl_list_length (&desktop->outputs) != 1)
++    return;
++  output = wl_container_of (desktop->outputs.next, output, link);
++  phoc_output_damage_whole (output);
++}
++
++static void
++popup_unmap (PhocViewChild *child)
++{
++  PhocXdgPopup *self = PHOC_XDG_POPUP (child);
++
++  PHOC_VIEW_CHILD_CLASS (phoc_xdg_popup_parent_class)->unmap (child);
++  self->last_bounds = (struct wlr_box){0};
++  popup_damage_output (child);
++}
++
+ static void
+ popup_handle_surface_commit (struct wl_listener *listener, void *data)
+ {
+@@ -133,6 +159,16 @@
+ 
+   if (self->wlr_popup->base->initial_commit)
+     popup_unconstrain (self);
++
++  if (self->wlr_popup->base->surface->mapped) {
++    struct wlr_box geom;
++
++    wlr_xdg_surface_get_geometry (self->wlr_popup->base, &geom);
++    if (self->repositioned || !wlr_box_equal (&self->last_bounds, &geom)) {
++      self->last_bounds = geom;
++      popup_damage_output (PHOC_VIEW_CHILD (self));
++    }
++  }
+ 
+   if (self->repositioned) {
+     PhocSurface *surface = PHOC_SURFACE (self->wlr_popup->base->surface->data);
+@@ -249,6 +285,7 @@
+   object_class->set_property = phoc_xdg_popup_set_property;
+ 
+   view_child_class->get_pos = popup_get_pos;
++  view_child_class->unmap = popup_unmap;
+ 
+   props[PROP_WLR_POPUP] =
+     g_param_spec_pointer ("wlr-popup", "", "",

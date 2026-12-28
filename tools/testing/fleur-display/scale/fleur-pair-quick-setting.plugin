@@ -1,0 +1,6 @@
+[Plugin]
+Id=fleur-pair-quick-setting
+Name=Масштаб экрана
+Types=quick-setting;
+Comment=Переключение 300% и 150% с ручным выбором масштаба
+Plugin=/usr/lib/aarch64-linux-gnu/phosh/plugins/libphosh-plugin-fleur-pair-quick-setting.so
