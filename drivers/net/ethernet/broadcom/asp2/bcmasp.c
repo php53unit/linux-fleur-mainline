@@ -1100,15 +1100,10 @@ static irqreturn_t bcmasp_isr_wol(int irq, void *data)
 	struct bcmasp_priv *priv = data;
 	u32 status;
 
-	/* No L3 IRQ, so we good */
-	if (priv->wol_irq <= 0)
-		goto irq_handled;
-
 	status = wakeup_intr2_core_rl(priv, ASP_WAKEUP_INTR2_STATUS) &
 		~wakeup_intr2_core_rl(priv, ASP_WAKEUP_INTR2_MASK_STATUS);
 	wakeup_intr2_core_wl(priv, status, ASP_WAKEUP_INTR2_CLEAR);
 
-irq_handled:
 	pm_wakeup_event(&priv->pdev->dev, 0);
 	return IRQ_HANDLED;
 }
@@ -1233,7 +1228,7 @@ static const struct of_device_id bcmasp_of_match[] = {
 	{ .compatible = "brcm,asp-v2.1", .data = &v21_plat_data },
 	{ .compatible = "brcm,asp-v2.2", .data = &v22_plat_data },
 	{ .compatible = "brcm,asp-v3.0", .data = &v30_plat_data },
-	{ /* sentinel */ },
+	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, bcmasp_of_match);
 
@@ -1241,7 +1236,7 @@ static const struct of_device_id bcmasp_mdio_of_match[] = {
 	{ .compatible = "brcm,asp-v2.1-mdio", },
 	{ .compatible = "brcm,asp-v2.2-mdio", },
 	{ .compatible = "brcm,asp-v3.0-mdio", },
-	{ /* sentinel */ },
+	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, bcmasp_mdio_of_match);
 
@@ -1265,7 +1260,7 @@ static int bcmasp_probe(struct platform_device *pdev)
 	int ret = 0, count = 0;
 	unsigned int i;
 
-	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
+	priv = devm_kzalloc_obj(dev, *priv);
 	if (!priv)
 		return -ENOMEM;
 
@@ -1329,15 +1324,15 @@ static int bcmasp_probe(struct platform_device *pdev)
 	 */
 	bcmasp_core_init(priv);
 
-	priv->mda_filters = devm_kcalloc(dev, priv->num_mda_filters,
-					 sizeof(*priv->mda_filters), GFP_KERNEL);
+	priv->mda_filters = devm_kzalloc_objs(dev, *priv->mda_filters,
+					      priv->num_mda_filters);
 	if (!priv->mda_filters) {
 		ret = -ENOMEM;
 		goto err_clock_disable;
 	}
 
-	priv->net_filters = devm_kcalloc(dev, priv->num_net_filters,
-					 sizeof(*priv->net_filters), GFP_KERNEL);
+	priv->net_filters = devm_kzalloc_objs(dev, *priv->net_filters,
+					      priv->num_net_filters);
 	if (!priv->net_filters) {
 		ret = -ENOMEM;
 		goto err_clock_disable;

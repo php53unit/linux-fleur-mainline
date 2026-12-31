@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=Акселерометр
-Type=Application
-Exec=/usr/bin/python3 -IB /usr/local/lib/fleur-gps/viewer.py accel
-Icon=rotation-allowed-symbolic
-Categories=Utility;
-Terminal=false
-StartupNotify=true

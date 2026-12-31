@@ -33,10 +33,6 @@ properties:
       - const: mediatek,mt8192-i2c
       - items:
           - enum:
-              - mediatek,mt6785-i2c
-          - const: mediatek,mt8183-i2c
-      - items:
-          - enum:
               - mediatek,mt7629-i2c
               - mediatek,mt8516-i2c
           - const: mediatek,mt2712-i2c
@@ -58,6 +54,7 @@ properties:
           - enum:
               - mediatek,mt6878-i2c
               - mediatek,mt6991-i2c
+              - mediatek,mt8189-i2c
               - mediatek,mt8196-i2c
           - const: mediatek,mt8188-i2c
       - items:

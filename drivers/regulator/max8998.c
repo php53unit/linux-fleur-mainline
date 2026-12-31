@@ -558,9 +558,7 @@ static int max8998_pmic_dt_parse_pdata(struct max8998_dev *iodev,
 	/* count the number of regulators to be supported in pmic */
 	pdata->num_regulators = of_get_child_count(regulators_np);
 
-	rdata = devm_kcalloc(iodev->dev,
-			     pdata->num_regulators, sizeof(*rdata),
-			     GFP_KERNEL);
+	rdata = devm_kzalloc_objs(iodev->dev, *rdata, pdata->num_regulators);
 	if (!rdata) {
 		of_node_put(regulators_np);
 		return -ENOMEM;
@@ -646,8 +644,7 @@ static int max8998_pmic_probe(struct platform_device *pdev)
 			return ret;
 	}
 
-	max8998 = devm_kzalloc(&pdev->dev, sizeof(struct max8998_data),
-			       GFP_KERNEL);
+	max8998 = devm_kzalloc_obj(&pdev->dev, struct max8998_data);
 	if (!max8998)
 		return -ENOMEM;
 
@@ -751,8 +748,8 @@ static int max8998_pmic_probe(struct platform_device *pdev)
 }
 
 static const struct platform_device_id max8998_pmic_id[] = {
-	{ "max8998-pmic", TYPE_MAX8998 },
-	{ "lp3974-pmic", TYPE_LP3974 },
+	{ .name = "max8998-pmic", .driver_data = TYPE_MAX8998 },
+	{ .name = "lp3974-pmic", .driver_data = TYPE_LP3974 },
 	{ }
 };
 MODULE_DEVICE_TABLE(platform, max8998_pmic_id);

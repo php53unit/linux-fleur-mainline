@@ -443,7 +443,7 @@ static int usbio_add_client(struct usbio_device *usbio, char *name, u8 id, void 
 	struct auxiliary_device *adev;
 	int ret;
 
-	client = kzalloc(sizeof(*client), GFP_KERNEL);
+	client = kzalloc_obj(*client);
 	if (!client)
 		return -ENOMEM;
 
@@ -555,7 +555,7 @@ static int usbio_probe(struct usb_interface *intf, const struct usb_device_id *i
 	struct usbio_fwver fwver;
 	int ret;
 
-	usbio = devm_kzalloc(dev, sizeof(*usbio), GFP_KERNEL);
+	usbio = devm_kzalloc_obj(dev, *usbio);
 	if (!usbio)
 		return -ENOMEM;
 

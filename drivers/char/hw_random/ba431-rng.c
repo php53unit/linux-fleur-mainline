@@ -6,7 +6,6 @@
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/kernel.h>
-#include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/workqueue.h>
@@ -172,7 +171,7 @@ static int ba431_trng_probe(struct platform_device *pdev)
 	struct ba431_trng *ba431;
 	int ret;
 
-	ba431 = devm_kzalloc(&pdev->dev, sizeof(*ba431), GFP_KERNEL);
+	ba431 = devm_kzalloc_obj(&pdev->dev, *ba431);
 	if (!ba431)
 		return -ENOMEM;
 

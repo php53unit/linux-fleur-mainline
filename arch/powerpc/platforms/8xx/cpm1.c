@@ -489,15 +489,15 @@ int cpm1_gpiochip_add16(struct device *dev)
 	struct device_node *np = dev->of_node;
 	struct cpm1_gpio16_chip *cpm1_gc;
 	struct gpio_chip *gc;
-	u16 mask;
+	u32 mask;
 
-	cpm1_gc = devm_kzalloc(dev, sizeof(*cpm1_gc), GFP_KERNEL);
+	cpm1_gc = devm_kzalloc_obj(dev, *cpm1_gc);
 	if (!cpm1_gc)
 		return -ENOMEM;
 
 	spin_lock_init(&cpm1_gc->lock);
 
-	if (!of_property_read_u16(np, "fsl,cpm1-gpio-irq-mask", &mask)) {
+	if (!of_property_read_u32(np, "fsl,cpm1-gpio-irq-mask", &mask)) {
 		int i, j;
 
 		for (i = 0, j = 0; i < 16; i++)
@@ -635,7 +635,7 @@ int cpm1_gpiochip_add32(struct device *dev)
 	struct cpm1_gpio32_chip *cpm1_gc;
 	struct gpio_chip *gc;
 
-	cpm1_gc = devm_kzalloc(dev, sizeof(*cpm1_gc), GFP_KERNEL);
+	cpm1_gc = devm_kzalloc_obj(dev, *cpm1_gc);
 	if (!cpm1_gc)
 		return -ENOMEM;
 

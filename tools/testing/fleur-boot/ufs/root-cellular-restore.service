@@ -1,7 +1,0 @@
-[Unit]
-Description=Восстановление сохранённого состояния Cellular на UFS
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/python3 -B /run/fleur-ufs/restore.py
-LimitCORE=0

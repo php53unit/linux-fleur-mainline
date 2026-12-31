@@ -31,7 +31,8 @@ struct rk_drvdata {
 static int rk_hp_power(struct snd_soc_dapm_widget *w,
 		       struct snd_kcontrol *k, int event)
 {
-	struct rk_drvdata *machine = snd_soc_card_get_drvdata(w->dapm->card);
+	struct snd_soc_card *card = snd_soc_dapm_to_card(w->dapm);
+	struct rk_drvdata *machine = snd_soc_card_get_drvdata(card);
 
 	gpiod_set_value_cansleep(machine->gpio_hp_en,
 				 SND_SOC_DAPM_EVENT_ON(event));
@@ -171,8 +172,7 @@ static int snd_rk_mc_probe(struct platform_device *pdev)
 	struct rk_drvdata *machine;
 	struct of_phandle_args args;
 
-	machine = devm_kzalloc(&pdev->dev, sizeof(struct rk_drvdata),
-			       GFP_KERNEL);
+	machine = devm_kzalloc_obj(&pdev->dev, struct rk_drvdata);
 	if (!machine)
 		return -ENOMEM;
 

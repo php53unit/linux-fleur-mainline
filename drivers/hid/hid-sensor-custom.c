@@ -961,7 +961,7 @@ hid_sensor_custom_get_known(struct hid_sensor_hub_device *hsdev,
 		hid_sensor_custom_known_table;
 	struct hid_sensor_custom_properties *prop;
 
-	prop = kmalloc(sizeof(struct hid_sensor_custom_properties), GFP_KERNEL);
+	prop = kmalloc_obj(struct hid_sensor_custom_properties);
 	if (!prop)
 		return -ENOMEM;
 
@@ -1019,7 +1019,7 @@ static int hid_sensor_custom_probe(struct platform_device *pdev)
 	int ret;
 	const struct hid_sensor_custom_match *match;
 
-	sensor_inst = kzalloc(sizeof(*sensor_inst), GFP_KERNEL);
+	sensor_inst = kzalloc_obj(*sensor_inst);
 	if (!sensor_inst)
 		return -ENOMEM;
 

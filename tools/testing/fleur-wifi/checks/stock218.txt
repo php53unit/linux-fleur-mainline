@@ -1,1 +1,0 @@
-V218_ACPI D0_stub=1 D3_stub=1 oid_success=0 setter=0x27664 wext_arg=0

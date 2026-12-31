@@ -64,7 +64,7 @@ static struct rndis_device *get_rndis_device(void)
 {
 	struct rndis_device *device;
 
-	device = kzalloc(sizeof(struct rndis_device), GFP_KERNEL);
+	device = kzalloc_obj(struct rndis_device);
 	if (!device)
 		return NULL;
 
@@ -87,7 +87,7 @@ static struct rndis_request *get_rndis_request(struct rndis_device *dev,
 	struct rndis_set_request *set;
 	unsigned long flags;
 
-	request = kzalloc(sizeof(struct rndis_request), GFP_KERNEL);
+	request = kzalloc_obj(struct rndis_request);
 	if (!request)
 		return NULL;
 
@@ -1555,7 +1555,7 @@ struct netvsc_device *rndis_filter_device_add(struct hv_device *dev,
 	else
 		ndc->rx_table_sz = ITAB_NUM;
 
-	ndc->rx_table = kcalloc(ndc->rx_table_sz, sizeof(u16), GFP_KERNEL);
+	ndc->rx_table = kzalloc_objs(u16, ndc->rx_table_sz);
 	if (!ndc->rx_table) {
 		ret = -ENOMEM;
 		goto err_dev_remv;

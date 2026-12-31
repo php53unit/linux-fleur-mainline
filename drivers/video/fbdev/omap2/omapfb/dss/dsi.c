@@ -1532,7 +1532,7 @@ static void dsi_dump_dsidev_irqs(struct platform_device *dsidev,
 	unsigned long flags;
 	struct dsi_irq_stats *stats;
 
-	stats = kzalloc(sizeof(*stats), GFP_KERNEL);
+	stats = kzalloc_obj(*stats);
 	if (!stats) {
 		seq_printf(s, "out of memory\n");
 		return;
@@ -5259,7 +5259,7 @@ static int dsi_bind(struct device *dev, struct device *master, void *data)
 	struct resource *res;
 	struct resource temp_res;
 
-	dsi = devm_kzalloc(&dsidev->dev, sizeof(*dsi), GFP_KERNEL);
+	dsi = devm_kzalloc_obj(&dsidev->dev, *dsi);
 	if (!dsi)
 		return -ENOMEM;
 

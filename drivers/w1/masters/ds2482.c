@@ -463,7 +463,7 @@ static int ds2482_probe(struct i2c_client *client)
 				     I2C_FUNC_SMBUS_BYTE))
 		return -ENODEV;
 
-	data = devm_kzalloc(&client->dev, sizeof(struct ds2482_data), GFP_KERNEL);
+	data = devm_kzalloc_obj(&client->dev, struct ds2482_data);
 	if (!data)
 		return -ENOMEM;
 
@@ -549,8 +549,8 @@ static void ds2482_remove(struct i2c_client *client)
  * Driver data (common to all clients)
  */
 static const struct i2c_device_id ds2482_id[] = {
-	{ "ds2482" },
-	{ "ds2484" },
+	{ .name = "ds2482" },
+	{ .name = "ds2484" },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, ds2482_id);

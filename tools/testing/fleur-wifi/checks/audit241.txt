@@ -1,1 +1,0 @@
-V241_ROUTE pmic=2 node=sspm@10400000 expected=/sspm@10400000 mismatch=-19

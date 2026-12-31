@@ -1,9 +1,0 @@
-SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
-halPrintHifDbgInfo @340004e8 @36000188 @f9400268 @f940e508 @b4000068 @aa1303e0 @d63f0100 @d65f03c0 @17fffe0c @17fffdc8 @17fffda4
-V166_SLOT .data+0xae38 initial=0 relocations=0
-halSetDriverOwn @f9400009 @f9001fe9 @f940013a @390002ff @f800a2ff @34001108 @b9404908 @340010a8 @340001db @340000c8 @f940a108 @b4000068 @d63f0100 @f940b748 @b4000088 @f9400120 @d63f0100
-asicCheckDummyReg @52881501 kalDevRegRead @b94007e8 @71003d1f @54000a21 @b900019f @b900017f @b900015f @b900013f @b900011f @52800021 halWpdmaGetRxDmaDoneCnt @34000260 @321f0129 @b8286a89 @2a1f03e1 halWpdmaGetRxDmaDoneCnt @34000260 @32000129 @b8286a89 @52881501 @52800262 kalDevRegWrite
-V170_SOC cr4=0 reinit=0 dummy=asicCheckDummyReg rx=1,0 write=0x13
-wlanCheckWifiFunc jiffies_to_msecs @fgIsBusAccessFailed @12813869 @4b000135 @72001d1f @540000c0 @b81f03bf @b9403a81 @d10043a2 kalDevRegRead @b9404288 @b85f03a9 @1ac822da @0a090354 @6b1a029f @540003a1 @f9409908 @d63f0100 @350002a8 @f9409d08 @d63f0100 jiffies_to_msecs @6b1a029f @54000421 kalIsCardRemoved @32020be0 @54000b60 @39400308 @7100051f @54000b00 @2b1a02bf @540000c5 @528000a0 msleep @36280128 @2a1f03e0 @14000036 kalDevRegRead @52800220 glSetRstReason @52800061 glResetTrigger @32020be0
-halHifPowerOffWifi nicpmSetFWOwn @2a1f03e1 wlanCheckWifiFunc @2a0003f4 nicDisableInterrupt @2a1403e0
-V178_OFF mask=6 timeout_ms=2500 retry_ms=5 reason=17 flags=3

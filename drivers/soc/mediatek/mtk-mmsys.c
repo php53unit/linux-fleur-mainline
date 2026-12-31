@@ -14,8 +14,6 @@
 #include <linux/soc/mediatek/mtk-mmsys.h>
 
 #include "mtk-mmsys.h"
-#include "mt6781-mmsys.h"
-#include "mt6785-mmsys.h"
 #include "mt8167-mmsys.h"
 #include "mt8173-mmsys.h"
 #include "mt8183-mmsys.h"
@@ -41,22 +39,6 @@ static const struct mtk_mmsys_driver_data mt2712_mmsys_driver_data = {
 
 static const struct mtk_mmsys_driver_data mt6779_mmsys_driver_data = {
 	.clk_driver = "clk-mt6779-mm",
-};
-
-static const struct mtk_mmsys_driver_data mt6781_mmsys_driver_data = {
-	.clk_driver = "clk-mt6781-mm",
-	.routes = mmsys_mt6781_routing_table,
-	.num_routes = ARRAY_SIZE(mmsys_mt6781_routing_table),
-	.sw0_rst_offset = MT8183_MMSYS_SW0_RST_B,
-	.num_resets = 64,
-};
-
-static const struct mtk_mmsys_driver_data mt6785_mmsys_driver_data = {
-	.clk_driver = "clk-mt6785-mm",
-	.routes = mmsys_mt6785_routing_table,
-	.num_routes = ARRAY_SIZE(mmsys_mt6785_routing_table),
-	.sw0_rst_offset = MT8183_MMSYS_SW0_RST_B,
-	.num_resets = 64,
 };
 
 static const struct mtk_mmsys_driver_data mt6795_mmsys_driver_data = {
@@ -185,9 +167,11 @@ static void mtk_mmsys_update_bits(struct mtk_mmsys *mmsys, u32 offset, u32 mask,
 	u32 tmp;
 
 	if (mmsys->cmdq_base.size && cmdq_pkt) {
-		ret = cmdq_pkt_write_mask(cmdq_pkt, mmsys->cmdq_base.subsys,
-					  mmsys->cmdq_base.offset + offset, val,
-					  mask);
+		ret = mmsys->cmdq_base.pkt_write_mask(cmdq_pkt,
+						      mmsys->cmdq_base.subsys,
+						      mmsys->cmdq_base.pa_base,
+						      mmsys->cmdq_base.offset + offset,
+						      val, mask);
 		if (ret)
 			pr_debug("CMDQ unavailable: using CPU write\n");
 		else
@@ -410,7 +394,7 @@ static int mtk_mmsys_probe(struct platform_device *pdev)
 	struct mtk_mmsys *mmsys;
 	int ret;
 
-	mmsys = devm_kzalloc(dev, sizeof(*mmsys), GFP_KERNEL);
+	mmsys = devm_kzalloc_obj(dev, *mmsys);
 	if (!mmsys)
 		return -ENOMEM;
 
@@ -477,8 +461,6 @@ static const struct of_device_id of_match_mtk_mmsys[] = {
 	{ .compatible = "mediatek,mt2701-mmsys", .data = &mt2701_mmsys_driver_data },
 	{ .compatible = "mediatek,mt2712-mmsys", .data = &mt2712_mmsys_driver_data },
 	{ .compatible = "mediatek,mt6779-mmsys", .data = &mt6779_mmsys_driver_data },
-	{ .compatible = "mediatek,mt6781-mmsys", .data = &mt6781_mmsys_driver_data },
-	{ .compatible = "mediatek,mt6785-mmsys", .data = &mt6785_mmsys_driver_data },
 	{ .compatible = "mediatek,mt6795-mmsys", .data = &mt6795_mmsys_driver_data },
 	{ .compatible = "mediatek,mt6797-mmsys", .data = &mt6797_mmsys_driver_data },
 	{ .compatible = "mediatek,mt8167-mmsys", .data = &mt8167_mmsys_driver_data },

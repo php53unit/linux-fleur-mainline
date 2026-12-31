@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: ISC
+// SPDX-License-Identifier: BSD-3-Clause-Clear
 /* Copyright (C) 2020 MediaTek Inc.
  *
  * Author: Ryder Lee <ryder.lee@mediatek.com>
@@ -85,7 +85,7 @@ static int mt7915_pci_hif2_probe(struct pci_dev *pdev)
 {
 	struct mt7915_hif *hif;
 
-	hif = devm_kzalloc(&pdev->dev, sizeof(*hif), GFP_KERNEL);
+	hif = devm_kzalloc_obj(&pdev->dev, *hif);
 	if (!hif)
 		return -ENOMEM;
 

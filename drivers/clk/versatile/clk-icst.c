@@ -360,10 +360,10 @@ struct clk *icst_clk_setup(struct device *dev,
 {
 	struct clk *clk;
 	struct clk_icst *icst;
-	struct clk_init_data init;
 	struct icst_params *pclone;
+	struct clk_init_data init = {};
 
-	icst = kzalloc(sizeof(*icst), GFP_KERNEL);
+	icst = kzalloc_obj(*icst);
 	if (!icst)
 		return ERR_PTR(-ENOMEM);
 

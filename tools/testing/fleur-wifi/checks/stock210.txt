@@ -1,1 +1,0 @@
-V210_ENTRY halt=0x79a9c reset=0x79be4 target=0x7a968 signal=0x7a9ac

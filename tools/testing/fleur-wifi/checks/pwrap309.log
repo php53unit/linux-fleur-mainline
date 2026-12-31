@@ -1,4 +1,0 @@
-V19_VM_DISK=readonly_files=14_unmounted=1
-V19_VM_PWRAP=unloaded
-MIEL19 memory=virt clients=disabled transport=none
-V19_VM_DONE

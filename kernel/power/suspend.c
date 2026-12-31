@@ -21,8 +21,6 @@
 #include <linux/kernel.h>
 #include <linux/list.h>
 #include <linux/mm.h>
-#include <linux/miel-pm-test.h>
-#include <linux/miel-lpm.h>
 #include <linux/slab.h>
 #include <linux/export.h>
 #include <linux/suspend.h>
@@ -56,22 +54,6 @@ EXPORT_SYMBOL_GPL(pm_suspend_target_state);
 
 unsigned int pm_suspend_global_flags;
 EXPORT_SYMBOL_GPL(pm_suspend_global_flags);
-
-#ifdef MIEL_PM_MARKERS
-void miel_pm_mark(const char *step, int cpu, int rc)
-{
-	/* Метки mem только при диагностике. */
-	if (pm_suspend_target_state == PM_SUSPEND_MEM &&
-	    (pm_test_level == TEST_CPUS || pm_test_level == TEST_CORE ||
-	     pm_test_level == TEST_PLATFORM ||
-	     (pm_test_level == TEST_NONE && pm_debug_messages_on))) {
-		if (cpu < 0)
-			miel_rr_mark(step, pm_test_level == TEST_NONE, rc);
-		ramoops_miel_mark(step, cpu, rc);
-		miel_lpm_psci(step, rc);
-	}
-}
-#endif
 
 static const struct platform_suspend_ops *suspend_ops;
 static const struct platform_s2idle_ops *s2idle_ops;
@@ -324,20 +306,24 @@ static void platform_resume_finish(suspend_state_t state)
 
 static int platform_suspend_begin(suspend_state_t state)
 {
-	if (state == PM_SUSPEND_TO_IDLE && s2idle_ops && s2idle_ops->begin)
-		return s2idle_ops->begin();
-	else if (suspend_ops && suspend_ops->begin)
+	if (state == PM_SUSPEND_TO_IDLE) {
+		if (s2idle_ops && s2idle_ops->begin)
+			return s2idle_ops->begin();
+	} else if (suspend_ops && suspend_ops->begin) {
 		return suspend_ops->begin(state);
-	else
-		return 0;
+	}
+
+	return 0;
 }
 
 static void platform_resume_end(suspend_state_t state)
 {
-	if (state == PM_SUSPEND_TO_IDLE && s2idle_ops && s2idle_ops->end)
-		s2idle_ops->end();
-	else if (suspend_ops && suspend_ops->end)
+	if (state == PM_SUSPEND_TO_IDLE) {
+		if (s2idle_ops && s2idle_ops->end)
+			s2idle_ops->end();
+	} else if (suspend_ops && suspend_ops->end) {
 		suspend_ops->end();
+	}
 }
 
 static void platform_recover(suspend_state_t state)
@@ -362,10 +348,17 @@ MODULE_PARM_DESC(pm_test_delay,
 static int suspend_test(int level)
 {
 #ifdef CONFIG_PM_DEBUG
+	int i;
+
 	if (pm_test_level == level) {
 		pr_info("suspend debug: Waiting for %d second(s).\n",
 				pm_test_delay);
-		mdelay(pm_test_delay * 1000);
+		for (i = 0; i < pm_test_delay && !pm_wakeup_pending(); i++) {
+			if (level > TEST_CORE)
+				msleep(1000);
+			else
+				mdelay(1000);
+		}
 		return 1;
 	}
 #endif /* !CONFIG_PM_DEBUG */
@@ -436,7 +429,6 @@ static int suspend_enter(suspend_state_t state, bool *wakeup)
 		goto Platform_finish;
 
 	error = dpm_suspend_late(PMSG_SUSPEND);
-	miel_pm_mark("late", -1, error);
 	if (error) {
 		pr_err("late suspend of devices failed\n");
 		goto Platform_finish;
@@ -446,7 +438,6 @@ static int suspend_enter(suspend_state_t state, bool *wakeup)
 		goto Devices_early_resume;
 
 	error = dpm_suspend_noirq(PMSG_SUSPEND);
-	miel_pm_mark("noirq", -1, error);
 	if (error) {
 		pr_err("noirq suspend of devices failed\n");
 		goto Platform_early_resume;
@@ -460,13 +451,10 @@ static int suspend_enter(suspend_state_t state, bool *wakeup)
 
 	if (state == PM_SUSPEND_TO_IDLE) {
 		s2idle_loop();
-		error = miel_lpm_result();
 		goto Platform_wake;
 	}
 
-	miel_pm_mark("disable", -1, 0);
 	error = pm_sleep_disable_secondary_cpus();
-	miel_pm_mark("disabled", -1, error);
 	if (error || suspend_test(TEST_CPUS))
 		goto Enable_cpus;
 
@@ -475,25 +463,19 @@ static int suspend_enter(suspend_state_t state, bool *wakeup)
 
 	system_state = SYSTEM_SUSPEND;
 
-	miel_pm_mark("syscore", -1, 0);
 	error = syscore_suspend();
-	miel_pm_mark("syscore_done", -1, error);
 	if (!error) {
 		*wakeup = pm_wakeup_pending();
 		if (!(suspend_test(TEST_CORE) || *wakeup)) {
 			trace_suspend_resume(TPS("machine_suspend"),
 				state, true);
-			pm_pr_dbg("PM25 platform enter\n");
 			error = suspend_ops->enter(state);
-			pm_pr_dbg("PM25 platform return %d\n", error);
 			trace_suspend_resume(TPS("machine_suspend"),
 				state, false);
 		} else if (*wakeup) {
 			error = -EBUSY;
 		}
-		miel_pm_mark("syscore_resume", -1, error);
 		syscore_resume();
-		miel_pm_mark("syscore_resumed", -1, error);
 	}
 
 	system_state = SYSTEM_RUNNING;
@@ -502,21 +484,17 @@ static int suspend_enter(suspend_state_t state, bool *wakeup)
 	BUG_ON(irqs_disabled());
 
  Enable_cpus:
-	miel_pm_mark("enable", -1, error);
 	pm_sleep_enable_secondary_cpus();
-	miel_pm_mark("enabled", -1, error);
 
  Platform_wake:
 	platform_resume_noirq(state);
 	dpm_resume_noirq(PMSG_RESUME);
-	miel_pm_mark("resume_noirq", -1, error);
 
  Platform_early_resume:
 	platform_resume_early(state);
 
  Devices_early_resume:
 	dpm_resume_early(PMSG_RESUME);
-	miel_pm_mark("resume_early", -1, error);
 
  Platform_finish:
 	platform_resume_finish(state);
@@ -536,14 +514,6 @@ int suspend_devices_and_enter(suspend_state_t state)
 		return -ENOSYS;
 
 	pm_suspend_target_state = state;
-	if (pm_test_level == TEST_CPUS)
-		miel_pm_mark("processors", -1, 0);
-	else if (pm_test_level == TEST_CORE)
-		miel_pm_mark("core", -1, 0);
-	else if (pm_test_level == TEST_PLATFORM)
-		miel_pm_mark("platform", -1, 0);
-	else if (pm_test_level == TEST_NONE)
-		miel_pm_mark("deep", -1, 0);
 
 	if (state == PM_SUSPEND_TO_IDLE)
 		pm_set_suspend_no_platform();
@@ -555,7 +525,6 @@ int suspend_devices_and_enter(suspend_state_t state)
 	console_suspend_all();
 	suspend_test_start();
 	error = dpm_suspend_start(PMSG_SUSPEND);
-	miel_pm_mark("devices", -1, error);
 	if (error) {
 		pr_err("Some devices failed to suspend, or early wake event detected\n");
 		goto Recover_platform;
@@ -571,7 +540,6 @@ int suspend_devices_and_enter(suspend_state_t state)
  Resume_devices:
 	suspend_test_start();
 	dpm_resume_end(PMSG_RESUME);
-	miel_pm_mark("resumed", -1, error);
 	suspend_test_finish("resume devices");
 	trace_suspend_resume(TPS("console_resume_all"), state, true);
 	console_resume_all();
@@ -579,7 +547,6 @@ int suspend_devices_and_enter(suspend_state_t state)
 
  Close:
 	platform_resume_end(state);
-	miel_pm_mark("end", -1, error);
 	pm_suspend_target_state = PM_SUSPEND_ON;
 	return error;
 
@@ -633,7 +600,11 @@ static int enter_state(suspend_state_t state)
 
 	if (sync_on_suspend_enabled) {
 		trace_suspend_resume(TPS("sync_filesystems"), 0, true);
-		ksys_sync_helper();
+
+		error = pm_sleep_fs_sync();
+		if (error)
+			goto Unlock;
+
 		trace_suspend_resume(TPS("sync_filesystems"), 0, false);
 	}
 

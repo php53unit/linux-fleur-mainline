@@ -163,6 +163,7 @@ static int snd_acp6x_probe(struct pci_dev *pci,
 	switch (pci->revision) {
 	case 0x60:
 	case 0x6f:
+	case 0x62: /* RPL */
 		break;
 	default:
 		dev_dbg(&pci->dev, "acp6x pci device not found\n");
@@ -179,8 +180,7 @@ static int snd_acp6x_probe(struct pci_dev *pci,
 		goto disable_pci;
 	}
 
-	adata = devm_kzalloc(&pci->dev, sizeof(struct acp6x_dev_data),
-			     GFP_KERNEL);
+	adata = devm_kzalloc_obj(&pci->dev, struct acp6x_dev_data);
 	if (!adata) {
 		ret = -ENOMEM;
 		goto release_regions;
@@ -208,10 +208,19 @@ static int snd_acp6x_probe(struct pci_dev *pci,
 	case ACP_CONFIG_15:
 		dev_info(&pci->dev, "Audio Mode %d\n", val);
 		break;
+	case ACP_CONFIG_10:
+	case ACP_CONFIG_11:
+	case ACP_CONFIG_12:
+	case ACP_CONFIG_13:
+	case ACP_CONFIG_14:
+		/* PIN 10 to 14 is reserve for RPL */
+		if (pci->revision == 0x62) {
+			dev_info(&pci->dev, "RPL Audio Mode %d\n", val);
+			break;
+		}
+		fallthrough;
 	default:
-		adata->res = devm_kzalloc(&pci->dev,
-					  sizeof(struct resource),
-					  GFP_KERNEL);
+		adata->res = devm_kzalloc_obj(&pci->dev, struct resource);
 		if (!adata->res) {
 			ret = -ENOMEM;
 			goto de_init;

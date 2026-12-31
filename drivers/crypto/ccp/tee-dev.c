@@ -67,7 +67,7 @@ struct tee_init_ring_cmd *tee_alloc_cmd_buffer(struct psp_tee_device *tee)
 {
 	struct tee_init_ring_cmd *cmd;
 
-	cmd = kzalloc(sizeof(*cmd), GFP_KERNEL);
+	cmd = kzalloc_obj(*cmd);
 	if (!cmd)
 		return NULL;
 
@@ -193,7 +193,7 @@ int tee_dev_init(struct psp_device *psp)
 	int ret;
 
 	ret = -ENOMEM;
-	tee = devm_kzalloc(dev, sizeof(*tee), GFP_KERNEL);
+	tee = devm_kzalloc_obj(dev, *tee);
 	if (!tee)
 		goto e_err;
 

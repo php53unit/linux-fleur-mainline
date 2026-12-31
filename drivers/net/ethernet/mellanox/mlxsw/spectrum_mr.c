@@ -172,7 +172,7 @@ static int mlxsw_sp_mr_route_evif_link(struct mlxsw_sp_mr_route *mr_route,
 {
 	struct mlxsw_sp_mr_route_vif_entry *rve;
 
-	rve = kzalloc(sizeof(*rve), GFP_KERNEL);
+	rve = kzalloc_obj(*rve);
 	if (!rve)
 		return -ENOMEM;
 	rve->mr_route = mr_route;
@@ -213,8 +213,7 @@ mlxsw_sp_mr_route_info_create(struct mlxsw_sp_mr_table *mr_table,
 	u16 irif_index;
 	u16 erif = 0;
 
-	erif_indices = kmalloc_array(MAXVIFS, sizeof(*erif_indices),
-				     GFP_KERNEL);
+	erif_indices = kmalloc_objs(*erif_indices, MAXVIFS);
 	if (!erif_indices)
 		return -ENOMEM;
 
@@ -305,7 +304,7 @@ mlxsw_sp_mr_route_create(struct mlxsw_sp_mr_table *mr_table,
 	int i;
 
 	/* Allocate and init a new route and fill it with parameters */
-	mr_route = kzalloc(sizeof(*mr_route), GFP_KERNEL);
+	mr_route = kzalloc_obj(*mr_route);
 	if (!mr_route)
 		return ERR_PTR(-ENOMEM);
 	INIT_LIST_HEAD(&mr_route->evif_list);

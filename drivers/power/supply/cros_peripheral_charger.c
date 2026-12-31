@@ -5,7 +5,6 @@
  * Copyright 2020 Google LLC.
  */
 
-#include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/notifier.h>
 #include <linux/platform_data/cros_ec_commands.h>
@@ -64,7 +63,7 @@ static int cros_pchg_ec_command(const struct charger_data *charger,
 	struct cros_ec_command *msg;
 	int ret;
 
-	msg = kzalloc(struct_size(msg, data, max(outsize, insize)), GFP_KERNEL);
+	msg = kzalloc_flex(*msg, data, max(outsize, insize));
 	if (!msg)
 		return -ENOMEM;
 
@@ -281,7 +280,7 @@ static int cros_pchg_probe(struct platform_device *pdev)
 	int ret;
 	int i;
 
-	charger = devm_kzalloc(dev, sizeof(*charger), GFP_KERNEL);
+	charger = devm_kzalloc_obj(dev, *charger);
 	if (!charger)
 		return -ENOMEM;
 
@@ -320,7 +319,7 @@ static int cros_pchg_probe(struct platform_device *pdev)
 	for (i = 0; i < num_ports; i++) {
 		struct power_supply_config psy_cfg = {};
 
-		port = devm_kzalloc(dev, sizeof(*port), GFP_KERNEL);
+		port = devm_kzalloc_obj(dev, *port);
 		if (!port)
 			return -ENOMEM;
 
@@ -378,8 +377,8 @@ static int __maybe_unused cros_pchg_resume(struct device *dev)
 static SIMPLE_DEV_PM_OPS(cros_pchg_pm_ops, NULL, cros_pchg_resume);
 
 static const struct platform_device_id cros_pchg_id[] = {
-	{ DRV_NAME, 0 },
-	{}
+	{ .name = DRV_NAME },
+	{ }
 };
 MODULE_DEVICE_TABLE(platform, cros_pchg_id);
 

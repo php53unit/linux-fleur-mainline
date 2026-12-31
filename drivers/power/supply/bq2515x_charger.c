@@ -1086,7 +1086,7 @@ static int bq2515x_probe(struct i2c_client *client)
 	struct power_supply_config charger_cfg = {};
 	int ret;
 
-	bq2515x = devm_kzalloc(dev, sizeof(*bq2515x), GFP_KERNEL);
+	bq2515x = devm_kzalloc_obj(dev, *bq2515x);
 	if (!bq2515x)
 		return -ENOMEM;
 
@@ -1140,9 +1140,9 @@ static const struct bq2515x_info bq25155 = {
 };
 
 static const struct i2c_device_id bq2515x_i2c_ids[] = {
-	{ "bq25150", (kernel_ulong_t)&bq25150 },
-	{ "bq25155", (kernel_ulong_t)&bq25155 },
-	{}
+	{ .name = "bq25150", .driver_data = (kernel_ulong_t)&bq25150 },
+	{ .name = "bq25155", .driver_data = (kernel_ulong_t)&bq25155 },
+	{ }
 };
 MODULE_DEVICE_TABLE(i2c, bq2515x_i2c_ids);
 

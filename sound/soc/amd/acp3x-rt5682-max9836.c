@@ -11,7 +11,6 @@
 #include <sound/soc-dapm.h>
 #include <sound/jack.h>
 #include <linux/clk.h>
-#include <linux/gpio.h>
 #include <linux/gpio/consumer.h>
 #include <linux/module.h>
 #include <linux/i2c.h>
@@ -510,7 +509,7 @@ static int acp3x_probe(struct platform_device *pdev)
 	if (!card)
 		return -ENODEV;
 
-	machine = devm_kzalloc(&pdev->dev, sizeof(*machine), GFP_KERNEL);
+	machine = devm_kzalloc_obj(&pdev->dev, *machine);
 	if (!machine)
 		return -ENOMEM;
 

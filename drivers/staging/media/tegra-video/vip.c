@@ -227,7 +227,7 @@ static int tegra_vip_probe(struct platform_device *pdev)
 
 	dev_dbg(&pdev->dev, "Probing VIP \"%s\" from %pOF\n", pdev->name, pdev->dev.of_node);
 
-	vip = devm_kzalloc(&pdev->dev, sizeof(*vip), GFP_KERNEL);
+	vip = devm_kzalloc_obj(&pdev->dev, *vip);
 	if (!vip)
 		return -ENOMEM;
 
@@ -259,12 +259,8 @@ static void tegra_vip_remove(struct platform_device *pdev)
 	pm_runtime_disable(&pdev->dev);
 }
 
-#if defined(CONFIG_ARCH_TEGRA_2x_SOC)
-extern const struct tegra_vip_soc tegra20_vip_soc;
-#endif
-
 static const struct of_device_id tegra_vip_of_id_table[] = {
-#if defined(CONFIG_ARCH_TEGRA_2x_SOC)
+#if defined(CONFIG_ARCH_TEGRA_2x_SOC) || defined(CONFIG_ARCH_TEGRA_3x_SOC)
 	{ .compatible = "nvidia,tegra20-vip", .data = &tegra20_vip_soc },
 #endif
 	{ }

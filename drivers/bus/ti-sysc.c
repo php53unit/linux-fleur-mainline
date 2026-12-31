@@ -354,7 +354,7 @@ static int sysc_add_named_clock_from_child(struct sysc *ddata,
 	 * limit for clk_get(). If cl ever needs to be freed, it should be done
 	 * with clkdev_drop().
 	 */
-	cl = kzalloc(sizeof(*cl), GFP_KERNEL);
+	cl = kzalloc_obj(*cl);
 	if (!cl)
 		return -ENOMEM;
 
@@ -442,10 +442,8 @@ static int sysc_get_clocks(struct sysc *ddata)
 	const char *name;
 	int nr_fck = 0, nr_ick = 0, i, error = 0;
 
-	ddata->clock_roles = devm_kcalloc(ddata->dev,
-					  SYSC_MAX_CLOCKS,
-					  sizeof(*ddata->clock_roles),
-					  GFP_KERNEL);
+	ddata->clock_roles = devm_kzalloc_objs(ddata->dev, *ddata->clock_roles,
+					       SYSC_MAX_CLOCKS);
 	if (!ddata->clock_roles)
 		return -ENOMEM;
 
@@ -485,9 +483,8 @@ static int sysc_get_clocks(struct sysc *ddata)
 	if (!nr_ick)
 		ddata->nr_clocks++;
 
-	ddata->clocks = devm_kcalloc(ddata->dev,
-				     ddata->nr_clocks, sizeof(*ddata->clocks),
-				     GFP_KERNEL);
+	ddata->clocks = devm_kzalloc_objs(ddata->dev, *ddata->clocks,
+					  ddata->nr_clocks);
 	if (!ddata->clocks)
 		return -ENOMEM;
 
@@ -2474,7 +2471,7 @@ static void sysc_add_restored(struct sysc *ddata)
 {
 	struct sysc_module *restored_module;
 
-	restored_module = kzalloc(sizeof(*restored_module), GFP_KERNEL);
+	restored_module = kzalloc_obj(*restored_module);
 	if (!restored_module)
 		return;
 
@@ -2845,7 +2842,7 @@ static int sysc_init_pdata(struct sysc *ddata)
 	if (!pdata)
 		return 0;
 
-	mdata = devm_kzalloc(ddata->dev, sizeof(*mdata), GFP_KERNEL);
+	mdata = devm_kzalloc_obj(ddata->dev, *mdata);
 	if (!mdata)
 		return -ENOMEM;
 
@@ -2957,7 +2954,7 @@ static int sysc_add_disabled(unsigned long base)
 {
 	struct sysc_address *disabled_module;
 
-	disabled_module = kzalloc(sizeof(*disabled_module), GFP_KERNEL);
+	disabled_module = kzalloc_obj(*disabled_module);
 	if (!disabled_module)
 		return -ENOMEM;
 
@@ -2988,7 +2985,7 @@ static int sysc_init_static_data(struct sysc *ddata)
 	if (sysc_soc)
 		return 0;
 
-	sysc_soc = kzalloc(sizeof(*sysc_soc), GFP_KERNEL);
+	sysc_soc = kzalloc_obj(*sysc_soc);
 	if (!sysc_soc)
 		return -ENOMEM;
 
@@ -3151,7 +3148,7 @@ static int sysc_probe(struct platform_device *pdev)
 	struct sysc *ddata;
 	int error;
 
-	ddata = devm_kzalloc(&pdev->dev, sizeof(*ddata), GFP_KERNEL);
+	ddata = devm_kzalloc_obj(&pdev->dev, *ddata);
 	if (!ddata)
 		return -ENOMEM;
 

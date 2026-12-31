@@ -125,6 +125,12 @@ static const struct resource mt6323_pwrc_resources[] = {
 
 static const struct mfd_cell mt6323_devs[] = {
 	{
+		.name = "mt6323-auxadc",
+		.of_compatible = "mediatek,mt6323-auxadc",
+	}, {
+		.name = "mt6323-efuse",
+		.of_compatible = "mediatek,mt6323-efuse",
+	}, {
 		.name = "mt6323-rtc",
 		.num_resources = ARRAY_SIZE(mt6323_rtc_resources),
 		.resources = mt6323_rtc_resources,
@@ -255,6 +261,9 @@ static const struct mfd_cell mt6359_devs[] = {
 
 static const struct mfd_cell mt6397_devs[] = {
 	{
+		.name = "mt6397-auxadc",
+		.of_compatible = "mediatek,mt6397-auxadc",
+	}, {
 		.name = "mt6397-rtc",
 		.num_resources = ARRAY_SIZE(mt6397_rtc_resources),
 		.resources = mt6397_rtc_resources,
@@ -297,7 +306,7 @@ static const struct chip_data mt6323_core = {
 
 static const struct chip_data mt6328_core = {
 	.cid_addr = MT6328_HWCID,
-	.cid_shift = 0,
+	.cid_shift = 8,
 	.cells = mt6328_devs,
 	.cell_size = ARRAY_SIZE(mt6328_devs),
 	.irq_init = mt6397_irq_init,
@@ -313,28 +322,10 @@ static const struct chip_data mt6357_core = {
 
 static const struct chip_data mt6331_mt6332_core = {
 	.cid_addr = MT6331_HWCID,
-	.cid_shift = 0,
+	.cid_shift = 8,
 	.cells = mt6331_mt6332_devs,
 	.cell_size = ARRAY_SIZE(mt6331_mt6332_devs),
 	.irq_init = mt6397_irq_init,
-};
-
-/* Для теста кнопки не регистрируем регуляторы и остальные блоки PMIC. */
-static const struct mfd_cell miel_mt6358_keys[] = {
-	{
-		.name = "mt6358-keys",
-		.num_resources = ARRAY_SIZE(mt6358_keys_resources),
-		.resources = mt6358_keys_resources,
-		.of_compatible = "mediatek,mt6358-keys",
-	},
-};
-
-static const struct chip_data miel_mt6358_core = {
-	.cid_addr = MT6358_SWCID,
-	.cid_shift = 8,
-	.cells = miel_mt6358_keys,
-	.cell_size = ARRAY_SIZE(miel_mt6358_keys),
-	.irq_init = mt6358_irq_init,
 };
 
 static const struct chip_data mt6358_core = {
@@ -368,7 +359,7 @@ static int mt6397_probe(struct platform_device *pdev)
 	struct mt6397_chip *pmic;
 	const struct chip_data *pmic_core;
 
-	pmic = devm_kzalloc(&pdev->dev, sizeof(*pmic), GFP_KERNEL);
+	pmic = devm_kzalloc_obj(&pdev->dev, *pmic);
 	if (!pmic)
 		return -ENOMEM;
 
@@ -417,9 +408,6 @@ static int mt6397_probe(struct platform_device *pdev)
 
 static const struct of_device_id mt6397_of_match[] = {
 	{
-		.compatible = "xiaomi,miel-mt6358-keys-pmic",
-		.data = &miel_mt6358_core,
-	}, {
 		.compatible = "mediatek,mt6323",
 		.data = &mt6323_core,
 	}, {

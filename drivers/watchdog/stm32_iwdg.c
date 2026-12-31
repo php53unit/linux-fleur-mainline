@@ -298,15 +298,18 @@ static int stm32_iwdg_irq_init(struct platform_device *pdev,
 		return 0;
 
 	irq = platform_get_irq_optional(pdev, 0);
-	if (irq <= 0)
+	if (irq < 0) {
+		if (irq != -ENXIO)
+			return irq;
 		return 0;
+	}
 
 	if (of_property_read_bool(np, "wakeup-source")) {
 		ret = devm_device_init_wakeup(dev);
 		if (ret)
 			return ret;
 
-		ret = dev_pm_set_wake_irq(dev, irq);
+		ret = devm_pm_set_wake_irq(dev, irq);
 		if (ret)
 			return ret;
 	}
@@ -327,7 +330,7 @@ static int stm32_iwdg_probe(struct platform_device *pdev)
 	struct stm32_iwdg *wdt;
 	int ret;
 
-	wdt = devm_kzalloc(dev, sizeof(*wdt), GFP_KERNEL);
+	wdt = devm_kzalloc_obj(dev, *wdt);
 	if (!wdt)
 		return -ENOMEM;
 

@@ -111,12 +111,7 @@
 
 #define U3P_U2PHYDTM1		0x06C
 #define P2C_RG_UART_EN			BIT(16)
-#define P2C_FORCE_VBUSVALID		BIT(13)
-#define P2C_FORCE_SESSEND		BIT(12)
-#define P2C_FORCE_BVALID		BIT(11)
-#define P2C_FORCE_AVALID		BIT(10)
 #define P2C_FORCE_IDDIG		BIT(9)
-#define P2C_FORCE_IDPULLUP		BIT(8)
 #define P2C_RG_VBUSVALID		BIT(5)
 #define P2C_RG_SESSEND			BIT(4)
 #define P2C_RG_AVALID			BIT(2)
@@ -281,14 +276,14 @@ enum mtk_phy_version {
 };
 
 /**
- * mtk_phy_pdata - SoC specific platform data
+ * struct mtk_phy_pdata - SoC specific platform data
  * @avoid_rx_sen_degradation: Avoid TX Sensitivity level degradation (MT6795/8173 only)
  * @sw_pll_48m_to_26m:        Workaround for V3 IP (MT8195) - switch the 48MHz PLL from
  *                            fractional mode to integer to output 26MHz for U2PHY
  * @sw_efuse_supported:       Switches off eFuse auto-load from PHY and applies values
  *                            read from different nvmem (usually different eFuse array)
  *                            that is pointed at in the device tree node for this PHY
- * @slew_ref_clk_mhz:         Default reference clock (in MHz) for slew rate calibration
+ * @slew_ref_clock_mhz:         Default reference clock (in MHz) for slew rate calibration
  * @slew_rate_coefficient:    Coefficient for slew rate calibration
  * @version:                  PHY IP Version
  */
@@ -865,12 +860,6 @@ static void u2_phy_instance_init(struct mtk_tphy *tphy,
 
 	/* Workaround only for mt8195, HW fix it for others (V3) */
 	u2_phy_pll_26m_set(tphy, instance);
-
-	/* Used by phone products */
-	mtk_phy_set_bits(com + U3P_U2PHYDTM1,
-			 P2C_FORCE_IDPULLUP | P2C_FORCE_AVALID |
-				 P2C_FORCE_BVALID | P2C_FORCE_SESSEND |
-				 P2C_FORCE_VBUSVALID);
 
 	dev_dbg(tphy->dev, "%s(%d)\n", __func__, index);
 }
@@ -1584,7 +1573,7 @@ static int mtk_tphy_probe(struct platform_device *pdev)
 	struct resource res;
 	int port, ret;
 
-	tphy = devm_kzalloc(dev, sizeof(*tphy), GFP_KERNEL);
+	tphy = devm_kzalloc_obj(dev, *tphy);
 	if (!tphy)
 		return -ENOMEM;
 
@@ -1593,8 +1582,7 @@ static int mtk_tphy_probe(struct platform_device *pdev)
 		return -EINVAL;
 
 	tphy->nphys = of_get_child_count(np);
-	tphy->phys = devm_kcalloc(dev, tphy->nphys,
-				       sizeof(*tphy->phys), GFP_KERNEL);
+	tphy->phys = devm_kzalloc_objs(dev, *tphy->phys, tphy->nphys);
 	if (!tphy->phys)
 		return -ENOMEM;
 
@@ -1629,7 +1617,7 @@ static int mtk_tphy_probe(struct platform_device *pdev)
 		struct phy *phy;
 		int retval;
 
-		instance = devm_kzalloc(dev, sizeof(*instance), GFP_KERNEL);
+		instance = devm_kzalloc_obj(dev, *instance);
 		if (!instance)
 			return -ENOMEM;
 

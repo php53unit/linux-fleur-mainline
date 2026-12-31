@@ -63,7 +63,7 @@ static int komeda_platform_probe(struct platform_device *pdev)
 	if (err)
 		return dev_err_probe(dev, err, "DMA mask error\n");
 
-	mdrv = devm_kzalloc(dev, sizeof(*mdrv), GFP_KERNEL);
+	mdrv = devm_kzalloc_obj(dev, *mdrv);
 	if (!mdrv)
 		return -ENOMEM;
 
@@ -107,6 +107,7 @@ free_mdrv:
 static const struct of_device_id komeda_of_match[] = {
 	{ .compatible = "arm,mali-d71", .data = d71_identify, },
 	{ .compatible = "arm,mali-d32", .data = d71_identify, },
+	{ .compatible = "armchina,linlon-d6", .data = d71_identify, },
 	{},
 };
 

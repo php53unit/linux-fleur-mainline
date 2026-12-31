@@ -1,1 +1,0 @@
-V213_READY glue=536 loaded=1 halted=.data+0x4598 hif_flags=520

@@ -226,7 +226,7 @@ static int sfs_misc_init(struct sfs_device *sfs)
 	if (!misc_dev) {
 		struct miscdevice *misc;
 
-		misc_dev = kzalloc(sizeof(*misc_dev), GFP_KERNEL);
+		misc_dev = kzalloc_obj(*misc_dev);
 		if (!misc_dev)
 			return -ENOMEM;
 
@@ -258,7 +258,7 @@ int sfs_dev_init(struct psp_device *psp)
 	struct page *page;
 	int ret = -ENOMEM;
 
-	sfs_dev = devm_kzalloc(dev, sizeof(*sfs_dev), GFP_KERNEL);
+	sfs_dev = devm_kzalloc_obj(dev, *sfs_dev);
 	if (!sfs_dev)
 		return -ENOMEM;
 

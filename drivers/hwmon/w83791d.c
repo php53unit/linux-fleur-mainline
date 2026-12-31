@@ -333,7 +333,7 @@ static void w83791d_print_debug(struct w83791d_data *data, struct device *dev);
 static void w83791d_init_client(struct i2c_client *client);
 
 static const struct i2c_device_id w83791d_id[] = {
-	{ "w83791d" },
+	{ .name = "w83791d" },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, w83791d_id);
@@ -1357,8 +1357,7 @@ static int w83791d_probe(struct i2c_client *client)
 			(val1 >> 5) & 0x07, (val1 >> 1) & 0x0f, val1);
 #endif
 
-	data = devm_kzalloc(&client->dev, sizeof(struct w83791d_data),
-			    GFP_KERNEL);
+	data = devm_kzalloc_obj(&client->dev, struct w83791d_data);
 	if (!data)
 		return -ENOMEM;
 

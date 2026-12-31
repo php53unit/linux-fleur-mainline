@@ -29,7 +29,6 @@ properties:
               - mediatek,mt6755-sysirq
               - mediatek,mt6765-sysirq
               - mediatek,mt6779-sysirq
-              - mediatek,mt6785-sysirq
               - mediatek,mt6795-sysirq
               - mediatek,mt6797-sysirq
               - mediatek,mt7622-sysirq
@@ -50,7 +49,8 @@ properties:
   interrupt-controller: true
 
   "#interrupt-cells":
-    $ref: arm,gic.yaml#/properties/#interrupt-cells
+    const: 3
+    description: The cells have the same encoding as defined in arm,gic.yaml.
 
 required:
   - reg

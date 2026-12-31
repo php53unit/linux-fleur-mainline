@@ -1,6 +1,0 @@
-#!/bin/bash
-set -eu
-t=$PWD/../.gtpulse-build/tool
-LD_LIBRARY_PATH=$t/usr/lib/aarch64-linux-gnu "$t/usr/bin/aarch64-linux-gnu-gcc-14" --sysroot="$t" -B"$PWD/../.gtpulse-build/bin/" -fPIC -O2 -shared -nostdlib -o probe.so probe.c
-root=/var/lib/waydroid/rootfs
-timeout 4 bwrap --unshare-net --ro-bind "$root" / --ro-bind "$root/system/apex" /apex --proc /proc --dev /dev --tmpfs /data --ro-bind "$PWD/probe.so" /data/probe.so --dir /data/vendor/gps --dir /data/agps_supl --setenv LD_PRELOAD /data/probe.so:/vendor/lib64/fleur-gnss/libfleur-gnss-cxx.so --setenv LD_LIBRARY_PATH /vendor/lib64:/apex/com.android.vndk.current/lib64:/system/lib64:/apex/com.android.runtime/lib64/bionic /system/bin/linker64 /vendor/bin/mnld

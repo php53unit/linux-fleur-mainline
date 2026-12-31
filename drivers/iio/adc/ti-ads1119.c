@@ -615,15 +615,14 @@ static int ads1119_alloc_and_config_channels(struct iio_dev *indio_dev)
 				     st->num_channels_cfg,
 				     ADS1119_MAX_CHANNELS);
 
-	st->channels_cfg = devm_kcalloc(dev, st->num_channels_cfg,
-					sizeof(*st->channels_cfg), GFP_KERNEL);
+	st->channels_cfg = devm_kzalloc_objs(dev, *st->channels_cfg,
+					     st->num_channels_cfg);
 	if (!st->channels_cfg)
 		return -ENOMEM;
 
 	/* Allocate one more iio channel for the timestamp */
 	num_channels = st->num_channels_cfg + 1;
-	iio_channels = devm_kcalloc(dev, num_channels, sizeof(*iio_channels),
-				    GFP_KERNEL);
+	iio_channels = devm_kzalloc_objs(dev, *iio_channels, num_channels);
 	if (!iio_channels)
 		return -ENOMEM;
 
@@ -745,8 +744,7 @@ static int ads1119_probe(struct i2c_client *client)
 		ret = devm_request_irq(dev, client->irq, ads1119_irq_handler,
 				       IRQF_NO_THREAD, "ads1119", indio_dev);
 		if (ret)
-			return dev_err_probe(dev, ret,
-					     "Failed to allocate irq\n");
+			return ret;
 
 		st->trig = devm_iio_trigger_alloc(dev, "%s-dev%d",
 						  indio_dev->name,
@@ -809,7 +807,7 @@ static const struct of_device_id __maybe_unused ads1119_of_match[] = {
 MODULE_DEVICE_TABLE(of, ads1119_of_match);
 
 static const struct i2c_device_id ads1119_id[] = {
-	{ "ads1119" },
+	{ .name = "ads1119" },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, ads1119_id);

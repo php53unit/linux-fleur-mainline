@@ -7,6 +7,7 @@
 #include <linux/device.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
@@ -151,9 +152,8 @@ static int imx93_blk_ctrl_power_on(struct generic_pm_domain *genpd)
 		return ret;
 	}
 
-	ret = pm_runtime_get_sync(bc->dev);
+	ret = pm_runtime_resume_and_get(bc->dev);
 	if (ret < 0) {
-		pm_runtime_put_noidle(bc->dev);
 		dev_err(bc->dev, "failed to power up domain\n");
 		goto disable_clk;
 	}
@@ -236,7 +236,7 @@ static int imx93_blk_ctrl_probe(struct platform_device *pdev)
 		.max_register   = SZ_4K,
 	};
 
-	bc = devm_kzalloc(dev, sizeof(*bc), GFP_KERNEL);
+	bc = devm_kzalloc_obj(dev, *bc);
 	if (!bc)
 		return -ENOMEM;
 
@@ -251,16 +251,15 @@ static int imx93_blk_ctrl_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(bc->regmap),
 				     "failed to init regmap\n");
 
-	bc->domains = devm_kcalloc(dev, bc_data->num_domains,
-				   sizeof(struct imx93_blk_ctrl_domain),
-				   GFP_KERNEL);
+	bc->domains = devm_kzalloc_objs(dev, struct imx93_blk_ctrl_domain,
+					bc_data->num_domains);
 	if (!bc->domains)
 		return -ENOMEM;
 
 	bc->onecell_data.num_domains = bc_data->num_domains;
 	bc->onecell_data.domains =
-		devm_kcalloc(dev, bc_data->num_domains,
-			     sizeof(struct generic_pm_domain *), GFP_KERNEL);
+		devm_kzalloc_objs(dev, struct generic_pm_domain *,
+				  bc_data->num_domains);
 	if (!bc->onecell_data.domains)
 		return -ENOMEM;
 
@@ -269,10 +268,8 @@ static int imx93_blk_ctrl_probe(struct platform_device *pdev)
 	bc->num_clks = bc_data->num_clks;
 
 	ret = devm_clk_bulk_get(dev, bc->num_clks, bc->clks);
-	if (ret) {
-		dev_err_probe(dev, ret, "failed to get bus clock\n");
-		return ret;
-	}
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to get bus clock\n");
 
 	for (i = 0; i < bc_data->num_domains; i++) {
 		const struct imx93_blk_ctrl_domain_data *data = &bc_data->domains[i];
@@ -327,7 +324,7 @@ static int imx93_blk_ctrl_probe(struct platform_device *pdev)
 		    data->parent == BLK_CTRL_NO_PARENT)
 			continue;
 
-		link = devm_kzalloc(dev, sizeof(*link), GFP_KERNEL);
+		link = devm_kzalloc_obj(dev, *link);
 		if (!link)
 			return -ENOMEM;
 
@@ -357,6 +354,10 @@ static int imx93_blk_ctrl_probe(struct platform_device *pdev)
 	ret = devm_add_action_or_reset(dev, imx93_release_genpd_provider, dev->of_node);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to add genpd_provider release callback\n");
+
+	ret = devm_of_platform_populate(dev);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to populate blk-ctrl sub-devices\n");
 
 	return 0;
 }

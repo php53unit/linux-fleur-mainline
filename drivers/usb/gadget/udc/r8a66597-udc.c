@@ -1592,7 +1592,7 @@ static struct usb_request *r8a66597_alloc_request(struct usb_ep *_ep,
 {
 	struct r8a66597_request *req;
 
-	req = kzalloc(sizeof(struct r8a66597_request), gfp_flags);
+	req = kzalloc_obj(struct r8a66597_request, gfp_flags);
 	if (!req)
 		return NULL;
 
@@ -1877,7 +1877,7 @@ static int r8a66597_probe(struct platform_device *pdev)
 	}
 
 	/* initialize ucd */
-	r8a66597 = devm_kzalloc(dev, sizeof(struct r8a66597), GFP_KERNEL);
+	r8a66597 = devm_kzalloc_obj(dev, struct r8a66597);
 	if (r8a66597 == NULL)
 		return -ENOMEM;
 

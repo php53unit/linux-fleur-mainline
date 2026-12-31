@@ -290,7 +290,7 @@ static void mtu3_csr_init(struct mtu3 *mtu)
 
 	/* delay about 0.1us from detecting reset to send chirp-K */
 	mtu3_clrbits(mbase, U3D_LINK_RESET_INFO, WTCHRP_MSK);
-	/* enable automatical HWRW from L1 */
+	/* enable automatic HWRW from L1 */
 	mtu3_setbits(mbase, U3D_POWER_MANAGEMENT, LPM_HRWE);
 }
 
@@ -613,7 +613,7 @@ static int mtu3_mem_alloc(struct mtu3 *mtu)
 
 	/* one for ep0, another is reserved */
 	mtu->num_eps = min(in_ep_num, out_ep_num) + 1;
-	ep_array = kcalloc(mtu->num_eps * 2, sizeof(*ep_array), GFP_KERNEL);
+	ep_array = kzalloc_objs(*ep_array, mtu->num_eps * 2);
 	if (ep_array == NULL)
 		return -ENOMEM;
 
@@ -925,7 +925,7 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
 	struct mtu3 *mtu = NULL;
 	int ret = -ENOMEM;
 
-	mtu = devm_kzalloc(dev, sizeof(struct mtu3), GFP_KERNEL);
+	mtu = devm_kzalloc_obj(dev, struct mtu3);
 	if (mtu == NULL)
 		return -ENOMEM;
 
@@ -972,10 +972,8 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
 
 	ret = devm_request_threaded_irq(dev, mtu->irq, NULL, mtu3_irq,
 					IRQF_ONESHOT, dev_name(dev), mtu);
-	if (ret) {
-		dev_err(dev, "request irq %d failed!\n", mtu->irq);
+	if (ret)
 		goto irq_err;
-	}
 
 	/* power down device IP for power saving by default */
 	mtu3_stop(mtu);

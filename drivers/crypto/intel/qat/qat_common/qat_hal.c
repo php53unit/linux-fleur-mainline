@@ -835,17 +835,17 @@ int qat_hal_init(struct adf_accel_dev *accel_dev)
 	struct icp_qat_fw_loader_handle *handle;
 	int ret = 0;
 
-	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
+	handle = kzalloc_obj(*handle);
 	if (!handle)
 		return -ENOMEM;
 
-	handle->hal_handle = kzalloc(sizeof(*handle->hal_handle), GFP_KERNEL);
+	handle->hal_handle = kzalloc_obj(*handle->hal_handle);
 	if (!handle->hal_handle) {
 		ret = -ENOMEM;
 		goto out_hal_handle;
 	}
 
-	handle->chip_info = kzalloc(sizeof(*handle->chip_info), GFP_KERNEL);
+	handle->chip_info = kzalloc_obj(*handle->chip_info);
 	if (!handle->chip_info) {
 		ret = -ENOMEM;
 		goto out_chip_info;
@@ -1304,8 +1304,7 @@ int qat_hal_batch_wr_lm(struct icp_qat_fw_loader_handle *handle,
 	alloc_inst_size = lm_init_header->size;
 	if ((unsigned int)alloc_inst_size > handle->hal_handle->max_ustore)
 		alloc_inst_size = handle->hal_handle->max_ustore;
-	micro_inst_arry = kmalloc_array(alloc_inst_size, sizeof(u64),
-					GFP_KERNEL);
+	micro_inst_arry = kmalloc_objs(u64, alloc_inst_size);
 	if (!micro_inst_arry)
 		return -ENOMEM;
 	micro_inst_num = 0;

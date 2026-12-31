@@ -63,7 +63,7 @@ static int mrvl_open(struct hci_uart *hu)
 	if (!hci_uart_has_flow_control(hu))
 		return -EOPNOTSUPP;
 
-	mrvl = kzalloc(sizeof(*mrvl), GFP_KERNEL);
+	mrvl = kzalloc_obj(*mrvl);
 	if (!mrvl)
 		return -ENOMEM;
 
@@ -449,7 +449,7 @@ static int mrvl_serdev_probe(struct serdev_device *serdev)
 	struct mrvl_serdev *mrvldev;
 	const struct hci_uart_proto *mrvl_proto = device_get_match_data(&serdev->dev);
 
-	mrvldev = devm_kzalloc(&serdev->dev, sizeof(*mrvldev), GFP_KERNEL);
+	mrvldev = devm_kzalloc_obj(&serdev->dev, *mrvldev);
 	if (!mrvldev)
 		return -ENOMEM;
 

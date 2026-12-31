@@ -1,9 +1,0 @@
-[Unit]
-Description=Hide Squeekboard while a USB or Bluetooth keyboard is connected
-
-[Service]
-ExecStart=/usr/bin/python3 %h/.local/bin/fleur-keyboard.py
-Restart=on-failure
-
-[Install]
-WantedBy=default.target

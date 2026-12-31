@@ -22,6 +22,7 @@
 #include <drm/drm_fbdev_dma.h>
 #include <drm/drm_gem_dma_helper.h>
 #include <drm/drm_of.h>
+#include <drm/drm_print.h>
 #include <drm/drm_probe_helper.h>
 #include <drm/drm_vblank.h>
 
@@ -162,7 +163,7 @@ static int rockchip_drm_bind(struct device *dev)
 
 	dev_set_drvdata(dev, drm_dev);
 
-	private = devm_kzalloc(drm_dev->dev, sizeof(*private), GFP_KERNEL);
+	private = devm_kzalloc_obj(drm_dev->dev, *private);
 	if (!private) {
 		ret = -ENOMEM;
 		goto err_free;

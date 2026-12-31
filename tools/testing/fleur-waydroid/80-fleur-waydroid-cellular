@@ -1,6 +1,0 @@
-#!/bin/sh
-case "$1:$2" in
-    ccmni*:up|ccmni*:down|ccmni*:dhcp4-change|ccmni*:reapply)
-        /usr/local/sbin/fleur-waydroid-cellular sync
-        ;;
-esac

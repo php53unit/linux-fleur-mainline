@@ -53,7 +53,7 @@ static void *rzn1_dmamux_route_allocate(struct of_phandle_args *dma_spec,
 		goto put_device;
 	}
 
-	map = kzalloc(sizeof(*map), GFP_KERNEL);
+	map = kzalloc_obj(*map);
 	if (!map) {
 		ret = -ENOMEM;
 		goto put_device;
@@ -127,7 +127,7 @@ static int rzn1_dmamux_probe(struct platform_device *pdev)
 	struct device_node *dmac_node;
 	struct rzn1_dmamux_data *dmamux;
 
-	dmamux = devm_kzalloc(&pdev->dev, sizeof(*dmamux), GFP_KERNEL);
+	dmamux = devm_kzalloc_obj(&pdev->dev, *dmamux);
 	if (!dmamux)
 		return -ENOMEM;
 

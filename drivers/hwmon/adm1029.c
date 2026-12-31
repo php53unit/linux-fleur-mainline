@@ -173,14 +173,17 @@ fan_show(struct device *dev, struct device_attribute *devattr, char *buf)
 	int div = attr->index % ARRAY_SIZE(data->fan_div);
 	u16 val;
 
+	mutex_lock(&data->update_lock);
 	if (data->fan[attr->index] == 0 ||
 	    (data->fan_div[div] & 0xC0) == 0 ||
 	    data->fan[attr->index] == 255) {
+		mutex_unlock(&data->update_lock);
 		return sprintf(buf, "0\n");
 	}
 
 	val = 1880 * 120 / DIV_FROM_REG(data->fan_div[div])
 	    / data->fan[attr->index];
+	mutex_unlock(&data->update_lock);
 	return sprintf(buf, "%d\n", val);
 }
 
@@ -360,7 +363,7 @@ static int adm1029_probe(struct i2c_client *client)
 	struct adm1029_data *data;
 	struct device *hwmon_dev;
 
-	data = devm_kzalloc(dev, sizeof(struct adm1029_data), GFP_KERNEL);
+	data = devm_kzalloc_obj(dev, struct adm1029_data);
 	if (!data)
 		return -ENOMEM;
 
@@ -381,7 +384,7 @@ static int adm1029_probe(struct i2c_client *client)
 }
 
 static const struct i2c_device_id adm1029_id[] = {
-	{ "adm1029" },
+	{ .name = "adm1029" },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, adm1029_id);

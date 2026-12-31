@@ -106,7 +106,7 @@ virtio_gpu_parse_deps(struct virtio_gpu_submit *submit)
 	 * internally for allocations larger than a page size, preventing
 	 * storm of KMSG warnings.
 	 */
-	syncobjs = kvcalloc(num_in_syncobjs, sizeof(*syncobjs), GFP_KERNEL);
+	syncobjs = kvzalloc_objs(*syncobjs, num_in_syncobjs);
 	if (!syncobjs)
 		return -ENOMEM;
 
@@ -197,7 +197,7 @@ static int virtio_gpu_parse_post_deps(struct virtio_gpu_submit *submit)
 	if (!num_out_syncobjs)
 		return 0;
 
-	post_deps = kvcalloc(num_out_syncobjs, sizeof(*post_deps), GFP_KERNEL);
+	post_deps = kvzalloc_objs(*post_deps, num_out_syncobjs);
 	if (!post_deps)
 		return -ENOMEM;
 
@@ -279,7 +279,7 @@ static int virtio_gpu_fence_event_create(struct drm_device *dev,
 	struct virtio_gpu_fence_event *e = NULL;
 	int ret;
 
-	e = kzalloc(sizeof(*e), GFP_KERNEL);
+	e = kzalloc_obj(*e);
 	if (!e)
 		return -ENOMEM;
 
@@ -305,8 +305,7 @@ static int virtio_gpu_init_submit_buflist(struct virtio_gpu_submit *submit)
 	if (!exbuf->num_bo_handles)
 		return 0;
 
-	bo_handles = kvmalloc_array(exbuf->num_bo_handles, sizeof(*bo_handles),
-				    GFP_KERNEL);
+	bo_handles = kvmalloc_objs(*bo_handles, exbuf->num_bo_handles);
 	if (!bo_handles)
 		return -ENOMEM;
 

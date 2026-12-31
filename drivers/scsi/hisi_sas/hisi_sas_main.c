@@ -1341,7 +1341,7 @@ static int hisi_sas_control_phy(struct asd_sas_phy *sas_phy, enum phy_func func,
 
 	if (sts && !wait_for_completion_timeout(&completion,
 		HISI_SAS_WAIT_PHYUP_TIMEOUT)) {
-		dev_warn(dev, "phy%d wait phyup timed out for func %d\n",
+		dev_warn(dev, "phy%d wait phyup timed out for func %u\n",
 			 phy_no, func);
 		if (phy->in_reset)
 			ret = -ETIMEDOUT;
@@ -2320,9 +2320,8 @@ int hisi_sas_alloc(struct hisi_hba *hisi_hba)
 	if (!hisi_hba->itct)
 		goto err_out;
 
-	hisi_hba->slot_info = devm_kcalloc(dev, max_command_entries,
-					   sizeof(struct hisi_sas_slot),
-					   GFP_KERNEL);
+	hisi_hba->slot_info = devm_kzalloc_objs(dev, struct hisi_sas_slot,
+						max_command_entries);
 	if (!hisi_hba->slot_info)
 		goto err_out;
 

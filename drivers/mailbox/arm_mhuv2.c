@@ -790,14 +790,14 @@ static const struct mbox_chan_ops mhuv2_receiver_ops = {
 	.last_tx_done = mhuv2_receiver_last_tx_done,
 };
 
-static struct mbox_chan *mhuv2_mbox_of_xlate(struct mbox_controller *mbox,
-					     const struct of_phandle_args *pa)
+static struct mbox_chan *mhuv2_mbox_fw_xlate(struct mbox_controller *mbox,
+					     const struct fwnode_reference_args *pa)
 {
 	struct mhuv2 *mhu = mhu_from_mbox(mbox);
 	struct mbox_chan *chans = mbox->chans;
 	int channel = 0, i, offset, doorbell, protocol, windows;
 
-	if (pa->args_count != 2)
+	if (pa->nargs != 2)
 		return ERR_PTR(-EINVAL);
 
 	offset = pa->args[0];
@@ -829,7 +829,7 @@ static struct mbox_chan *mhuv2_mbox_of_xlate(struct mbox_controller *mbox,
 	}
 
 out:
-	dev_err(mbox->dev, "Couldn't xlate to a valid channel (%d: %d)\n",
+	dev_err(mbox->dev, "Couldn't xlate to a valid channel (%llu: %d)\n",
 		pa->args[0], doorbell);
 	return ERR_PTR(-ENODEV);
 }
@@ -878,7 +878,7 @@ static int mhuv2_allocate_channels(struct mhuv2 *mhu)
 	struct mbox_chan *chans;
 	int protocol, windows = 0, next_window = 0, i, j, k;
 
-	chans = devm_kcalloc(dev, mbox->num_chans, sizeof(*chans), GFP_KERNEL);
+	chans = devm_kzalloc_objs(dev, *chans, mbox->num_chans);
 	if (!chans)
 		return -ENOMEM;
 
@@ -891,7 +891,7 @@ static int mhuv2_allocate_channels(struct mhuv2 *mhu)
 		windows = mhu->protocols[i + 1];
 
 		if (protocol == DATA_TRANSFER) {
-			priv = devm_kmalloc(dev, sizeof(*priv), GFP_KERNEL);
+			priv = devm_kmalloc_obj(dev, *priv);
 			if (!priv)
 				return -ENOMEM;
 
@@ -904,7 +904,7 @@ static int mhuv2_allocate_channels(struct mhuv2 *mhu)
 
 		for (j = 0; j < windows; j++) {
 			for (k = 0; k < MHUV2_STAT_BITS; k++) {
-				priv = devm_kmalloc(dev, sizeof(*priv), GFP_KERNEL);
+				priv = devm_kmalloc_obj(dev, *priv);
 				if (!priv)
 					return -ENOMEM;
 
@@ -932,22 +932,21 @@ static int mhuv2_allocate_channels(struct mhuv2 *mhu)
 static int mhuv2_parse_channels(struct mhuv2 *mhu)
 {
 	struct device *dev = mhu->mbox.dev;
-	const struct device_node *np = dev->of_node;
 	int ret, count;
 	u32 *protocols;
 
-	count = of_property_count_u32_elems(np, MHUV2_PROTOCOL_PROP);
+	count = device_property_count_u32(dev, MHUV2_PROTOCOL_PROP);
 	if (count <= 0 || count % 2) {
 		dev_err(dev, "Invalid %s property (%d)\n", MHUV2_PROTOCOL_PROP,
 			count);
 		return -EINVAL;
 	}
 
-	protocols = devm_kmalloc_array(dev, count, sizeof(*protocols), GFP_KERNEL);
+	protocols = devm_kmalloc_objs(dev, *protocols, count);
 	if (!protocols)
 		return -ENOMEM;
 
-	ret = of_property_read_u32_array(np, MHUV2_PROTOCOL_PROP, protocols, count);
+	ret = device_property_read_u32_array(dev, MHUV2_PROTOCOL_PROP, protocols, count);
 	if (ret) {
 		dev_err(dev, "Failed to read %s property: %d\n",
 			MHUV2_PROTOCOL_PROP, ret);
@@ -1066,12 +1065,12 @@ static int mhuv2_probe(struct amba_device *adev, const struct amba_id *id)
 	if (IS_ERR(reg))
 		return PTR_ERR(reg);
 
-	mhu = devm_kzalloc(dev, sizeof(*mhu), GFP_KERNEL);
+	mhu = devm_kzalloc_obj(dev, *mhu);
 	if (!mhu)
 		return -ENOMEM;
 
 	mhu->mbox.dev = dev;
-	mhu->mbox.of_xlate = mhuv2_mbox_of_xlate;
+	mhu->mbox.fw_xlate = mhuv2_mbox_fw_xlate;
 
 	if (of_device_is_compatible(np, "arm,mhuv2-tx"))
 		ret = mhuv2_tx_init(adev, mhu, reg);

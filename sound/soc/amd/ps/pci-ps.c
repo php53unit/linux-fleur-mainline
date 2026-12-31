@@ -337,12 +337,19 @@ static struct snd_soc_acpi_mach *acp63_sdw_machine_select(struct device *dev)
 					break;
 			}
 			if (i == acp_data->info.count || !link->num_adr)
-				break;
+				if (!mach->machine_check || mach->machine_check(acp_data->sdw))
+					break;
 		}
 		if (mach && mach->link_mask) {
 			mach->mach_params.links = mach->links;
 			mach->mach_params.link_mask = mach->link_mask;
 			mach->mach_params.subsystem_rev = acp_data->acp_rev;
+			mach->mach_params.subsystem_vendor = acp_data->subsystem_vendor;
+			mach->mach_params.subsystem_device = acp_data->subsystem_device;
+			mach->mach_params.subsystem_id_set = true;
+
+			dev_dbg(dev, "SSID %x%04x\n", mach->mach_params.subsystem_vendor,
+				mach->mach_params.subsystem_device);
 			return mach;
 		}
 	}
@@ -481,7 +488,7 @@ static int create_acp63_platform_devs(struct pci_dev *pci, struct acp63_dev_data
 	parent = &pci->dev;
 
 	if (adata->is_sdw_dev || adata->is_pdm_dev) {
-		adata->res = devm_kzalloc(&pci->dev, sizeof(struct resource), GFP_KERNEL);
+		adata->res = devm_kzalloc_obj(&pci->dev, struct resource);
 		if (!adata->res) {
 			ret = -ENOMEM;
 			goto de_init;
@@ -551,8 +558,7 @@ de_init:
 
 static int acp_hw_init_ops(struct acp63_dev_data *adata, struct pci_dev *pci)
 {
-	adata->hw_ops = devm_kzalloc(&pci->dev, sizeof(struct acp_hw_ops),
-				     GFP_KERNEL);
+	adata->hw_ops = devm_kzalloc_obj(&pci->dev, struct acp_hw_ops);
 	if (!adata->hw_ops)
 		return -ENOMEM;
 
@@ -608,8 +614,7 @@ static int snd_acp63_probe(struct pci_dev *pci,
 		dev_err(&pci->dev, "pci_request_regions failed\n");
 		goto disable_pci;
 	}
-	adata = devm_kzalloc(&pci->dev, sizeof(struct acp63_dev_data),
-			     GFP_KERNEL);
+	adata = devm_kzalloc_obj(&pci->dev, struct acp63_dev_data);
 	if (!adata) {
 		ret = -ENOMEM;
 		goto release_regions;
@@ -625,6 +630,9 @@ static int snd_acp63_probe(struct pci_dev *pci,
 	adata->addr = addr;
 	adata->reg_range = ACP63_REG_END - ACP63_REG_START;
 	adata->acp_rev = pci->revision;
+	adata->subsystem_vendor = pci->subsystem_vendor;
+	adata->subsystem_device = pci->subsystem_device;
+
 	pci_set_master(pci);
 	pci_set_drvdata(pci, adata);
 	mutex_init(&adata->acp_lock);

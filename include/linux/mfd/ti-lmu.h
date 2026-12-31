@@ -10,7 +10,6 @@
 #ifndef __MFD_TI_LMU_H__
 #define __MFD_TI_LMU_H__
 
-#include <linux/gpio.h>
 #include <linux/notifier.h>
 #include <linux/regmap.h>
 #include <linux/gpio/consumer.h>
@@ -21,6 +20,8 @@
 enum ti_lmu_id {
 	LM3631,
 	LM3632,
+	LM3633,
+	LM3695,
 	LM36274,
 	LMU_MAX_ID,
 };

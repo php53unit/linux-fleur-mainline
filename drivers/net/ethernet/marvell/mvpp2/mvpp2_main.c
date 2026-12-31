@@ -687,8 +687,7 @@ static int mvpp2_bm_init(struct device *dev, struct mvpp2 *priv)
 	}
 
 	/* Allocate and initialize BM pools */
-	priv->bm_pools = devm_kcalloc(dev, poolnum,
-				      sizeof(*priv->bm_pools), GFP_KERNEL);
+	priv->bm_pools = devm_kzalloc_objs(dev, *priv->bm_pools, poolnum);
 	if (!priv->bm_pools)
 		return -ENOMEM;
 
@@ -3151,9 +3150,7 @@ static int mvpp2_txq_init(struct mvpp2_port *port,
 	for (thread = 0; thread < port->priv->nthreads; thread++) {
 		txq_pcpu = per_cpu_ptr(txq->pcpu, thread);
 		txq_pcpu->size = txq->size;
-		txq_pcpu->buffs = kmalloc_array(txq_pcpu->size,
-						sizeof(*txq_pcpu->buffs),
-						GFP_KERNEL);
+		txq_pcpu->buffs = kmalloc_objs(*txq_pcpu->buffs, txq_pcpu->size);
 		if (!txq_pcpu->buffs)
 			return -ENOMEM;
 
@@ -5596,6 +5593,13 @@ static int mvpp2_ethtool_set_link_ksettings(struct net_device *dev,
 	return phylink_ethtool_ksettings_set(port->phylink, cmd);
 }
 
+static u32 mvpp2_ethtool_get_rx_ring_count(struct net_device *dev)
+{
+	struct mvpp2_port *port = netdev_priv(dev);
+
+	return port->nrxqs;
+}
+
 static int mvpp2_ethtool_get_rxnfc(struct net_device *dev,
 				   struct ethtool_rxnfc *info, u32 *rules)
 {
@@ -5606,9 +5610,6 @@ static int mvpp2_ethtool_get_rxnfc(struct net_device *dev,
 		return -EOPNOTSUPP;
 
 	switch (info->cmd) {
-	case ETHTOOL_GRXRINGS:
-		info->data = port->nrxqs;
-		break;
 	case ETHTOOL_GRXCLSRLCNT:
 		info->rule_cnt = port->n_rfs_rules;
 		break;
@@ -5843,6 +5844,7 @@ static const struct ethtool_ops mvpp2_eth_tool_ops = {
 	.set_pauseparam		= mvpp2_ethtool_set_pause_param,
 	.get_link_ksettings	= mvpp2_ethtool_get_link_ksettings,
 	.set_link_ksettings	= mvpp2_ethtool_set_link_ksettings,
+	.get_rx_ring_count	= mvpp2_ethtool_get_rx_ring_count,
 	.get_rxnfc		= mvpp2_ethtool_get_rxnfc,
 	.set_rxnfc		= mvpp2_ethtool_set_rxnfc,
 	.get_rxfh_indir_size	= mvpp2_ethtool_get_rxfh_indir_size,
@@ -5872,7 +5874,7 @@ static int mvpp2_simple_queue_vectors_init(struct mvpp2_port *port,
 	v->sw_thread_mask = *cpumask_bits(cpu_online_mask);
 	v->port = port;
 	v->irq = irq_of_parse_and_map(port_node, 0);
-	if (v->irq <= 0)
+	if (!v->irq)
 		return -EINVAL;
 	netif_napi_add(port->dev, &v->napi, mvpp2_poll);
 
@@ -6027,8 +6029,7 @@ static int mvpp2_port_init(struct mvpp2_port *port)
 
 	port->tx_time_coal = MVPP2_TXDONE_COAL_USEC;
 
-	port->txqs = devm_kcalloc(dev, port->ntxqs, sizeof(*port->txqs),
-				  GFP_KERNEL);
+	port->txqs = devm_kzalloc_objs(dev, *port->txqs, port->ntxqs);
 	if (!port->txqs)
 		return -ENOMEM;
 
@@ -6039,7 +6040,7 @@ static int mvpp2_port_init(struct mvpp2_port *port)
 		int queue_phy_id = mvpp2_txq_phys(port->id, queue);
 		struct mvpp2_tx_queue *txq;
 
-		txq = devm_kzalloc(dev, sizeof(*txq), GFP_KERNEL);
+		txq = devm_kzalloc_obj(dev, *txq);
 		if (!txq) {
 			err = -ENOMEM;
 			goto err_free_percpu;
@@ -6062,8 +6063,7 @@ static int mvpp2_port_init(struct mvpp2_port *port)
 		port->txqs[queue] = txq;
 	}
 
-	port->rxqs = devm_kcalloc(dev, port->nrxqs, sizeof(*port->rxqs),
-				  GFP_KERNEL);
+	port->rxqs = devm_kzalloc_objs(dev, *port->rxqs, port->nrxqs);
 	if (!port->rxqs) {
 		err = -ENOMEM;
 		goto err_free_percpu;
@@ -6074,7 +6074,7 @@ static int mvpp2_port_init(struct mvpp2_port *port)
 		struct mvpp2_rx_queue *rxq;
 
 		/* Map physical Rx queue to port's logical Rx queue */
-		rxq = devm_kzalloc(dev, sizeof(*rxq), GFP_KERNEL);
+		rxq = devm_kzalloc_obj(dev, *rxq);
 		if (!rxq) {
 			err = -ENOMEM;
 			goto err_free_percpu;
@@ -6981,9 +6981,8 @@ static int mvpp2_port_probe(struct platform_device *pdev,
 		goto err_free_irq;
 	}
 
-	port->ethtool_stats = devm_kcalloc(&pdev->dev,
-					   MVPP2_N_ETHTOOL_STATS(ntxqs, nrxqs),
-					   sizeof(u64), GFP_KERNEL);
+	port->ethtool_stats = devm_kzalloc_objs(&pdev->dev, u64,
+						MVPP2_N_ETHTOOL_STATS(ntxqs, nrxqs));
 	if (!port->ethtool_stats) {
 		err = -ENOMEM;
 		goto err_free_stats;
@@ -7503,9 +7502,8 @@ static int mvpp2_init(struct platform_device *pdev, struct mvpp2 *priv)
 	}
 
 	/* Allocate and initialize aggregated TXQs */
-	priv->aggr_txqs = devm_kcalloc(&pdev->dev, MVPP2_MAX_THREADS,
-				       sizeof(*priv->aggr_txqs),
-				       GFP_KERNEL);
+	priv->aggr_txqs = devm_kzalloc_objs(&pdev->dev, *priv->aggr_txqs,
+					    MVPP2_MAX_THREADS);
 	if (!priv->aggr_txqs)
 		return -ENOMEM;
 
@@ -7581,7 +7579,7 @@ static int mvpp2_probe(struct platform_device *pdev)
 	int i, shared;
 	int err;
 
-	priv = devm_kzalloc(&pdev->dev, sizeof(*priv), GFP_KERNEL);
+	priv = devm_kzalloc_obj(&pdev->dev, *priv);
 	if (!priv)
 		return -ENOMEM;
 

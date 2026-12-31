@@ -22,12 +22,14 @@ Currently the driver supports the following handhelds:
  - GPD Win Mini (HX370)
  - GPD Pocket 4
  - GPD Duo
+ - GPD Win 5
  - GPD Win Max 2 (6800U)
  - GPD Win Max 2 2023 (7840U)
  - GPD Win Max 2 2024 (8840U)
  - GPD Win Max 2 2025 (HX370)
  - GPD Win 4 (6800U)
  - GPD Win 4 (7840U)
+ - GPD Micro PC 2
 
 Module parameters
 -----------------
@@ -49,7 +51,11 @@ gpd_fan_board
        - GPD Win Mini (8840U)
        - GPD Win Mini (HX370)
        - GPD Pocket 4
+   - duo
        - GPD Duo
+       - GPD Win 5
+   - mpc2
+       - GPD Micro PC 2
 
 Sysfs entries
 -------------

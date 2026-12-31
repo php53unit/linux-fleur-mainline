@@ -9,7 +9,6 @@
 #include <linux/clk.h>
 #include <linux/err.h>
 #include <linux/mfd/syscon.h>
-#include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/of_address.h>
 #include <linux/of_platform.h>
@@ -304,7 +303,7 @@ static int stm32_omm_probe(struct platform_device *pdev)
 	struct stm32_omm *omm;
 	int i, ret;
 
-	omm = devm_kzalloc(dev, sizeof(*omm), GFP_KERNEL);
+	omm = devm_kzalloc_obj(dev, *omm);
 	if (!omm)
 		return -ENOMEM;
 

@@ -705,7 +705,7 @@ mtk_foe_entry_commit_subflow(struct mtk_ppe *ppe, struct mtk_flow_entry *entry,
 	u32 ib1_mask = mtk_get_ib1_pkt_type_mask(ppe->eth) | MTK_FOE_IB1_UDP;
 	int type;
 
-	flow_info = kzalloc(sizeof(*flow_info), GFP_ATOMIC);
+	flow_info = kzalloc_obj(*flow_info, GFP_ATOMIC);
 	if (!flow_info)
 		return;
 
@@ -884,7 +884,7 @@ struct mtk_ppe *mtk_ppe_init(struct mtk_eth *eth, void __iomem *base, int index)
 	u32 foe_flow_size;
 	void *foe;
 
-	ppe = devm_kzalloc(dev, sizeof(*ppe), GFP_KERNEL);
+	ppe = devm_kzalloc_obj(dev, *ppe);
 	if (!ppe)
 		return NULL;
 

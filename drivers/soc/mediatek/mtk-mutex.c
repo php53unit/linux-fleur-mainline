@@ -295,8 +295,6 @@
 #define MT2701_MUTEX_MOD_DISP_RDMA0		10
 #define MT2701_MUTEX_MOD_DISP_RDMA1		12
 
-#define MT6785_MUTEX_MOD_DISP_POSTMASK0		21
-
 #define MT2712_MUTEX_SOF_SINGLE_MODE		0
 #define MT2712_MUTEX_SOF_DSI0			1
 #define MT2712_MUTEX_SOF_DSI1			2
@@ -397,36 +395,6 @@ static const u8 mt2712_mutex_mod[DDP_COMPONENT_ID_MAX] = {
 	[DDP_COMPONENT_UFOE] = MT2712_MUTEX_MOD_DISP_UFOE,
 	[DDP_COMPONENT_WDMA0] = MT2712_MUTEX_MOD_DISP_WDMA0,
 	[DDP_COMPONENT_WDMA1] = MT2712_MUTEX_MOD_DISP_WDMA1,
-};
-
-/* MT6781 assigns display modules to different bits than MT6785. */
-static const u8 mt6781_mutex_mod[DDP_COMPONENT_ID_MAX] = {
-	[DDP_COMPONENT_OVL0] = 0,
-	[DDP_COMPONENT_OVL_2L0] = 1,
-	[DDP_COMPONENT_RDMA0] = 2,
-	[DDP_COMPONENT_COLOR0] = 4,
-	[DDP_COMPONENT_CCORR] = 5,
-	[DDP_COMPONENT_AAL0] = 7,
-	[DDP_COMPONENT_GAMMA] = 8,
-	[DDP_COMPONENT_POSTMASK0] = 9,
-	[DDP_COMPONENT_DITHER0] = 10,
-	[DDP_COMPONENT_DSC0] = 13,
-	[DDP_COMPONENT_WDMA0] = 15,
-};
-
-static const u8 mt6785_mutex_mod[DDP_COMPONENT_ID_MAX] = {
-	[DDP_COMPONENT_AAL0] = MT8183_MUTEX_MOD_DISP_AAL0,
-	[DDP_COMPONENT_CCORR] = MT8183_MUTEX_MOD_DISP_CCORR0,
-	[DDP_COMPONENT_COLOR0] = MT8183_MUTEX_MOD_DISP_COLOR0,
-	[DDP_COMPONENT_DITHER0] = MT8183_MUTEX_MOD_DISP_DITHER0,
-	[DDP_COMPONENT_GAMMA] = MT8183_MUTEX_MOD_DISP_GAMMA0,
-	[DDP_COMPONENT_OVL0] = MT8183_MUTEX_MOD_DISP_OVL0,
-	[DDP_COMPONENT_OVL_2L0] = MT8183_MUTEX_MOD_DISP_OVL0_2L,
-	[DDP_COMPONENT_OVL_2L1] = MT8183_MUTEX_MOD_DISP_OVL1_2L,
-	[DDP_COMPONENT_POSTMASK0] = MT6785_MUTEX_MOD_DISP_POSTMASK0,
-	[DDP_COMPONENT_RDMA0] = MT8183_MUTEX_MOD_DISP_RDMA0,
-	[DDP_COMPONENT_RDMA1] = MT8183_MUTEX_MOD_DISP_RDMA1,
-	[DDP_COMPONENT_WDMA0] = MT8183_MUTEX_MOD_DISP_WDMA0,
 };
 
 static const u8 mt8167_mutex_mod[DDP_COMPONENT_ID_MAX] = {
@@ -778,21 +746,6 @@ static const struct mtk_mutex_data mt2712_mutex_driver_data = {
 	.mutex_sof_reg = MT2701_MUTEX0_SOF0,
 };
 
-static const struct mtk_mutex_data mt6781_mutex_driver_data = {
-	.mutex_mod = mt6781_mutex_mod,
-	.mutex_sof = mt8183_mutex_sof,
-	.mutex_mod_reg = MT8183_MUTEX0_MOD0,
-	.mutex_sof_reg = MT8183_MUTEX0_SOF0,
-};
-
-static const struct mtk_mutex_data mt6785_mutex_driver_data = {
-	.mutex_mod = mt6785_mutex_mod,
-	.mutex_sof = mt8183_mutex_sof,
-	.mutex_mod_reg = MT8183_MUTEX0_MOD0,
-	.mutex_sof_reg = MT8183_MUTEX0_SOF0,
-	.no_clk = true,
-};
-
 static const struct mtk_mutex_data mt6795_mutex_driver_data = {
 	.mutex_mod = mt8173_mutex_mod,
 	.mutex_sof = mt6795_mutex_sof,
@@ -1037,6 +990,7 @@ int mtk_mutex_enable_by_cmdq(struct mtk_mutex *mutex, void *pkt)
 	struct mtk_mutex_ctx *mtx = container_of(mutex, struct mtk_mutex_ctx,
 						 mutex[mutex->id]);
 	struct cmdq_pkt *cmdq_pkt = (struct cmdq_pkt *)pkt;
+	dma_addr_t en_addr = mtx->addr + DISP_REG_MUTEX_EN(mutex->id);
 
 	WARN_ON(&mtx->mutex[mutex->id] != mutex);
 
@@ -1045,8 +999,8 @@ int mtk_mutex_enable_by_cmdq(struct mtk_mutex *mutex, void *pkt)
 		return -ENODEV;
 	}
 
-	cmdq_pkt_write(cmdq_pkt, mtx->cmdq_reg.subsys,
-		       mtx->addr + DISP_REG_MUTEX_EN(mutex->id), 1);
+	mtx->cmdq_reg.pkt_write(cmdq_pkt, mtx->cmdq_reg.subsys, en_addr, en_addr, 1);
+
 	return 0;
 }
 EXPORT_SYMBOL_GPL(mtk_mutex_enable_by_cmdq);
@@ -1144,7 +1098,7 @@ static int mtk_mutex_probe(struct platform_device *pdev)
 	struct resource *regs;
 	int i, ret;
 
-	mtx = devm_kzalloc(dev, sizeof(*mtx), GFP_KERNEL);
+	mtx = devm_kzalloc_obj(dev, *mtx);
 	if (!mtx)
 		return -ENOMEM;
 
@@ -1179,8 +1133,6 @@ static int mtk_mutex_probe(struct platform_device *pdev)
 static const struct of_device_id mutex_driver_dt_match[] = {
 	{ .compatible = "mediatek,mt2701-disp-mutex", .data = &mt2701_mutex_driver_data },
 	{ .compatible = "mediatek,mt2712-disp-mutex", .data = &mt2712_mutex_driver_data },
-	{ .compatible = "mediatek,mt6781-disp-mutex", .data = &mt6781_mutex_driver_data },
-	{ .compatible = "mediatek,mt6785-disp-mutex", .data = &mt6785_mutex_driver_data },
 	{ .compatible = "mediatek,mt6795-disp-mutex", .data = &mt6795_mutex_driver_data },
 	{ .compatible = "mediatek,mt8167-disp-mutex", .data = &mt8167_mutex_driver_data },
 	{ .compatible = "mediatek,mt8173-disp-mutex", .data = &mt8173_mutex_driver_data },

@@ -452,7 +452,7 @@ static struct usb_request *ast_udc_ep_alloc_request(struct usb_ep *_ep,
 	struct ast_udc_ep *ep = to_ast_ep(_ep);
 	struct ast_udc_request *req;
 
-	req = kzalloc(sizeof(struct ast_udc_request), gfp_flags);
+	req = kzalloc_obj(struct ast_udc_request, gfp_flags);
 	if (!req) {
 		EP_DBG(ep, "request allocation failed\n");
 		return NULL;
@@ -1299,7 +1299,6 @@ static int ast_udc_start(struct usb_gadget *gadget,
 
 	UDC_DBG(udc, "\n");
 	udc->driver = driver;
-	udc->gadget.dev.of_node = udc->pdev->dev.of_node;
 
 	for (i = 0; i < AST_UDC_NUM_ENDPOINTS; i++) {
 		ep = &udc->ep[i];
@@ -1483,7 +1482,7 @@ static int ast_udc_probe(struct platform_device *pdev)
 	struct ast_udc_dev *udc;
 	int rc;
 
-	udc = devm_kzalloc(&pdev->dev, sizeof(struct ast_udc_dev), GFP_KERNEL);
+	udc = devm_kzalloc_obj(&pdev->dev, struct ast_udc_dev);
 	if (!udc)
 		return -ENOMEM;
 

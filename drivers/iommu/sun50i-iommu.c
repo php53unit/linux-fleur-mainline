@@ -686,7 +686,7 @@ sun50i_iommu_domain_alloc_paging(struct device *dev)
 {
 	struct sun50i_iommu_domain *sun50i_domain;
 
-	sun50i_domain = kzalloc(sizeof(*sun50i_domain), GFP_KERNEL);
+	sun50i_domain = kzalloc_obj(*sun50i_domain);
 	if (!sun50i_domain)
 		return NULL;
 
@@ -1001,7 +1001,7 @@ static int sun50i_iommu_probe(struct platform_device *pdev)
 	struct sun50i_iommu *iommu;
 	int ret, irq;
 
-	iommu = devm_kzalloc(&pdev->dev, sizeof(*iommu), GFP_KERNEL);
+	iommu = devm_kzalloc_obj(&pdev->dev, *iommu);
 	if (!iommu)
 		return -ENOMEM;
 	spin_lock_init(&iommu->iommu_lock);

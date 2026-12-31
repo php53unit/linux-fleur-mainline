@@ -157,13 +157,13 @@ int mlx5e_rqt_init_indir(struct mlx5e_rqt *rqt, struct mlx5_core_dev *mdev,
 	u32 *rss_rqns, *rss_vhca_ids = NULL;
 	int err;
 
-	rss_rqns = kvmalloc_array(indir->actual_table_size, sizeof(*rss_rqns), GFP_KERNEL);
+	rss_rqns = kvmalloc_objs(*rss_rqns, indir->actual_table_size);
 	if (!rss_rqns)
 		return -ENOMEM;
 
 	if (vhca_ids) {
-		rss_vhca_ids = kvmalloc_array(indir->actual_table_size, sizeof(*rss_vhca_ids),
-					      GFP_KERNEL);
+		rss_vhca_ids = kvmalloc_objs(*rss_vhca_ids,
+					     indir->actual_table_size);
 		if (!rss_vhca_ids) {
 			kvfree(rss_rqns);
 			return -ENOMEM;
@@ -183,8 +183,6 @@ out:
 	return err;
 }
 
-#define MLX5E_UNIFORM_SPREAD_RQT_FACTOR 2
-
 u32 mlx5e_rqt_size(struct mlx5_core_dev *mdev, unsigned int num_channels)
 {
 	u32 rqt_size = max_t(u32, MLX5E_INDIR_MIN_RQT_SIZE,
@@ -192,13 +190,6 @@ u32 mlx5e_rqt_size(struct mlx5_core_dev *mdev, unsigned int num_channels)
 	u32 max_cap_rqt_size = 1 << MLX5_CAP_GEN(mdev, log_max_rqt_size);
 
 	return min_t(u32, rqt_size, max_cap_rqt_size);
-}
-
-#define MLX5E_MAX_RQT_SIZE_ALLOWED_WITH_XOR8_HASH 256
-
-unsigned int mlx5e_rqt_max_num_channels_allowed_for_xor8(void)
-{
-	return MLX5E_MAX_RQT_SIZE_ALLOWED_WITH_XOR8_HASH / MLX5E_UNIFORM_SPREAD_RQT_FACTOR;
 }
 
 void mlx5e_rqt_destroy(struct mlx5e_rqt *rqt)
@@ -255,13 +246,13 @@ int mlx5e_rqt_redirect_indir(struct mlx5e_rqt *rqt, u32 *rqns, u32 *vhca_ids,
 	if (WARN_ON(rqt->size != indir->max_table_size))
 		return -EINVAL;
 
-	rss_rqns = kvmalloc_array(indir->actual_table_size, sizeof(*rss_rqns), GFP_KERNEL);
+	rss_rqns = kvmalloc_objs(*rss_rqns, indir->actual_table_size);
 	if (!rss_rqns)
 		return -ENOMEM;
 
 	if (vhca_ids) {
-		rss_vhca_ids = kvmalloc_array(indir->actual_table_size, sizeof(*rss_vhca_ids),
-					      GFP_KERNEL);
+		rss_vhca_ids = kvmalloc_objs(*rss_vhca_ids,
+					     indir->actual_table_size);
 		if (!rss_vhca_ids) {
 			kvfree(rss_rqns);
 			return -ENOMEM;

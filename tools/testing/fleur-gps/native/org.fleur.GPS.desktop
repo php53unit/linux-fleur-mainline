@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=GPS
-Type=Application
-Exec=/usr/bin/python3 -IB /usr/local/lib/fleur-gps/viewer.py gps
-Icon=location-services-active-symbolic
-Categories=Utility;
-Terminal=false
-StartupNotify=true

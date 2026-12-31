@@ -225,7 +225,7 @@ struct ocmem_buf *ocmem_allocate(struct ocmem *ocmem, enum ocmem_client client,
 	if (test_and_set_bit_lock(BIT(client), &ocmem->active_allocations))
 		return ERR_PTR(-EBUSY);
 
-	struct ocmem_buf *buf __free(kfree) = kzalloc(sizeof(*buf), GFP_KERNEL);
+	struct ocmem_buf *buf __free(kfree) = kzalloc_obj(*buf);
 	if (!buf) {
 		ret = -ENOMEM;
 		goto err_unlock;
@@ -300,7 +300,7 @@ static int ocmem_dev_probe(struct platform_device *pdev)
 	if (!qcom_scm_is_available())
 		return -EPROBE_DEFER;
 
-	ocmem = devm_kzalloc(dev, sizeof(*ocmem), GFP_KERNEL);
+	ocmem = devm_kzalloc_obj(dev, *ocmem);
 	if (!ocmem)
 		return -ENOMEM;
 
@@ -369,8 +369,8 @@ static int ocmem_dev_probe(struct platform_device *pdev)
 		 ocmem->num_ports, ocmem->config->num_regions,
 		 ocmem->num_macros, ocmem->interleaved ? "" : "not ");
 
-	ocmem->regions = devm_kcalloc(dev, ocmem->config->num_regions,
-				      sizeof(struct ocmem_region), GFP_KERNEL);
+	ocmem->regions = devm_kzalloc_objs(dev, struct ocmem_region,
+					   ocmem->config->num_regions);
 	if (!ocmem->regions) {
 		ret = -ENOMEM;
 		goto err_clk_disable;

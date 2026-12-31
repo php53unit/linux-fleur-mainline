@@ -1,7 +1,0 @@
-[Unit]
-Description=Диагностика запуска системных служб после перехода на UFS
-After=dbus.service
-
-[Service]
-Type=oneshot
-ExecStart=/bin/sh /run/fleur-ufs/boot-report.sh

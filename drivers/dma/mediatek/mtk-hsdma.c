@@ -334,7 +334,7 @@ static int mtk_hsdma_alloc_pchan(struct mtk_hsdma_device *hsdma,
 	ring->cur_tptr = 0;
 	ring->cur_rptr = MTK_DMA_SIZE - 1;
 
-	ring->cb = kcalloc(MTK_DMA_SIZE, sizeof(*ring->cb), GFP_NOWAIT);
+	ring->cb = kzalloc_objs(*ring->cb, MTK_DMA_SIZE, GFP_NOWAIT);
 	if (!ring->cb) {
 		err = -ENOMEM;
 		goto err_free_dma;
@@ -722,7 +722,7 @@ mtk_hsdma_prep_dma_memcpy(struct dma_chan *c, dma_addr_t dest,
 {
 	struct mtk_hsdma_vdesc *hvd;
 
-	hvd = kzalloc(sizeof(*hvd), GFP_NOWAIT);
+	hvd = kzalloc_obj(*hvd, GFP_NOWAIT);
 	if (!hvd)
 		return NULL;
 
@@ -906,7 +906,7 @@ static int mtk_hsdma_probe(struct platform_device *pdev)
 	struct dma_device *dd;
 	int i, err;
 
-	hsdma = devm_kzalloc(&pdev->dev, sizeof(*hsdma), GFP_KERNEL);
+	hsdma = devm_kzalloc_obj(&pdev->dev, *hsdma);
 	if (!hsdma)
 		return -ENOMEM;
 
@@ -962,13 +962,13 @@ static int mtk_hsdma_probe(struct platform_device *pdev)
 			 MTK_HSDMA_NR_VCHANS);
 	}
 
-	hsdma->pc = devm_kcalloc(&pdev->dev, MTK_HSDMA_NR_MAX_PCHANS,
-				 sizeof(*hsdma->pc), GFP_KERNEL);
+	hsdma->pc = devm_kzalloc_objs(&pdev->dev, *hsdma->pc,
+				      MTK_HSDMA_NR_MAX_PCHANS);
 	if (!hsdma->pc)
 		return -ENOMEM;
 
-	hsdma->vc = devm_kcalloc(&pdev->dev, hsdma->dma_requests,
-				 sizeof(*hsdma->vc), GFP_KERNEL);
+	hsdma->vc = devm_kzalloc_objs(&pdev->dev, *hsdma->vc,
+				      hsdma->dma_requests);
 	if (!hsdma->vc)
 		return -ENOMEM;
 

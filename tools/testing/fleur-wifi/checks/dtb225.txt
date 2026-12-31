@@ -1,8 +1,0 @@
-V225_DTB exit 1
-Error: arch/arm64/boot/dts/mediatek/mt6781.dtsi:1496.26-27 syntax error
-FATAL ERROR: Unable to parse input tree
-V225_UNRESOLVED MT6781_MMSYS_DISP_DSI0_RST MT6781_POWER_DOMAIN_MFG_CORE0 MT6781_POWER_DOMAIN_MFG_CORE1 MT6781_POWER_DOMAIN_MM
-V225_DIAGNOSTIC exit 1
-Error: arch/arm64/boot/dts/mediatek/mt6781-xiaomi-fleur.dts:94.2-13 Label or path mt6370_pmu not found
-Error: arch/arm64/boot/dts/mediatek/mt6781-xiaomi-fleur.dts:100.2-15 Label or path mt6370_typec not found
-FATAL ERROR: Syntax error parsing input tree

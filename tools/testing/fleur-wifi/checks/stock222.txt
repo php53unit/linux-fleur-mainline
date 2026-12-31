@@ -1,1 +1,0 @@
-V222_OID stop=0x67b70 callback=0x67b70 wait=0x67b70

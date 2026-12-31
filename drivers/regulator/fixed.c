@@ -20,7 +20,6 @@
 #include <linux/platform_device.h>
 #include <linux/pm_domain.h>
 #include <linux/pm_opp.h>
-#include <linux/reboot.h>
 #include <linux/regulator/driver.h>
 #include <linux/regulator/fixed.h>
 #include <linux/gpio/consumer.h>
@@ -30,9 +29,6 @@
 #include <linux/regulator/machine.h>
 #include <linux/clk.h>
 #include <linux/string.h>
-
-/* Default time in millisecond to wait for emergency shutdown */
-#define FV_DEF_EMERG_SHUTDWN_TMO	10
 
 struct fixed_voltage_data {
 	struct regulator_desc desc;
@@ -172,8 +168,7 @@ of_get_fixed_voltage_config(struct device *dev,
 	struct device_node *np = dev->of_node;
 	struct regulator_init_data *init_data;
 
-	config = devm_kzalloc(dev, sizeof(struct fixed_voltage_config),
-								 GFP_KERNEL);
+	config = devm_kzalloc_obj(dev, struct fixed_voltage_config);
 	if (!config)
 		return ERR_PTR(-ENOMEM);
 
@@ -233,8 +228,7 @@ static int reg_fixed_voltage_probe(struct platform_device *pdev)
 	if (!pdev->dev.of_node && strcmp(pdev->name, "reg-fixed-voltage"))
 		return -ENODEV;
 
-	drvdata = devm_kzalloc(&pdev->dev, sizeof(struct fixed_voltage_data),
-			       GFP_KERNEL);
+	drvdata = devm_kzalloc_obj(&pdev->dev, struct fixed_voltage_data);
 	if (!drvdata)
 		return -ENOMEM;
 

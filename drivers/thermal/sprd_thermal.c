@@ -201,7 +201,7 @@ static int sprd_thm_temp_to_rawdata(int temp, struct sprd_thermal_sensor *sen)
 	 */
 	val = (temp + sen->cal_offset) / sen->cal_slope;
 
-	return clamp(val, val, (u32)(SPRD_THM_RAW_DATA_HIGH - 1));
+	return min(val, SPRD_THM_RAW_DATA_HIGH - 1);
 }
 
 static int sprd_thm_read_temp(struct thermal_zone_device *tz, int *temp)
@@ -344,7 +344,7 @@ static int sprd_thm_probe(struct platform_device *pdev)
 		return -EINVAL;
 	}
 
-	thm = devm_kzalloc(&pdev->dev, sizeof(*thm), GFP_KERNEL);
+	thm = devm_kzalloc_obj(&pdev->dev, *thm);
 	if (!thm)
 		return -ENOMEM;
 
@@ -381,7 +381,7 @@ static int sprd_thm_probe(struct platform_device *pdev)
 		return ret;
 
 	for_each_child_of_node(np, sen_child) {
-		sen = devm_kzalloc(&pdev->dev, sizeof(*sen), GFP_KERNEL);
+		sen = devm_kzalloc_obj(&pdev->dev, *sen);
 		if (!sen) {
 			ret = -ENOMEM;
 			goto of_put;

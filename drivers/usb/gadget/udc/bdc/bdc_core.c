@@ -397,8 +397,7 @@ static int bdc_mem_alloc(struct bdc *bdc)
 		"ieps:%d eops:%d num_eps:%d\n",
 		num_ieps, num_oeps, bdc->num_eps);
 	/* allocate array of ep pointers */
-	bdc->bdc_ep_array = kcalloc(bdc->num_eps, sizeof(struct bdc_ep *),
-								GFP_KERNEL);
+	bdc->bdc_ep_array = kzalloc_objs(struct bdc_ep *, bdc->num_eps);
 	if (!bdc->bdc_ep_array)
 		goto fail;
 
@@ -492,7 +491,7 @@ static int bdc_probe(struct platform_device *pdev)
 
 	dev_dbg(dev, "%s()\n", __func__);
 
-	bdc = devm_kzalloc(dev, sizeof(*bdc), GFP_KERNEL);
+	bdc = devm_kzalloc_obj(dev, *bdc);
 	if (!bdc)
 		return -ENOMEM;
 
@@ -512,8 +511,7 @@ static int bdc_probe(struct platform_device *pdev)
 	bdc->num_phys = of_count_phandle_with_args(dev->of_node,
 						"phys", "#phy-cells");
 	if (bdc->num_phys > 0) {
-		bdc->phys = devm_kcalloc(dev, bdc->num_phys,
-					sizeof(struct phy *), GFP_KERNEL);
+		bdc->phys = devm_kzalloc_objs(dev, struct phy *, bdc->num_phys);
 		if (!bdc->phys)
 			return -ENOMEM;
 	} else {

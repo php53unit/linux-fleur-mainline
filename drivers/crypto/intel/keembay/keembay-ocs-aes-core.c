@@ -1585,7 +1585,7 @@ static int kmb_ocs_aes_probe(struct platform_device *pdev)
 	struct ocs_aes_dev *aes_dev;
 	int rc;
 
-	aes_dev = devm_kzalloc(dev, sizeof(*aes_dev), GFP_KERNEL);
+	aes_dev = devm_kzalloc_obj(dev, *aes_dev);
 	if (!aes_dev)
 		return -ENOMEM;
 
@@ -1613,10 +1613,8 @@ static int kmb_ocs_aes_probe(struct platform_device *pdev)
 
 	rc = devm_request_threaded_irq(dev, aes_dev->irq, ocs_aes_irq_handler,
 				       NULL, 0, "keembay-ocs-aes", aes_dev);
-	if (rc < 0) {
-		dev_err(dev, "Could not request IRQ\n");
+	if (rc < 0)
 		return rc;
-	}
 
 	INIT_LIST_HEAD(&aes_dev->list);
 	spin_lock(&ocs_aes.lock);

@@ -12,9 +12,9 @@
 
 #include "abi/guc_actions_abi.h"
 #include "xe_bo.h"
-#include "xe_device.h"
-#include "xe_gt.h"
+#include "xe_device_types.h"
 #include "xe_gt_printk.h"
+#include "xe_gt_types.h"
 #include "xe_guc.h"
 #include "xe_map.h"
 
@@ -84,7 +84,7 @@ int xe_guc_hwconfig_init(struct xe_guc *guc)
 	/*
 	 * All hwconfig the same across GTs so only GT0 needs to be configured
 	 */
-	if (gt->info.id != XE_GT0)
+	if (gt != xe_root_mmio_gt(xe))
 		return 0;
 
 	/* ADL_P, DG2+ supports hwconfig table */

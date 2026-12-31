@@ -5,7 +5,6 @@
  * Copyright (c) 2014 - 2018 Google, Inc
  */
 
-#include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/platform_data/cros_ec_commands.h>
 #include <linux/platform_data/cros_ec_proto.h>
@@ -94,7 +93,7 @@ static int cros_usbpd_charger_ec_command(struct charger_data *charger,
 	struct cros_ec_command *msg;
 	int ret;
 
-	msg = kzalloc(struct_size(msg, data, max(outsize, insize)), GFP_KERNEL);
+	msg = kzalloc_flex(*msg, data, max(outsize, insize));
 	if (!msg)
 		return -ENOMEM;
 
@@ -547,8 +546,7 @@ static int cros_usbpd_charger_probe(struct platform_device *pd)
 	int ret = -EINVAL;
 	int i;
 
-	charger = devm_kzalloc(dev, sizeof(struct charger_data),
-			       GFP_KERNEL);
+	charger = devm_kzalloc_obj(dev, struct charger_data);
 	if (!charger)
 		return -ENOMEM;
 
@@ -614,7 +612,7 @@ static int cros_usbpd_charger_probe(struct platform_device *pd)
 	for (i = 0; i < charger->num_charger_ports; i++) {
 		struct power_supply_config psy_cfg = {};
 
-		port = devm_kzalloc(dev, sizeof(struct port_data), GFP_KERNEL);
+		port = devm_kzalloc_obj(dev, struct port_data);
 		if (!port) {
 			ret = -ENOMEM;
 			goto fail;
@@ -720,8 +718,8 @@ static SIMPLE_DEV_PM_OPS(cros_usbpd_charger_pm_ops, NULL,
 			 cros_usbpd_charger_resume);
 
 static const struct platform_device_id cros_usbpd_charger_id[] = {
-	{ DRV_NAME, 0 },
-	{}
+	{ .name = DRV_NAME },
+	{ }
 };
 MODULE_DEVICE_TABLE(platform, cros_usbpd_charger_id);
 

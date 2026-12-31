@@ -464,15 +464,15 @@ static int vsc_tp_probe(struct spi_device *spi)
 	struct acpi_device *adev;
 	int ret;
 
-	tp = devm_kzalloc(dev, sizeof(*tp), GFP_KERNEL);
+	tp = devm_kzalloc_obj(dev, *tp);
 	if (!tp)
 		return -ENOMEM;
 
-	tp->tx_buf = devm_kzalloc(dev, sizeof(*tp->tx_buf), GFP_KERNEL);
+	tp->tx_buf = devm_kzalloc_obj(dev, *tp->tx_buf);
 	if (!tp->tx_buf)
 		return -ENOMEM;
 
-	tp->rx_buf = devm_kzalloc(dev, sizeof(*tp->rx_buf), GFP_KERNEL);
+	tp->rx_buf = devm_kzalloc_obj(dev, *tp->rx_buf);
 	if (!tp->rx_buf)
 		return -ENOMEM;
 
@@ -553,11 +553,11 @@ static void vsc_tp_remove(struct spi_device *spi)
 }
 
 static const struct acpi_device_id vsc_tp_acpi_ids[] = {
-	{ "INTC1009" }, /* Raptor Lake */
-	{ "INTC1058" }, /* Tiger Lake */
-	{ "INTC1094" }, /* Alder Lake */
-	{ "INTC10D0" }, /* Meteor Lake */
-	{}
+	{ .id = "INTC1009" }, /* Raptor Lake */
+	{ .id = "INTC1058" }, /* Tiger Lake */
+	{ .id = "INTC1094" }, /* Alder Lake */
+	{ .id = "INTC10D0" }, /* Meteor Lake */
+	{ }
 };
 MODULE_DEVICE_TABLE(acpi, vsc_tp_acpi_ids);
 

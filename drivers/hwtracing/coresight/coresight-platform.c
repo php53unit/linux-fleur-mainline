@@ -51,8 +51,7 @@ coresight_add_out_conn(struct device *dev,
 	if (!pdata->out_conns)
 		return ERR_PTR(-ENOMEM);
 
-	conn = devm_kmalloc(dev, sizeof(struct coresight_connection),
-			    GFP_KERNEL);
+	conn = devm_kmalloc_obj(dev, struct coresight_connection);
 	if (!conn)
 		return ERR_PTR(-ENOMEM);
 
@@ -219,6 +218,8 @@ static int of_coresight_parse_endpoint(struct device *dev,
 			break;
 		rparent = of_coresight_get_port_parent(rep);
 		if (!rparent)
+			break;
+		if (!of_device_is_available(rparent))
 			break;
 		if (of_graph_parse_endpoint(rep, &rendpoint))
 			break;
@@ -833,7 +834,7 @@ coresight_get_platform_data(struct device *dev)
 	if (IS_ERR_OR_NULL(fwnode))
 		goto error;
 
-	pdata = devm_kzalloc(dev, sizeof(*pdata), GFP_KERNEL);
+	pdata = devm_kzalloc_obj(dev, *pdata);
 	if (!pdata) {
 		ret = -ENOMEM;
 		goto error;
@@ -849,7 +850,7 @@ coresight_get_platform_data(struct device *dev)
 error:
 	if (!IS_ERR_OR_NULL(pdata))
 		/* Cleanup the connection information */
-		coresight_release_platform_data(NULL, dev, pdata);
+		coresight_release_platform_data(dev, pdata);
 	return ERR_PTR(ret);
 }
 EXPORT_SYMBOL_GPL(coresight_get_platform_data);

@@ -106,6 +106,16 @@ xpass $BOOTCONF -a $TEMPCONF $INITRD
 printf "badnode\n" >> $TEMPCONF
 xfail $BOOTCONF -a $TEMPCONF $INITRD
 
+echo "Max key depth check"
+
+printf 'a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p = "value"\n' > $TEMPCONF
+xpass $BOOTCONF -a $TEMPCONF $INITRD
+$BOOTCONF -l $INITRD > $OUTFILE
+xpass cmp $TEMPCONF $OUTFILE
+
+printf 'a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q = "value"\n' > $TEMPCONF
+xfail $BOOTCONF -a $TEMPCONF $INITRD
+
 echo "Max filesize check"
 
 # Max size is 32767 (including terminal byte)
@@ -232,6 +242,15 @@ $BOOTCONF -l $TEMPCONF > $OUTFILE
 printf 'foo = "val "\n' > $TEMPCONF
 xpass cmp $TEMPCONF $OUTFILE
 
+echo "Showing correct line:column of no closing brace"
+cat > $TEMPCONF << EOF
+foo {
+bar {
+}
+EOF
+$BOOTCONF -a $TEMPCONF $INITRD 2> $OUTFILE
+xpass grep -q "1:1" $OUTFILE
+
 echo "Intermediate null character test"
 printf "key = value\n\0extra = data\n" > $TEMPCONF
 xfail $BOOTCONF -a $TEMPCONF $INITRD
@@ -292,13 +311,10 @@ done
 echo "=== expected success cases ==="
 for i in samples/good-* ; do
   xpass $BOOTCONF -a $i $INITRD
+  x="samples/exp-"`basename $i`
+  $BOOTCONF $i > $TEMPCONF
+  xpass diff $x $TEMPCONF
 done
-
-
-echo "Compact output keeps siblings under their parent"
-xpass $BOOTCONF -a samples/good-mixed-kv1.bconf $INITRD
-$BOOTCONF $INITRD > $OUTFILE
-xpass cmp samples/exp-good-mixed-kv1.bconf $OUTFILE
 
 
 echo

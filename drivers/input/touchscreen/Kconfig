@@ -610,6 +610,18 @@ config TOUCHSCREEN_WACOM_I2C
 	  To compile this driver as a module, choose M here: the module
 	  will be called wacom_i2c.
 
+config TOUCHSCREEN_WACOM_W9000
+	tristate "Wacom W9000-series penabled touchscreen (I2C)"
+	depends on I2C
+	help
+	  Say Y here if you have a Wacom W9000-series penabled I2C touchscreen.
+	  This driver supports models W9002 and W9007A.
+
+	  If unsure, say N.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called wacom_w9000.
+
 config TOUCHSCREEN_LPC32XX
 	tristate "LPC32XX touchscreen controller"
 	depends on ARCH_LPC32XX
@@ -679,38 +691,15 @@ config TOUCHSCREEN_MTOUCH
 	  To compile this driver as a module, choose M here: the
 	  module will be called mtouch.
 
-
-config TOUCHSCREEN_NOVATEK_NVT_TS_CORE
-	tristate
-	depends on DRM || !DRM
-
-config TOUCHSCREEN_NOVATEK_NVT_TS_I2C
-	tristate "Novatek I2C touchscreen support"
+config TOUCHSCREEN_NOVATEK_NVT_TS
+	tristate "Novatek NT11205 touchscreen support"
 	depends on I2C
-	select REGMAP_I2C
-	select TOUCHSCREEN_NOVATEK_NVT_TS_CORE
 	help
-	  Say Y here if you have a Novatek touchscreen connected to
-	  your system via I2C.
-
+	  Say Y here if you have a Novatek NT11205 touchscreen.
 	  If unsure, say N.
 
 	  To compile this driver as a module, choose M here: the
-	  module will be called novatek-nvt-ts-i2c.
-
-config TOUCHSCREEN_NOVATEK_NVT_TS_SPI
-	tristate "Novatek SPI touchscreen support"
-	depends on SPI_MASTER
-	select REGMAP
-	select TOUCHSCREEN_NOVATEK_NVT_TS_CORE
-	help
-	  Say Y here if you have a Novatek touchscreen connected to
-	  your system via SPI.
-
-	  If unsure, say N.
-
-	  To compile this driver as a module, choose M here: the
-	  module will be called novatek-nvt-ts-spi.
+	  module will be called novatek-nvt-ts.
 
 config TOUCHSCREEN_IMAGIS
 	tristate "Imagis touchscreen support"
@@ -745,18 +734,6 @@ config TOUCHSCREEN_INEXIO
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called inexio.
-
-config TOUCHSCREEN_MK712
-	tristate "ICS MicroClock MK712 touchscreen"
-	depends on ISA
-	help
-	  Say Y here if you have the ICS MicroClock MK712 touchscreen
-	  controller chip in your system.
-
-	  If unsure, say N.
-
-	  To compile this driver as a module, choose M here: the
-	  module will be called mk712.
 
 config TOUCHSCREEN_HP600
 	tristate "HP Jornada 6xx touchscreen"
@@ -813,13 +790,6 @@ config TOUCHSCREEN_PENMOUNT
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called penmount.
-
-config TOUCHSCREEN_FLEUR_FT3418
-	tristate "FocalTech FT3418 touchscreen on Fleur"
-	depends on I2C && GPIOLIB
-	help
-	  Minimal touch support for the FT3418 on Xiaomi Miel.
-	  Firmware updates and gesture mode are not supported.
 
 config TOUCHSCREEN_EDT_FT5X06
 	tristate "EDT FocalTech FT5x06 I2C Touchscreen support"
@@ -1219,16 +1189,6 @@ config TOUCHSCREEN_TSC2007_IIO
 	  provides values for the AUX input (used for e.g. battery
 	  or ambient light monitoring), temperature and raw input
 	  values.
-
-config TOUCHSCREEN_PCAP
-	tristate "Motorola PCAP touchscreen"
-	depends on EZX_PCAP
-	help
-	  Say Y here if you have a Motorola EZX telephone and
-	  want to enable support for the built-in touchscreen.
-
-	  To compile this driver as a module, choose M here: the
-	  module will be called pcap_ts.
 
 config TOUCHSCREEN_RM_TS
 	tristate "Raydium I2C Touchscreen"

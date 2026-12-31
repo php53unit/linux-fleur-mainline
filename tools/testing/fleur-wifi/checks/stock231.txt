@@ -1,1 +1,0 @@
-V231_DT compatible=mediatek,wifi property=flavor_bin data=8 adapter=0x11cb40

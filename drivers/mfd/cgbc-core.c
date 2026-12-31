@@ -237,6 +237,7 @@ static struct mfd_cell cgbc_devs[] = {
 	{ .name = "cgbc-i2c", .id = 1 },
 	{ .name = "cgbc-i2c", .id = 2 },
 	{ .name = "cgbc-hwmon"	},
+	{ .name = "cgbc-backlight" },
 };
 
 static int cgbc_map(struct cgbc_device_data *cgbc)
@@ -342,7 +343,7 @@ static int cgbc_probe(struct platform_device *pdev)
 	struct cgbc_device_data *cgbc;
 	int ret;
 
-	cgbc = devm_kzalloc(dev, sizeof(*cgbc), GFP_KERNEL);
+	cgbc = devm_kzalloc_obj(dev, *cgbc);
 	if (!cgbc)
 		return -ENOMEM;
 

@@ -1,9 +1,0 @@
-# При отказе поставщика не подставляем состояние выключенного домена.
-state=passive=unavailable
-path=/sys/module/passive381/parameters/state
-if test -r "$path" && value=$(cat "$path") &&
-   test "${#value}" -le 111 && test "$(printf '%s\n' "$value" | wc -l)" = 1 &&
-   printf '%s\n' "$value" | grep -Eq '^passive=(changed|unavailable|ok spm=[01]{2}:[01][0-9a-f] bus=[0145][0246]000:[0145][0246]000 ccif_gated=[01] mcu_reset=[01] vcn18=[01]{3})$'; then
-    state=$value
-fi
-body="$body $state"
