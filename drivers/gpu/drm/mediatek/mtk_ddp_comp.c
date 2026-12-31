@@ -45,6 +45,9 @@
 #define DSC_DUAL_INOUT				BIT(2)
 #define DSC_BYPASS				BIT(4)
 #define DSC_UFOE_SEL				BIT(16)
+#define DISP_REG_DSC_SHADOW			0x0200
+#define DSC_BYPASS_SHADOW			BIT(1)
+#define DSC_VERSION_1_1				BIT(5)
 
 #define DISP_REG_OD_EN				0x0000
 #define DISP_REG_OD_CFG				0x0020
@@ -204,9 +207,15 @@ static void mtk_dsc_config(struct device *dev, unsigned int w,
 		};
 		unsigned int i;
 
-		/* Сбрасываем DSC до настройки, чтобы очистить состояние FIFO,
-		 * которое могло остаться после перезагрузки.
+		/*
+		 * После загрузчика DSC ещё работает.
+		 * В теневом режиме остановка ждёт кадра.
+		 * Перед сбросом остановим блок напрямую.
 		 */
+		writel(DSC_VERSION_1_1 | DSC_BYPASS_SHADOW,
+		       priv->regs + DISP_REG_DSC_SHADOW);
+		writel(0, priv->regs + DISP_REG_DSC_CON);
+		readl(priv->regs + DISP_REG_DSC_CON);
 		writel(BIT(8), priv->regs + DISP_REG_DSC_CON);
 		readl(priv->regs + DISP_REG_DSC_CON);
 		writel(0, priv->regs + DISP_REG_DSC_CON);
@@ -226,10 +235,6 @@ static void mtk_dsc_config(struct device *dev, unsigned int w,
 		writel_relaxed(0x22, priv->regs + 0x34);
 		writel_relaxed(0, priv->regs + 0x38);
 		writel_relaxed(BIT(9), priv->regs + 0x60);
-		/* Выбираем DSC 1.1 и фиксируем настройки, не наследуя режим
-		 * теневых регистров от загрузчика.
-		 */
-		writel(0x20 | BIT(0) | BIT(1), priv->regs + 0x200);
 		for (i = 0; i < ARRAY_SIZE(pps); i++)
 			writel_relaxed(pps[i], priv->regs + 0x80 + 4 * i);
 		return;
