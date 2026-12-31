@@ -1,0 +1,19 @@
+[Unit]
+Description=Контроллер microSD для Debian на внутреннем диске Miel
+After=systemd-udevd.service fleur-cellular-start.service
+# Модуль из boot_a предназначен для этой сборки со штатным питанием платы.
+ConditionKernelCommandLine=androidboot.slot_suffix=_a
+ConditionKernelVersion=6.18.71-fleur
+ConditionPathExists=/sys/bus/platform/drivers/ufshcd-mtk/11270000.ufshci
+ConditionPathExists=/sys/module/miel_pwrap
+ConditionPathExists=!/sys/module/miel_sd
+ConditionPathExists=/etc/udev/rules.d/99-miel-sd.rules
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/insmod /usr/local/lib/miel-sd/miel-sd.ko
+RemainAfterExit=yes
+TimeoutStartSec=15s
+
+[Install]
+WantedBy=multi-user.target

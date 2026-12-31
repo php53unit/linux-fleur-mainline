@@ -13,6 +13,7 @@
 #include <linux/module.h>
 #include <linux/version.h>
 #include <linux/pstore.h>
+#include <linux/miel-pm-test.h>
 #include <linux/io.h>
 #include <linux/ioport.h>
 #include <linux/platform_device.h>
@@ -452,6 +453,45 @@ static struct ramoops_context oops_cxt = {
 	},
 };
 
+#ifdef MIEL_PM_MARKERS
+static DEFINE_RAW_SPINLOCK(miel_marker_lock);
+static struct persistent_ram_zone *miel_marker_zone;
+
+/* Только метки pm_test без общего журнала. */
+void ramoops_miel_mark(const char *step, int cpu, int rc)
+{
+	unsigned long flags;
+	char buf[64];
+	int len;
+
+	len = scnprintf(buf, sizeof(buf), "PM25 %s %d %d\n", step, cpu, rc);
+	raw_spin_lock_irqsave(&miel_marker_lock, flags);
+	if (miel_marker_zone) {
+		persistent_ram_write(miel_marker_zone, buf, len);
+		/* Метка перед следующим вызовом PSCI. */
+		wmb();
+	}
+	raw_spin_unlock_irqrestore(&miel_marker_lock, flags);
+}
+
+static void miel_bind_markers(struct ramoops_context *cxt)
+{
+	unsigned long flags;
+
+	/* Только штатный резерв LK или модель QEMU. */
+	if (!cxt->cprz || cxt->console_size != 0x40000 || cxt->size != 0xe0000)
+		return;
+	if (!(of_machine_is_compatible("xiaomi,miel") && cxt->phys_addr == 0x4d010000) &&
+	    !(of_machine_is_compatible("linux,dummy-virt") && cxt->phys_addr == 0x7ff00000))
+		return;
+
+	raw_spin_lock_irqsave(&miel_marker_lock, flags);
+	miel_marker_zone = cxt->cprz;
+	raw_spin_unlock_irqrestore(&miel_marker_lock, flags);
+	pr_info("Miel: pm_test markers ready\n");
+}
+#endif
+
 static void ramoops_free_przs(struct ramoops_context *cxt)
 {
 	int i;
@@ -459,6 +499,11 @@ static void ramoops_free_przs(struct ramoops_context *cxt)
 	/* Free pmsg PRZ */
 	persistent_ram_free(&cxt->mprz);
 
+#ifdef MIEL_PM_MARKERS
+	raw_spin_lock_irq(&miel_marker_lock);
+	miel_marker_zone = NULL;
+	raw_spin_unlock_irq(&miel_marker_lock);
+#endif
 	/* Free console PRZ */
 	persistent_ram_free(&cxt->cprz);
 
@@ -867,6 +912,9 @@ static int ramoops_probe(struct platform_device *pdev)
 	mem_type = pdata->mem_type;
 	ramoops_ecc = pdata->ecc_info.ecc_size;
 
+#ifdef MIEL_PM_MARKERS
+	miel_bind_markers(cxt);
+#endif
 	pr_info("using 0x%lx@0x%llx, ecc: %d\n",
 		cxt->size, (unsigned long long)cxt->phys_addr,
 		cxt->ecc_info.ecc_size);

@@ -1,0 +1,28 @@
+--- a/pwrap/miel-pwrap.c
++++ b/pwrap/miel-pwrap.c
+@@ -27,6 +27,7 @@
+ #include "pulse393.h"
+ #include "rails401.h"
+ #include "power-key.h"
++#include "miel-rtc.h"
+ EXPORT_SYMBOL_GPL(miel_pwrap_view_begin);
+ 
+ /* Чтение параметра уже сериализовано ядром. Той же блокировкой
+@@ -54,6 +55,7 @@
+ 
+ static void miel_release(void)
+ {
++	miel_rtc_stop();
+ 	power_stop();
+ 	kernel_param_lock(THIS_MODULE);
+ 	xo_live = false;
+@@ -96,6 +98,9 @@
+ 	ret = power_start();
+ 	if (ret)
+ 		pr_warn("miel-pwrap: power key unavailable: %d\n", ret);
++	ret = miel_rtc_start();
++	if (ret)
++		pr_warn("miel-pwrap: RTC unavailable: %d\n", ret);
+ 	return 0;
+ }
+ 

@@ -2,6 +2,7 @@
 
 #include <linux/fb.h>
 #include <linux/linux_logo.h>
+#include <linux/of.h>
 
 #include "fb_internal.h"
 
@@ -245,11 +246,23 @@ static void fb_do_show_logo(struct fb_info *info, struct fb_image *image,
 		return;
 
 	if (rotate == FB_ROTATE_UR) {
+		unsigned int step = image->width + 8;
+		unsigned int right = 0;
+
+		/* На Miel по центру вырез камеры. */
+		if (!fb_center_logo && !image->dy && num > 1 &&
+		    of_machine_is_compatible("xiaomi,miel")) {
+			num = min(num, 1 + (info->var.xres - image->width) / step);
+			right = num / 2;
+		}
+
 		for (x = 0;
 		     x < num && image->dx + image->width <= info->var.xres;
 		     x++) {
+			if (x == num - right)
+				image->dx = info->var.xres - (right * step - 8);
 			info->fbops->fb_imageblit(info, image);
-			image->dx += image->width + 8;
+			image->dx += step;
 		}
 	} else if (rotate == FB_ROTATE_UD) {
 		u32 dx = image->dx;

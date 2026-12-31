@@ -1,0 +1,62 @@
+"""Встраиваем conn405 в образ v404; firmware-файлы сохраняются из v404."""
+import gzip
+from hashlib import sha256
+from pathlib import Path
+import subprocess
+import sys
+
+from boot352 import align, entries, pack, record, unpack
+from lk355 import layout, require
+from ready352 import PINS
+
+source = Path(sys.argv[1]).read_bytes()
+require(sha256(source).hexdigest() == PINS[404], "v404")
+kernel, ram, dt = unpack(source)
+files, trailer = entries(gzip.decompress(ram))
+for key in ("init", "report345", "miel-usb-clocks.ko", "conn404.ko",
+            "miel-pwrap.ko", "vcn390.ko", "prov391.ko",
+            "miel-consys-preflight.ko", "miel-spm-diag.ko",
+            "miel-wifi-resources.ko", "miel-sspm-link.ko",
+            "miel-sspm-ctrl.ko", "lib/firmware/regulatory.db",
+            "lib/firmware/soc2_2_ram_mcu_2_1_hdr.bin",
+            "lib/firmware/soc2_2_ram_wifi_2_1_hdr.bin",
+            "lib/firmware/WIFI_RAM_CODE_soc2_2_2_1.bin"):
+    require(key in files, key)
+if "conn405.ko" in files:
+    raise ValueError("conn405.ko")
+
+module = Path(sys.argv[2]).read_bytes()
+require(module[:4] == b"\x7fELF", "conn405")
+meta = files["conn404.ko"][0].copy()
+meta[0] = max(m[0] for m, _ in files.values()) + 1
+meta[6], meta[11] = len(module), len("conn405.ko") + 1
+files["conn405.ko"] = meta, module
+files.pop("conn404.ko")
+init = files["init"][1]
+old = b'    insmod /conn404.ko || echo "MIEL404 CONN UNAVAILABLE" >/dev/console\n'
+new = b'    insmod /conn405.ko || echo "MIEL405 CONN UNAVAILABLE" >/dev/console\n'
+require(init.count(old) == 1, "init")
+init = init.replace(old, new)
+meta = files["init"][0].copy()
+meta[6] = len(init)
+files["init"] = meta, init
+report = files["report345"][1]
+old_fields = Path(__file__).with_name("fields404").read_bytes()
+new_fields = Path(__file__).with_name("fields405").read_bytes()
+require(report.count(old_fields) == 1 and report.count(b"MIEL404 ") == 1, "report")
+report = report.replace(old_fields, new_fields).replace(b"MIEL404 ", b"MIEL405 ")
+meta = files["report345"][0].copy()
+meta[6] = len(report)
+files["report345"] = meta, report
+for name in ("init", "report345"):
+    subprocess.run(["dash", "-n"], input=files[name][1], check=True)
+raw = b"".join(record(k, *v) for k, v in files.items()) + record("TRAILER!!!", trailer, b"")
+ram = gzip.compress(raw.ljust(align(len(raw), 512), b"\0"), mtime=0, compresslevel=9)
+blob = pack(source, kernel, ram, dt)
+layout(blob)
+require(unpack(blob) == [kernel, ram, dt], "components")
+require(entries(gzip.decompress(ram)) == (files, trailer), "archive")
+name = "boot-b-v405-wifi.img"
+Path(name).write_bytes(blob)
+Path("SHA256SUMS").write_text(f"{sha256(blob).hexdigest()}  {name}\n", encoding="ascii")
+print("V405_IMAGE_OK", len(blob), sha256(blob).hexdigest())

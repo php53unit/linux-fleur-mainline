@@ -1,0 +1,9 @@
+# При изменении слов или отказе поставщика не подставляем прежние значения.
+state=passive=unavailable
+path=/sys/module/passive383/parameters/state
+if test -r "$path" && value=$(cat "$path") &&
+   test "${#value}" -le 128 && test "$(printf '%s\n' "$value" | wc -l)" = 1 &&
+   printf '%s\n' "$value" | grep -Eq '^passive=(changed|unavailable|ok raw=([0-9a-f]{8}:){7}[0-9a-f]{8} mcu_reset=[01] vcn18=[01]{3})$'; then
+    state=$value
+fi
+body="$body $state"

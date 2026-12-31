@@ -1,0 +1,7 @@
+# Только результат синхронного probe. В USB не передаём имена сетей и адреса.
+probe409=absent:0:00000000
+if value=$(cat /sys/module/wlan_drv_gen4m/parameters/probe409 2>/dev/null) &&
+   printf '%s\n' "$value" | grep -Eq '^[a-z]{2,12}:-?[0-9]{1,10}:[0-9a-f]{8}$'; then
+    probe409=$value
+fi
+body="$body probe409=$probe409"

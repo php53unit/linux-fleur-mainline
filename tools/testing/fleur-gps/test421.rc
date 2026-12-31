@@ -1,0 +1,25 @@
+# Диагностика включается вручную только после проверки MT6631.
+on post-fs-data
+    mkdir /data/vendor/gps 0770 gps gps
+    setprop persist.vendor.connsys.chipid 0x6781
+    setprop vendor.connsys.adie.chipid 0x6631
+    setprop vendor.connsys.driver.ready yes
+
+service mnld /vendor/bin/mnld
+    setenv LD_PRELOAD /vendor/lib64/fleur-gnss/libfleur-gnss-cxx.so
+    class main
+    user gps
+    group gps system wakelock
+    socket mnld stream 660 gps system
+    disabled
+    oneshot
+
+service fleur-gps421 /vendor/bin/fleur-gps421
+    setenv LD_LIBRARY_PATH /vendor/lib64/hw
+    setenv LD_PRELOAD /vendor/lib64/fleur-gnss/libfleur-gnss-cxx.so
+    class main
+    user gps
+    group gps system wakelock
+    disabled
+    timeout_period 85
+    oneshot

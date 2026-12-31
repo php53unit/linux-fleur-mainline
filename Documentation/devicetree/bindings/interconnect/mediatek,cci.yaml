@@ -22,6 +22,9 @@ properties:
           - mediatek,mt8183-cci
           - mediatek,mt8186-cci
       - items:
+          - const: mediatek,mt6785-cci
+          - const: mediatek,mt8186-cci
+      - items:
           - enum:
               - mediatek,mt7988-cci
           - const: mediatek,mt8183-cci

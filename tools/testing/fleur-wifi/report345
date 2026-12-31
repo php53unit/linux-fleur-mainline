@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+umask 077
+awk '{for(i=1;i<=NF;i++) if ($i ~ /^androidboot[.]slot_suffix=/) {n++;slot=$i}}
+     END {exit !(n==1 && slot=="androidboot.slot_suffix=_b")}' /proc/cmdline || exit 1
+# Через открытый порт передаём только фиксированные поля, без фрагментов dmesg.
+dir=/run/miel-v344
+rc=missing
+if test -f "$dir/result"; then
+    value=$(cat "$dir/result")
+    case "$value" in
+        "MIEL344 errno="*) rc=${value##*=} ;;
+        *) exit 1 ;;
+    esac
+    case "$rc" in 1|13|16|19|61|116) ;; *) exit 1 ;; esac
+    test "$value" = "MIEL344 errno=$rc"
+fi
+wmt=0
+test ! -d /sys/module/miel_wmt_memory || wmt=1
+log=0
+test ! -s "$dir/report" || log=1
+body="MIEL345 slot=B errno=$rc wmt=$wmt log=$log"
+sum=$(printf '%s' "$body" | busybox sha256sum)
+printf '%s sha256=%s\n' "$body" "${sum%% *}" >/run/.frame345
+mv /run/.frame345 /run/frame345

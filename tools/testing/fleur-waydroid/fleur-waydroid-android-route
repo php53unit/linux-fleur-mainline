@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+lxc=/var/lib/waydroid/lxc
+while :; do
+    lxc-wait -P "$lxc" -n waydroid -s RUNNING
+    lxc-attach -P "$lxc" -n waydroid -- /system/bin/sh -c '
+        export PATH=/system/bin:/system/xbin
+        n=0
+        until ip -4 addr show dev eth0 2>/dev/null | grep -q "inet 192.168.240."; do
+            n=$((n+1))
+            [ "$n" -lt 60 ] || exit 1
+            sleep 1
+        done
+        # Если netd настроил маршрут сам, его правила не меняем.
+        if ip -4 route get 1.1.1.1 >/dev/null 2>&1; then
+            exit 0
+        fi
+        if ip -4 rule show | grep -q "^31999:"; then
+            echo "Приоритет 31999 занят" >&2
+            exit 1
+        fi
+        ip -4 route replace default via 192.168.240.1 dev eth0 onlink
+        ip -4 rule add priority 31999 iif lo lookup main
+        ip -4 route get 1.1.1.1 >/dev/null
+        echo "Восстановлен маршрут IPv4 Android" >&2
+    '
+    lxc-wait -P "$lxc" -n waydroid -s STOPPED
+done

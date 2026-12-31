@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SIM-карты
+Comment=Выбор активной SIM-карты
+Exec=/run/fleur-sim/fleur_sim_window.py
+TryExec=/run/fleur-sim/fleur_sim_window.py
+Icon=auth-sim-symbolic
+Categories=Settings;
+StartupNotify=true
+Terminal=false

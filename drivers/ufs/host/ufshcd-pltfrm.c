@@ -177,6 +177,17 @@ static int ufshcd_parse_regulator_info(struct ufs_hba *hba)
 	struct device *dev = hba->dev;
 	struct ufs_vreg_info *info = &hba->vreg_info;
 
+	/* Сервисный режим Miel оставляет питание у LK, не подменяя PMIC. */
+	if (of_machine_is_compatible("xiaomi,miel") &&
+	    of_device_is_compatible(dev->of_node, "mediatek,mt6781-ufshci") &&
+	    !of_property_present(dev->of_node, "vdd-hba-supply") &&
+	    !of_property_present(dev->of_node, "vcc-supply") &&
+	    !of_property_present(dev->of_node, "vccq-supply") &&
+	    !of_property_present(dev->of_node, "vccq2-supply")) {
+		dev_info(dev, "UFS supplies left as enabled by LK, no regulator control\n");
+		return 0;
+	}
+
 	err = ufshcd_populate_vreg(dev, "vdd-hba", &info->vdd_hba, true);
 	if (err)
 		goto out;

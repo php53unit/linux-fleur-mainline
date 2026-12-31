@@ -1,0 +1,26 @@
+fleur V14.0.6.0.TKERUXM boot.img SHA256 2efabaa3246b9017c05a7f3b60f4c9bc24a9f92666a2744fa8101606cc0a2c6d
+Image SHA256 711452cea7fb300593a6173ceff30970377607e14fef8dad7985bdc25a098082
+Linux 4.14.186-perf-ga09573ec68af
+CONFIG_MACH_MT6781=y
+CONFIG_MTK_PLATFORM="mt6785"
+CONFIG_MTK_COMBO_CHIP_CONSYS_6781=y
+CONFIG_MTK_SYSTRACKER_V2=y
+CONFIG_MTK_DEVAPC=y
+CONFIG_DEVAPC_MT6781=y
+CONFIG_MEDIATEK_EMI=y
+# CONFIG_MTK_EMI is not set
+# CONFIG_MTK_EMI_MPU is not set
+# CONFIG_MTK_EMI_BWL is not set
+marker mediatek,bus_dbg-v2
+marker systracker_platform_hook_fault
+marker Systracker debug exception
+marker AR_TRACKER Timeout Entry
+marker AW_TRACKER Timeout Entry
+marker W_TRACK_DATA6
+marker W_TRACK_DATA_VALID
+marker write entry ~ 6
+marker Sys Tracker ISR
+V155_INIT save timeout_ms=100,2000
+V155_IRQ AR=0x100100 AW=0x200200
+V155_RESET SW_RST IRQ_CLR TIMEOUT_CLR DSB_SY
+V159_DUMP T0=BUS_DBG_BASE+0x04 T1=BUS_DBG_BASE+0x08

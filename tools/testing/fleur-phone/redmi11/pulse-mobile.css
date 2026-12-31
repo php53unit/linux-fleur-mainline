@@ -1,0 +1,111 @@
+.phosh-back { display: none }
+@media (max-width: 899px) {
+    html, body, #matrixchat, .mx_MatrixChat_wrapper, .mx_MatrixChat {
+        min-width: 0 !important;
+        max-width: 100vw;
+    }
+    .mx_MatrixChat { overflow: hidden }
+    .mx_MatrixChat .mx_LeftPanel_outerWrapper {
+        flex: 1 1 0 !important;
+        min-width: 0;
+        max-width: none;
+        height: 100%;
+    }
+    .mx_LeftPanel_wrapper, .mx_LeftPanel_wrapper--user, .mx_LeftPanel, .mx_RoomListPanel {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 0;
+    }
+    .mx_MatrixChat .mx_Separator { display: none !important }
+    .mx_MatrixChat .mx_LeftPanel_panel { display: contents !important }
+    html[data-pulse-pane="room"] .mx_MatrixChat :is(.mx_SpacePanel,.mx_LeftPanel_outerWrapper),
+    html:not([data-pulse-pane="room"]) .mx_MatrixChat:has(.mx_RoomListPanel) .mx_RoomView_wrapper {
+        display: none !important;
+    }
+    .mx_MatrixChat .mx_SpacePanel { width: 56px !important; max-width: 56px; overflow-x: hidden }
+    .mx_MatrixChat .mx_SpacePanel:not(.collapsed) {
+        box-sizing: border-box;
+        width: min(220px, 40vw) !important;
+        max-width: 40vw;
+        --gutterSize: 12px;
+    }
+    .mx_SpacePanel:not(.collapsed) .mx_SpaceTreeLevel .mx_SpaceTreeLevel { padding-left: 6px }
+    .mx_SpacePanel:not(.collapsed) .mx_SpaceButton .mx_SpaceButton_name {
+        margin-left: 5px;
+        font-size: 12px;
+        min-width: 0;
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .mx_RoomView_wrapper, .mx_RoomView, .mx_RoomView_body, .mx_RoomView_timeline,
+    .mx_MessageComposer_input { min-width: 0 !important; min-height: 0 }
+    .mx_RoomView_wrapper > .phosh-back {
+        display: flex;
+        flex: 0 0 44px;
+        align-items: center;
+        align-self: flex-start;
+        gap: 10px;
+        padding: 0 16px;
+        color: var(--cpd-color-text-action-accent, currentColor);
+        font: 600 15px system-ui;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        touch-action: manipulation;
+        cursor: pointer;
+    }
+    .phosh-back::before {
+        content: "";
+        width: 10px; height: 10px;
+        border: solid currentColor; border-width: 0 0 2px 2px;
+        transform: rotate(45deg);
+    }
+    .phosh-back:active { background: var(--cpd-color-bg-subtle-secondary) }
+    .mx_RoomView .mx_RoomHeader {
+        gap: 4px; padding: 0 6px; height: 52px; flex-shrink: 0;
+        overflow-x: auto; scrollbar-width: none;
+    }
+    .mx_RoomHeader .mx_RoomHeader_infoWrapper { min-width: 82px }
+    .mx_RoomHeader .mx_RoomHeader_info { padding: 0 }
+    .mx_RoomHeader :is(button,[role=button]) { min-height: 40px }
+    .mx_MainSplit:has(.mx_RightPanel_ResizeWrapper) > .mx_RoomView_body { display: none }
+    .mx_MainSplit .mx_RightPanel_ResizeWrapper, .mx_MainSplit .mx_RightPanel {
+        width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+    }
+    .mx_MainSplit .mx_ResizeHandle { display: none }
+    .mx_RoomView .mx_RoomView_MessageList { padding-inline: 8px }
+    .mx_RoomView .mx_MessageComposer_wrapper { padding: 0 6px }
+    .mx_MessageComposer .mx_MessageComposer_row { gap: 3px; min-width: 0 }
+    .mx_MessageComposer_wrapper:has(.mx_MessageComposer_e2eIconWrapper) { padding-left: 24px }
+    .mx_MessageComposer_wrapper .mx_MessageComposer_e2eIconWrapper { left: 3px }
+    .mx_MessageComposer .mx_MessageComposer_avatar { display: none }
+    .mx_MessageComposer [contenteditable=true] { font-size: 16px; max-height: 26dvh; overflow-y: auto }
+    .mx_MessageComposer .mx_MessageComposer_sendMessage { padding: 12px; box-sizing: content-box }
+    .mx_AuthPage .mx_AuthPage_modal { margin: auto; width: min(calc(100% - 24px), 460px); background: transparent }
+    .mx_AuthPage .mx_AuthPage_modalContent, .mx_AuthPage .mx_AuthBody {
+        min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box;
+    }
+    .mx_AuthPage .mx_AuthBody { padding: 20px 16px; border-radius: 18px }
+    .mx_AuthPage .mx_AuthBody :is(button[type=submit],.mx_Login_fullWidthButton,.mx_AccessibleButton_kind_primary) { min-height: 46px }
+    .mx_AuthPage .mx_AuthFooter { font-size: 13px; padding: 14px 0 }
+    .mx_AuthPage .mx_AuthFooter a:any-link { display: inline-block; margin: 0 8px; line-height: 32px }
+    .mx_AuthPage .mx_AuthHeader { display: none }
+    .mx_AuthPage .mx_DefaultWelcome .mx_DefaultWelcome_buttons a,
+    .mx_AuthPage .mx_AuthBody .mx_Login_submit {
+        width: 100%; min-height: 46px; box-sizing: border-box;
+    }
+    .mx_Dialog_wrapper .mx_Dialog_border { max-width: calc(100vw - 12px); max-height: calc(100dvh - 12px) }
+    .mx_Dialog_border .mx_Dialog { padding: 16px; max-width: 100%; min-width: 0; overflow: auto }
+    .mx_Dialog .mx_Dialog_fixedWidth { width: 100%; min-width: 0 }
+    .mx_Dialog .mx_Dialog_buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end }
+    .mx_Dialog .mx_TabbedView_tabsOnLeft { padding: 0 10px; margin-top: 36px }
+    .mx_Dialog .mx_TabbedView_tabsOnLeft .mx_TabbedView_tabLabels {
+        display: flex; flex-direction: row; position: static; overflow-x: auto;
+        width: 100%; max-width: 100%; flex: none;
+    }
+    .mx_Dialog .mx_TabbedView_tabLabel { flex: none; min-height: 44px; padding-inline: 12px }
+    .mx_Dialog .mx_TabbedView_tabsOnLeft .mx_TabbedView_tabPanel { margin: 0; min-width: 0 }
+    .mx_Dialog .mx_TabbedView_tabPanelContent { padding: 8px; overflow: auto; min-width: 0 }
+}

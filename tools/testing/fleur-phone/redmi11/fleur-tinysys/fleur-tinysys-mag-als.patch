@@ -1,0 +1,725 @@
+diff --git a/tools/testing/fleur-sensors/README.md b/tools/testing/fleur-sensors/README.md
+index b69d081..f9a3d8e 100644
+--- a/tools/testing/fleur-sensors/README.md
++++ b/tools/testing/fleur-sensors/README.md
+@@ -1,4 +1,48 @@
+-# Акселерометр Miel через NanoHub в QEMU
++# Датчики Miel через NanoHub
++
++## Магнитометр и освещённость в Debian
++
++Драйвер сохраняет имя `fleur-nanohub` и прежние шесть осей. После
++акселерометра и гироскопа он запрашивает сведения о двух дополнительных
++датчиках. Каналы появляются только после подтверждения включения.
++Регистрация IIO по-прежнему требует свежих измерений обоих основных
++датчиков. Новые потоки могут выдать первое измерение позже.
++
++| Датчик | ID в FIFO | Тип в ConfigCmd | Запрос | Файлы IIO |
++|---|---:|---:|---:|---|
++| Магнитометр | 1 | 2 | 25 Гц | `in_magn_x_raw`, `in_magn_y_raw`, `in_magn_z_raw`, `in_magn_scale` |
++| Освещённость | 4 | 5 | 5 Гц | `in_illuminance_raw` |
++
++Каждую знаковую компоненту поля умножают на `in_magn_scale` (0,0001 Гс)
++или делят на 100 для получения мкТл. Делитель взят из
++[`maghub.h` Xiaomi](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/32022887f842ec64e317fc22745fedf35e982837/drivers/misc/mediatek/sensors-1.0/magnetometer/maghub/maghub.h#L32).
++Для азимута нужны ориентация осей, калибровка и компенсация наклона.
++В освещённости возвращается поле `light` из записи Xiaomi без дополнительного
++пересчёта. Ноль допустим. Соответствие люксам на конкретном аппарате
++нужно проверить. Адаптер Waydroid по-прежнему передаёт только ускорение
++и угловую скорость.
++
++При отсутствии данных чтение возвращает `ENODATA`. Для магнитометра
++срок действия выборки составляет 500 мс, для освещённости 2 с. Отрицательная
++освещённость, повторные и старые записи дополнительных датчиков не обновляют
++выборку. Отказ хаба включить один датчик или имя `fakeAls` исключают его
++каналы. После сбоя транспорта драйвер прекращает отправку команд. Дальше
++действуют штатные проверки исправности IRQ и свежести измерений.
++
++В `test449.sh` эталонные команды и записи строятся из заголовков Xiaomi
++на ПК и ARM64. В QEMU проверяются смешанный FIFO, масштаб, нулевой свет,
++истечение срока выборки и независимость каналов. Сценарии 21–26 проверяют
++отсутствие магнитометра, заглушку света, отказ WRITE, неверную CRC,
++ожидание первого измерения и отказ тактирования. Метки успеха —
++`TINY449_OPTIONAL_SAMPLES_OK`, `TINY449_OPTIONAL_OK` и `TINY449_TESTS_OK`.
++
++На телефоне после отдельной тестовой загрузки проверьте все шесть прежних
++осей, изменение трёх компонент поля при повороте и изменение показаний
++света при затенении. Проверьте чтение при постоянном освещении дольше
++двух секунд. Не выгружайте работающий модуль. Служба проверяет SHA-256
++при запуске, поэтому сборка сама по себе не меняет активный драйвер.
++
++## Ранняя модель акселерометра в QEMU
+ 
+ Модель проверяет обмен с датчиком и чтение через IIO в ядре ARM64.
+ Она регистрируется только на QEMU virt и не запрашивает выводы, прерывания,
+@@ -136,14 +180,15 @@ LK в TCM, состояние сброса и защиту EMI перед зап
+ использует первый МиБ scp_share для FIFO. Смещение currWp в уведомлении
+ равно 8 байтам. Формат проверяет stock449.c с заголовками Xiaomi.
+ 
+-После двух свежих измерений появляется fleur-nanohub. IIO возвращает
++После получения свежих данных акселерометра и гироскопа появляется
++fleur-nanohub. Для этих двух датчиков IIO возвращает
+ тройки in_accel_{x,y,z}_raw и in_anglvel_{x,y,z}_raw. Для м/с² или рад/с
+ нужно умножить каждое значение на соответствующий in_*_scale. При
+ остановке потока на 500 мс или ошибке обмена чтение возвращает ENODATA.
+ 
+ В QEMU используется ядро из готового образа и отдельный тестовый
+ initramfs. Проверяются ABI на ПК и ARM64, загрузка без SCP, 20 отказов,
+-переход через конец FIFO, шесть каналов, масштабы и истечение срока
++переход через конец FIFO, десять каналов, масштабы и истечение срока
+ данных. Признак успеха — TINY449_TESTS_OK. Модель не эмулирует реальное
+ питание MT6366, защищённые вызовы или прошивку SCP. Модель model-dual
+ отсутствует в образе телефона. Для проверки Android нужны свежие показания
+diff --git a/tools/testing/fleur-sensors/fleur_tinysys.c b/tools/testing/fleur-sensors/fleur_tinysys.c
+index b05b109..6bdb7ea 100644
+--- a/tools/testing/fleur-sensors/fleur_tinysys.c
++++ b/tools/testing/fleur-sensors/fleur_tinysys.c
+@@ -73,7 +73,7 @@ module_param(start, bool, 0400);
+ 
+ #endif
+ struct tiny {
+-	struct imu_pair imu;
++	struct imu_state imu;
+ 	struct scp415_state state;
+ 	struct scp415_map map;
+ 	void __iomem *tcm, *cfg, *ring;
+@@ -83,9 +83,9 @@ struct tiny {
+ 	bool configured;
+ 	int error;
+ };
+-#ifndef IMU_VIRT
+ static const char *stage = "bind";
+ 
++#ifndef IMU_VIRT
+ static int tiny_memory(struct tiny *t)
+ {
+ 	struct device_node *node, *res;
+@@ -196,7 +196,7 @@ static int tiny_protect(struct tiny *t, bool apply)
+ #endif
+ static int tiny_fifo(struct tiny *t, u32 wp)
+ {
+-	struct nano_sample batch[2];
++	struct nano_sample batch[IMU_COUNT];
+ 	u32 rp = readl(t->ring), size = readl(t->ring + 8);
+ 	int ret = imu_bounds(rp, wp, size);
+ 
+@@ -361,6 +361,13 @@ static int tiny_send(struct tiny *t, u32 id, const void *data, u32 size, u32 wan
+ 		return ret ?: end;
+ 	return tiny_wait(t, &t->reply, 500);
+ }
++#else
++static int tiny_send(struct tiny *t, u32 id, const void *data, u32 size, u32 want);
++#endif
++
++/* Отсутствие датчика допускает следующий запрос. Транспорт тоже может
++ * вернуть -ENODEV, поэтому отказ датчика обозначаем отдельным результатом. */
++enum { TINY_ABSENT = 1 };
+ 
+ static int tiny_enable(struct tiny *t, int idx)
+ {
+@@ -371,7 +378,7 @@ static int tiny_enable(struct tiny *t, int idx)
+ 	__le32 token;
+ 
+ 	nano_request(msg, true);
+-	msg[0] = imu_handle[idx];
++	msg[0] = imu_sensors[idx].handle;
+ 	ret = tiny_send(t, SCP415_SENSOR, msg, sizeof(msg), SCP415_SENSOR);
+ 	if (ret)
+ 		return ret;
+@@ -379,14 +386,26 @@ static int tiny_enable(struct tiny *t, int idx)
+ 		return -EPROTO;
+ 	t->response[0] = 0;
+ 	ret = nano_name(t->response, t->length, name);
++	if (idx >= IMU_MAG && (ret == -EREMOTEIO || ret == -EBADMSG))
++		return TINY_ABSENT;
+ 	if (ret)
+ 		return ret;
+-	pr_info("tiny449: id=%u name=%s\n", imu_handle[idx], name);
++	pr_info("tiny449: id=%u name=%s\n", msg[0], name);
++	if (idx == IMU_LIGHT && !strcasecmp(name, "fakeAls"))
++		return TINY_ABSENT;
+ 	imu_command(pkt, seq, idx);
+ 	ret = tiny_send(t, SCP415_CHRE, pkt, sizeof(pkt), SCP415_CHRE);
+ 	for (i = 0; !ret && i < 2; i++) {
+ 		int more = tiny_write_reply(t->response, t->length, seq, !i);
+ 
++		/* При корректном WRITE с результатом 0 тоже возвращаем канал
++		 * прошивке. После тайм-аута или битого кадра новый запрос опасен. */
++		if (idx >= IMU_MAG && more == -EREMOTEIO && t->length == 15 &&
++		    get_unaligned_le32(t->response + 5) == N_WRITE && !t->response[10]) {
++			token = cpu_to_le32(t->length);
++			ret = tiny_send(t, SCP415_TOKEN, &token, sizeof(token), 0);
++			return ret ?: TINY_ABSENT;
++		}
+ 		if (more < 0) {
+ 			pr_err("tiny449: CHRE seq=%u phase=%d bytes=%u rc=%d\n",
+ 			       seq, i, t->length, more);
+@@ -401,9 +420,35 @@ static int tiny_enable(struct tiny *t, int idx)
+ 	return ret;
+ }
+ 
++static int tiny_sensors(struct tiny *t, unsigned int *enabled)
++{
++	int i, err;
++
++	*enabled = 0;
++	for (i = 0; i < IMU_COUNT; ++i) {
++		stage = imu_sensors[i].name;
++		err = tiny_enable(t, i);
++		if (!err) {
++			*enabled |= BIT(i);
++			continue;
++		}
++		if (err == TINY_ABSENT) {
++			pr_info("tiny449: %s absent\n", stage);
++			continue;
++		}
++		if (i < IMU_MAG || READ_ONCE(t->error))
++			return err;
++		pr_warn("tiny449: optional %s unavailable: %d\n", stage, err);
++		break;
++	}
++	return 0;
++}
++
++#ifndef IMU_VIRT
+ static int tiny_boot(struct tiny *t, struct device *dev)
+ {
+ 	u8 hdr[16], config[N_FRAME];
++	unsigned int enabled;
+ 	int err, i;
+ 
+ 	stage = "ready";
+@@ -426,17 +471,14 @@ static int tiny_boot(struct tiny *t, struct device *dev)
+ 	err = nano_header(t->response, t->length, N_CFG);
+ 	if (err)
+ 		return err;
+-	for (i = 0; i < IMU_COUNT; ++i) {
+-		stage = i ? "gyroscope" : "accelerometer";
+-		err = tiny_enable(t, i);
+-		if (err)
+-			return err;
+-	}
++	err = tiny_sensors(t, &enabled);
++	if (err)
++		return err;
+ 	stage = "samples";
+ 	for (i = 0; i < 150; ++i) {
+ 		if (READ_ONCE(t->error))
+ 			return t->error;
+-		err = imu_register(dev, &t->imu, "fleur-nanohub");
++		err = imu_register(dev, &t->imu, "fleur-nanohub", enabled);
+ 		if (err != -ENODATA)
+ 			return err;
+ 		msleep(20);
+diff --git a/tools/testing/fleur-sensors/imu449.h b/tools/testing/fleur-sensors/imu449.h
+index ea9d17e..b734c24 100644
+--- a/tools/testing/fleur-sensors/imu449.h
++++ b/tools/testing/fleur-sensors/imu449.h
+@@ -6,10 +6,24 @@
+ #include <linux/spinlock.h>
+ #include "nano415.h"
+ 
+-enum { IMU_ACCEL, IMU_GYRO, IMU_COUNT, FIFO_CAP = (SZ_1M - 16) / 44 * 44 };
+-static const u8 imu_handle[IMU_COUNT] = { 0, 3 };
++enum { IMU_ACCEL, IMU_GYRO, IMU_MAG, IMU_LIGHT, IMU_COUNT };
++enum { FIFO_CAP = (SZ_1M - 16) / 44 * 44 };
++
++/* В FIFO и GET_SENSOR_INFO передаётся handle, в ConfigCmd — handle + 1.
++ * Порядок первых двух команд и их номера сохранены для Miel. */
++static const struct {
++	u8 handle, hz;
++	int divisor;
++	const char *name;
++} imu_sensors[IMU_COUNT] = {
++	[IMU_ACCEL] = { 0, 50, 1000, "accelerometer" },
++	[IMU_GYRO]  = { 3, 50, 7505747, "gyroscope" },
++	/* maghub: 100 отсчётов на мкТл, IIO измеряет поле в гауссах. */
++	[IMU_MAG]   = { 1, 25, 10000, "magnetometer" },
++	[IMU_LIGHT] = { 4, 5, 0, "light" },
++};
+ 
+-struct imu_pair {
++struct imu_state {
+ 	spinlock_t lock;
+ 	struct nano_sample sample[IMU_COUNT];
+ 	unsigned long arrival[IMU_COUNT];
+@@ -22,16 +36,31 @@ static int imu_accept(struct nano_sample samples[], const u8 *rec)
+ {
+ 	struct nano_sample *s;
+ 	u64 stamp;
+-	int i;
++	int idx, i;
+ 
+-	if (rec[1] || (rec[0] != 0 && rec[0] != 3))
++	if (rec[1])
+ 		return 0;
+-	s = &samples[rec[0] == 3];
++	for (idx = 0; idx < IMU_COUNT; ++idx)
++		if (rec[0] == imu_sensors[idx].handle)
++			break;
++	if (idx == IMU_COUNT)
++		return 0;
++	s = &samples[idx];
+ 	stamp = get_unaligned_le64(rec + 4);
++	/* Повтор или ошибка дополнительного датчика не останавливает IMU
++	 * и не продлевает срок действия последнего измерения. */
+ 	if (!stamp || stamp <= s->timestamp)
+-		return -ESTALE;
+-	for (i = 0; i < 3; ++i)
+-		s->axis[i] = (s32)get_unaligned_le32(rec + 12 + i * 4);
++		return idx >= IMU_MAG ? 0 : -ESTALE;
++	if (idx == IMU_LIGHT) {
++		s32 light = get_unaligned_le32(rec + 12);
++
++		if (light < 0)
++			return 0;
++		s->axis[0] = light;
++	} else {
++		for (i = 0; i < 3; ++i)
++			s->axis[i] = (s32)get_unaligned_le32(rec + 12 + i * 4);
++	}
+ 	s->timestamp = stamp;
+ 	return 0;
+ }
+@@ -42,7 +71,7 @@ static int imu_bounds(u32 rp, u32 wp, u32 bytes)
+ 		rp % 44 || wp % 44 ? -ERANGE : 0;
+ }
+ 
+-static void imu_publish(struct imu_pair *imu, const struct nano_sample *batch)
++static void imu_publish(struct imu_state *imu, const struct nano_sample *batch)
+ {
+ 	int i;
+ 
+@@ -55,30 +84,34 @@ static void imu_publish(struct imu_pair *imu, const struct nano_sample *batch)
+ 	}
+ }
+ 
+-static bool imu_fresh(const struct imu_pair *imu, int i)
++static bool imu_fresh(const struct imu_state *imu, int i)
+ {
++	unsigned int ms = i == IMU_LIGHT ? 2000 : 500;
++
+ 	return !imu->fault && imu->sample[i].timestamp &&
+-		time_before(jiffies, imu->arrival[i] + msecs_to_jiffies(500));
++		time_before(jiffies, imu->arrival[i] + msecs_to_jiffies(ms));
+ }
+ 
+ static int imu_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
+ 		    int *val, int *val2, long mask)
+ {
+-	struct imu_pair *imu = iio_device_get_drvdata(indio);
+-	int idx = ch->type == IIO_ANGL_VEL;
++	struct imu_state *imu = iio_device_get_drvdata(indio);
++	unsigned int idx = ch->address;
++	unsigned int axis = ch->modified ? ch->channel2 - IIO_MOD_X : 0;
+ 
+-	if (mask == IIO_CHAN_INFO_SCALE) {
+-		/* Делители Xiaomi accelhub и gyrohub, единицы м/с² и рад/с. */
++	if (idx >= IMU_COUNT || axis >= 3)
++		return -EINVAL;
++	if (mask == IIO_CHAN_INFO_SCALE && imu_sensors[idx].divisor) {
+ 		*val = 1;
+-		*val2 = idx ? 7505747 : 1000;
++		*val2 = imu_sensors[idx].divisor;
+ 		return IIO_VAL_FRACTIONAL;
+ 	}
+-	if (mask != IIO_CHAN_INFO_RAW || ch->address > 2)
++	if (mask != IIO_CHAN_INFO_RAW)
+ 		return -EINVAL;
+ 	guard(spinlock_irqsave)(&imu->lock);
+ 	if (!imu_fresh(imu, idx))
+ 		return -ENODATA;
+-	*val = imu->sample[idx].axis[ch->address];
++	*val = imu->sample[idx].axis[axis];
+ 	return IIO_VAL_INT;
+ }
+ 
+@@ -86,39 +119,50 @@ static int imu_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
+ 	.address = (i), .info_mask_separate = BIT(IIO_CHAN_INFO_RAW), \
+ 	.info_mask_shared_by_type = BIT(IIO_CHAN_INFO_SCALE) }
+ static const struct iio_chan_spec imu_axes[] = {
+-	IMU_AXIS(IIO_ACCEL, IIO_MOD_X, 0), IMU_AXIS(IIO_ACCEL, IIO_MOD_Y, 1),
+-	IMU_AXIS(IIO_ACCEL, IIO_MOD_Z, 2), IMU_AXIS(IIO_ANGL_VEL, IIO_MOD_X, 0),
+-	IMU_AXIS(IIO_ANGL_VEL, IIO_MOD_Y, 1), IMU_AXIS(IIO_ANGL_VEL, IIO_MOD_Z, 2),
++	IMU_AXIS(IIO_ACCEL, IIO_MOD_X, IMU_ACCEL),
++	IMU_AXIS(IIO_ACCEL, IIO_MOD_Y, IMU_ACCEL),
++	IMU_AXIS(IIO_ACCEL, IIO_MOD_Z, IMU_ACCEL),
++	IMU_AXIS(IIO_ANGL_VEL, IIO_MOD_X, IMU_GYRO),
++	IMU_AXIS(IIO_ANGL_VEL, IIO_MOD_Y, IMU_GYRO),
++	IMU_AXIS(IIO_ANGL_VEL, IIO_MOD_Z, IMU_GYRO),
++	IMU_AXIS(IIO_MAGN, IIO_MOD_X, IMU_MAG),
++	IMU_AXIS(IIO_MAGN, IIO_MOD_Y, IMU_MAG),
++	IMU_AXIS(IIO_MAGN, IIO_MOD_Z, IMU_MAG),
++	{ .type = IIO_LIGHT, .address = IMU_LIGHT,
++	  .info_mask_separate = BIT(IIO_CHAN_INFO_RAW) },
+ };
+ static const struct iio_info imu_info = { .read_raw = imu_read };
+ 
+-static int imu_register(struct device *dev, struct imu_pair *imu, const char *name)
++static int imu_register(struct device *dev, struct imu_state *imu, const char *name,
++			unsigned int enabled)
+ {
+ 	struct iio_dev *indio;
++	struct iio_chan_spec *channels;
++	int i, count = 0;
+ 
+ 	scoped_guard(spinlock_irqsave, &imu->lock) {
+-		if (!imu_fresh(imu, 0) || !imu_fresh(imu, 1))
++		if (!imu_fresh(imu, IMU_ACCEL) || !imu_fresh(imu, IMU_GYRO))
+ 			return -ENODATA;
+ 	}
+-	indio = devm_iio_device_alloc(dev, 0);
++	indio = devm_iio_device_alloc(dev, sizeof(imu_axes));
+ 	if (!indio)
+ 		return -ENOMEM;
++	channels = iio_priv(indio);
++	for (i = 0; i < ARRAY_SIZE(imu_axes); ++i)
++		if (enabled & BIT(imu_axes[i].address))
++			channels[count++] = imu_axes[i];
+ 	iio_device_set_drvdata(indio, imu);
+ 	indio->name = name;
+ 	indio->modes = INDIO_DIRECT_MODE;
+-	indio->channels = imu_axes;
+-	indio->num_channels = ARRAY_SIZE(imu_axes);
++	indio->channels = channels;
++	indio->num_channels = count;
+ 	indio->info = &imu_info;
+ 	return devm_iio_device_register(dev, indio);
+ }
+ 
+ static void imu_command(u8 pkt[34], u32 seq, int idx)
+ {
+-	nano415_enable(pkt, seq);
+-	if (idx == IMU_GYRO) {
+-		pkt[26] = imu_handle[idx] + 1;
+-		put_unaligned_le32(nano415_crc(pkt, 30), pkt + 30);
+-	}
++	nano415_enable(pkt, seq, imu_sensors[idx].handle + 1, imu_sensors[idx].hz);
+ }
+ 
+ static int imu_layout(const struct scp415_map *m)
+diff --git a/tools/testing/fleur-sensors/model413.c b/tools/testing/fleur-sensors/model413.c
+index 50cc4bc..4bbdcd2 100644
+--- a/tools/testing/fleur-sensors/model413.c
++++ b/tools/testing/fleur-sensors/model413.c
+@@ -91,7 +91,7 @@ static int enable_accel(void)
+ 	u8 pkt[34], ack[14], reply[15], result = fault != 22;
+ 	int ret;
+ 
+-	nano415_enable(pkt, 73);
++	nano415_enable(pkt, 73, 1, 50);
+ 	if (memcmp(pkt + 10, config_command, 20) ||
+ 	    get_unaligned_le32(pkt + 30) != 0x891857c8)
+ 		return -EPROTO;
+diff --git a/tools/testing/fleur-sensors/model449.c b/tools/testing/fleur-sensors/model449.c
+index cc770d6..1e19203 100644
+--- a/tools/testing/fleur-sensors/model449.c
++++ b/tools/testing/fleur-sensors/model449.c
+@@ -10,6 +10,55 @@ static struct device *parent;
+ static unsigned int fault;
+ module_param(fault, uint, 0);
+ static struct tiny model;
++static bool token_due;
++
++/* Ответы моделируются на границе IPI. Выбор датчиков, формат команды
++ * и решение о продолжении запуска проверяет тот же код, что на Miel. */
++static int tiny_send(struct tiny *t, u32 id, const void *data, u32 size, u32 want)
++{
++	static const u8 *const commands[] = {
++		config_command, gyro_command, mag_command, light_command,
++	};
++	const u8 *p = data;
++	u32 seq;
++	u8 ok;
++
++	if (id == SCP415_TOKEN) {
++		if (!token_due || size != 4 || get_unaligned_le32(p) != 15 || want)
++			return -EINVAL;
++		token_due = false;
++		return 0;
++	}
++	if (want != id || token_due)
++		return -EPROTO;
++	if (id == SCP415_SENSOR) {
++		if (size != N_FRAME || memcmp(p + 1, info_request + 1, N_FRAME - 1))
++			return -EINVAL;
++		if (p[0] == 1 && fault == 26)
++			return -ENODEV; /* Отказ miel_scp_clk_split449. */
++		memcpy(t->response, info_response, N_FRAME);
++		t->response[0] = p[0];
++		t->length = N_FRAME;
++		if (p[0] == 1 && fault == 21)
++			t->response[2] = 1;
++		if (p[0] == 4 && fault == 22)
++			memcpy(t->response + 8, "fakeAls", 8);
++		return 0;
++	}
++	if (id != SCP415_CHRE || size != 34)
++		return -EINVAL;
++	seq = get_unaligned_le32(p + 1);
++	if (!seq || seq > ARRAY_SIZE(commands) || memcmp(p + 10, commands[seq - 1], 20))
++		return -EPROTO;
++	ok = !(fault == 23 && seq == 3);
++	nano415_packet(t->response, seq, N_WRITE, &ok, 1);
++	t->length = 15;
++	if ((fault == 15 && seq == 2) || (fault == 24 && seq == 3))
++		t->response[14] ^= 1;
++	else
++		token_due = true;
++	return 0;
++}
+ 
+ static int model_ipi(u32 id, const u8 *data, u32 n)
+ {
+@@ -50,7 +99,7 @@ static int test_tx_slot(void)
+ 	u32 mem[SCP422_SLOT / 4 + 1];
+ 	void __iomem *tx = (__force void __iomem *)mem;
+ 	u8 *payload = (u8 *)mem + SCP422_HEADER;
+-	static const u32 crc[] = { 0xc147e3d8, 0x6cd474ae };
++	static const u32 crc[IMU_COUNT] = { 0xc147e3d8, 0x6cd474ae, 0xaa5389c2, 0xc1bb5986 };
+ 	u8 pkt[34], nack[14];
+ 	int i;
+ 
+@@ -96,7 +145,35 @@ static int test_lk_v01(void)
+ 	return 0;
+ }
+ 
+-static int test_both(void)
++static int test_samples(void)
++{
++	struct nano_sample samples[IMU_COUNT] = {};
++	u8 rec[44];
++
++	if (imu_accept(samples, mag_record) || imu_accept(samples, light_record))
++		return -EINVAL;
++	memcpy(rec, light_record, sizeof(rec));
++	put_unaligned_le64(21, rec + 4);
++	put_unaligned_le32(U32_MAX, rec + 12);
++	if (imu_accept(samples, rec) || samples[IMU_LIGHT].timestamp != 20)
++		return -EINVAL;
++	put_unaligned_le32(0, rec + 12);
++	if (imu_accept(samples, rec) || samples[IMU_LIGHT].timestamp != 21 ||
++	    samples[IMU_LIGHT].axis[0])
++		return -EINVAL;
++	memcpy(rec, mag_record, sizeof(rec));
++	put_unaligned_le32(0, rec + 12);
++	if (imu_accept(samples, rec) || samples[IMU_MAG].axis[0] != -3125)
++		return -EINVAL;
++	rec[1] = 1;
++	put_unaligned_le64(81, rec + 4);
++	if (imu_accept(samples, rec) || samples[IMU_MAG].timestamp != 80)
++		return -EINVAL;
++	pr_info("TINY449_OPTIONAL_SAMPLES_OK\n");
++	return 0;
++}
++
++static int test_sensors(void)
+ {
+ 	struct tiny *t = &model;
+ 	struct scp415_map map = {
+@@ -106,9 +183,10 @@ static int test_both(void)
+ 		.exclusive = true, .clocks = true, .dvfs = true, .emi7 = true,
+ 	};
+ 	u32 info[] = { 0x9fc00000, 0x2000, 0x9fc02000, 0xc0000, 0, 0, 0, 68 };
+-	u8 fifo[16], cfg[48], size[4], pkt[34], reply[15], ok = 1;
++	u8 fifo[16], cfg[48], size[4];
++	unsigned int enabled;
+ 	u8 msg[48];
+-	int i, ret;
++	int ret;
+ 
+ 	nano_request(cfg, true);
+ 	if (memcmp(cfg, info_request, N_FRAME) ||
+@@ -163,21 +241,19 @@ static int test_both(void)
+ 		return -ENOMEM;
+ 	memcpy_toio(t->ring, fifo, 16);
+ 	t->configured = true;
+-	for (i = 0; i < 2; i++) {
+-		imu_command(pkt, i + 1, i);
+-		if (memcmp(pkt + 10, i ? gyro_command : config_command, 20))
+-			return -EINVAL;
+-		nano415_packet(reply, i + 1, N_WRITE, &ok, 1);
+-		if (i && fault == 15)
+-			reply[14] ^= 1;
+-		ret = tiny_write_reply(reply, sizeof(reply), i + 1, true);
+-		if (ret)
+-			return ret;
+-	}
++	ret = tiny_sensors(t, &enabled);
++	if (ret || token_due)
++		return ret ?: -EINVAL;
+ 	writel(FIFO_CAP - 44, t->ring);
+ 	memcpy_toio(t->ring + 16 + FIFO_CAP - 44, data_response + 4, 44);
+ 	memcpy_toio(t->ring + 16, gyro_record, 44);
++	if (fault != 25) {
++		memcpy_toio(t->ring + 16 + 44, mag_record, 44);
++		memcpy_toio(t->ring + 16 + 88, light_record, 44);
++	}
+ 	memcpy(msg, push_event, 48);
++	if (fault == 25)
++		put_unaligned_le32(44, msg + 8);
+ 	if (fault == 16 || fault == 17)
+ 		put_unaligned_le32(fault == 16 ? 43 : 0, msg + 8);
+ 	ret = model_ipi(8, msg, 48);
+@@ -191,7 +267,7 @@ static int test_both(void)
+ 		t->imu.arrival[1] -= HZ;
+ 	if (fault == 20)
+ 		t->imu.fault = true;
+-	return imu_register(parent, &t->imu, "model-dual");
++	return imu_register(parent, &t->imu, "model-dual", enabled);
+ }
+ 
+ static void clean(void)
+@@ -204,14 +280,14 @@ static int __init run(void)
+ {
+ 	int ret;
+ 
+-	if (!of_machine_is_compatible("linux,dummy-virt") || fault > 20)
++	if (!of_machine_is_compatible("linux,dummy-virt") || fault > 26)
+ 		return -ENODEV;
+ 	if (!fault) {
+ 		struct device_node *node __free(device_node) =
+ 			of_find_node_by_path("/scp@10500000");
+ 		struct platform_device *dev;
+ 
+-		if (test_lk_v01() || test_tx_slot() || test_write_reply())
++		if (test_lk_v01() || test_tx_slot() || test_write_reply() || test_samples())
+ 			return -EINVAL;
+ 		if (!node || of_device_is_available(node))
+ 			return -EINVAL;
+@@ -229,7 +305,7 @@ static int __init run(void)
+ 	parent = root_device_register("nano449-model");
+ 	if (IS_ERR(parent))
+ 		return PTR_ERR(parent);
+-	ret = test_both();
++	ret = test_sensors();
+ 	if (ret)
+ 		clean();
+ 	pr_info("TINY449 fault=%u err=%d\n", fault, ret);
+diff --git a/tools/testing/fleur-sensors/nano415.h b/tools/testing/fleur-sensors/nano415.h
+index 5c6c75c..2722372 100644
+--- a/tools/testing/fleur-sensors/nano415.h
++++ b/tools/testing/fleur-sensors/nano415.h
+@@ -114,13 +114,13 @@ static int nano415_reply(const u8 *p, size_t n, u32 seq, bool ack)
+ 		0 : -EREMOTEIO;
+ }
+ 
+-static void nano415_enable(u8 tx[34], u32 seq)
++static void nano415_enable(u8 tx[34], u32 seq, u8 type, u32 hz)
+ {
+ 	u8 cmd[20] = {0};
+ 
+ 	put_unaligned_le32(0x300, cmd);
+-	put_unaligned_le32(50 * 1024, cmd + 12);
+-	cmd[16] = 1; /* SENSOR_TYPE_ACCELEROMETER, не ID_ACCELEROMETER */
++	put_unaligned_le32(hz * 1024, cmd + 12);
++	cmd[16] = type;
+ 	cmd[17] = 1;
+ 	nano415_packet(tx, seq, N_WRITE, cmd, sizeof(cmd));
+ }
+diff --git a/tools/testing/fleur-sensors/stock449.c b/tools/testing/fleur-sensors/stock449.c
+index e063f3d..af04c8c 100644
+--- a/tools/testing/fleur-sensors/stock449.c
++++ b/tools/testing/fleur-sensors/stock449.c
+@@ -7,6 +7,12 @@ _Static_assert(ID_GYROSCOPE == 3 && SENSOR_TYPE_GYROSCOPE == 4, "gyro");
+ FIELD(data_unit_t, gyroscope_t.x, 12);
+ FIELD(data_unit_t, gyroscope_t.y, 16);
+ FIELD(data_unit_t, gyroscope_t.z, 20);
++_Static_assert(ID_MAGNETIC == 1 && SENSOR_TYPE_MAGNETIC_FIELD == 2, "mag");
++_Static_assert(ID_LIGHT == 4 && SENSOR_TYPE_LIGHT == 5, "light");
++FIELD(data_unit_t, magnetic_t.x, 12);
++FIELD(data_unit_t, magnetic_t.y, 16);
++FIELD(data_unit_t, magnetic_t.z, 20);
++FIELD(data_unit_t, light, 12);
+ FIELD(SCP_SENSOR_HUB_NOTIFY_RSP, currWp, 8);
+ _Static_assert(SCP_DIRECT_PUSH == 4 && SCP_FIFO_FULL == 1, "notify");
+ 
+@@ -28,10 +34,30 @@ int main(void)
+ 	d.gyroscope_t.z = 123;
+ 	memcpy(p, &d, sizeof(d));
+ 	emit("gyro_record", p);
++	memset(p, 0, sizeof(p));
++	cmd.sensorType = SENSOR_TYPE_MAGNETIC_FIELD;
++	cmd.rate = 25 * 1024;
++	memcpy(p, &cmd, sizeof(cmd));
++	emit("mag_command", p);
++	d = (struct data_unit_t){ .sensor_type = ID_MAGNETIC, .time_stamp = 80 };
++	d.magnetic_t.x = -3125;
++	d.magnetic_t.y = 2048;
++	d.magnetic_t.z = -7;
++	memcpy(p, &d, sizeof(d));
++	emit("mag_record", p);
++	memset(p, 0, sizeof(p));
++	cmd.sensorType = SENSOR_TYPE_LIGHT;
++	cmd.rate = 5 * 1024;
++	memcpy(p, &cmd, sizeof(cmd));
++	emit("light_command", p);
++	d = (struct data_unit_t){ .sensor_type = ID_LIGHT, .time_stamp = 20 };
++	d.light = 321;
++	memcpy(p, &d, sizeof(d));
++	emit("light_record", p);
+ 	union SCP_SENSOR_HUB_DATA event = {0};
+ 	event.notify_rsp.action = SENSOR_HUB_NOTIFY;
+ 	event.notify_rsp.event = SCP_DIRECT_PUSH;
+-	event.notify_rsp.currWp = 44;
++	event.notify_rsp.currWp = 3 * sizeof(struct data_unit_t);
+ 	emit("push_event", &event);
+ 	return 0;
+ }
+diff --git a/tools/testing/fleur-sensors/test449.sh b/tools/testing/fleur-sensors/test449.sh
+index fcb9220..4f0a504 100644
+--- a/tools/testing/fleur-sensors/test449.sh
++++ b/tools/testing/fleur-sensors/test449.sh
+@@ -68,10 +68,31 @@ for n in $($b seq 1 20); do
+     test ! -e "$d" || fail
+ done
+ echo TINY449_NO_SCP_OK
++# Отсутствие датчика, заглушка ALS, отказ WRITE, неверный CRC, нет данных.
++for n in 21 22 23 24 25 26; do
++    $b insmod /model449.ko fault="$n" || fail
++    test "$($b cat "$d/in_accel_x_raw")" = -125 || fail
++    test "$($b cat "$d/in_anglvel_z_raw")" = 123 || fail
++    case "$n" in
++        21|23) test ! -e "$d/in_magn_x_raw" || fail
++               test "$($b cat "$d/in_illuminance_raw")" = 321 || fail ;;
++        22) test ! -e "$d/in_illuminance_raw" || fail
++            test "$($b cat "$d/in_magn_y_raw")" = 2048 || fail ;;
++        24|26) test ! -e "$d/in_magn_x_raw" && test ! -e "$d/in_illuminance_raw" || fail ;;
++        25) for file in in_magn_x_raw in_illuminance_raw; do
++                test -f "$d/$file" || fail
++                if $b cat "$d/$file"; then fail; fi
++            done ;;
++    esac
++    $b rmmod model449 || fail
++    test ! -e "$d" || fail
++done
++echo TINY449_OPTIONAL_OK
+ $b insmod /model449.ko || fail
+ for item in name:model-dual in_accel_x_raw:-125 in_accel_y_raw:250 in_accel_z_raw:9807 \
+     in_anglvel_x_raw:-7505747 in_anglvel_y_raw:200012 in_anglvel_z_raw:123 \
+-    in_accel_scale:0.001000000 in_anglvel_scale:0.000000133; do
++    in_magn_x_raw:-3125 in_magn_y_raw:2048 in_magn_z_raw:-7 in_illuminance_raw:321 \
++    in_magn_scale:0.000100000 in_accel_scale:0.001000000 in_anglvel_scale:0.000000133; do
+     v=$($b cat "$d/${item%:*}") || fail
+     echo "TINY449 check $item actual=$v"
+     test "$v" = "${item#*:}" || fail
+@@ -82,6 +103,9 @@ else
+     $b sleep 1
+ fi
+ if $b cat "$d/in_anglvel_z_raw";then fail;fi
++if $b cat "$d/in_magn_x_raw"; then fail; fi
++$b sleep 2
++if $b cat "$d/in_illuminance_raw"; then fail; fi
+ $b rmmod model449 || fail
+ test ! -e "$d" || fail
+ echo TINY449_IIO_OK
+@@ -113,6 +137,8 @@ grep -q TINY449_LK_RESTORE_OK "$out/log"
+ grep -q TINY449_LK_V01_OK "$out/log"
+ grep -q TINY449_TX32_OK "$out/log"
+ grep -q TINY449_WRITE_OK "$out/log"
++grep -q TINY449_OPTIONAL_SAMPLES_OK "$out/log"
++grep -q TINY449_OPTIONAL_OK "$out/log"
+ grep -q TINY449_IIO_OK "$out/log"
+ for pair in 1:-13 2:-34 3:-13 4:-34 5:-34 6:-13 7:-13 8:-13 9:-13 10:-71 11:-71 12:-110 13:-71 \
+     14:-110 15:-74 16:-34 17:-61 18:-116 19:-61 20:-61; do

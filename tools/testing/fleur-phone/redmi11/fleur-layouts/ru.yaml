@@ -1,0 +1,1482 @@
+{
+  "outlines": {
+    "ru_shift": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ru_back": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ru_menu": {
+      "width": 40.5193,
+      "height": 52
+    },
+    "ru_switch": {
+      "width": 40.5193,
+      "height": 52
+    },
+    "ru_space": {
+      "width": 89.1425,
+      "height": 52
+    },
+    "ru_enter": {
+      "width": 64.8309,
+      "height": 52
+    },
+    "ru_digits": {
+      "width": 64.8309,
+      "height": 52
+    },
+    "ru_letters": {
+      "width": 64.8309,
+      "height": 52
+    },
+    "ru_symbols": {
+      "width": 64.8309,
+      "height": 52
+    },
+    "ru_dot": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "й": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ц": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "у": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "к": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "е": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "н": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "г": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ш": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "щ": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "з": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "х": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ф": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ы": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "в": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "а": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "п": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "р": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "о": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "л": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "д": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ж": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "э": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "я": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ч": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "с": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "м": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "и": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "т": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ь": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "б": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ю": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Й": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Ц": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "У": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "К": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Е": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Н": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Г": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Ш": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Щ": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "З": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Х": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Ф": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Ы": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "В": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "А": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "П": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Р": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "О": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Л": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Д": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Ж": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Э": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Я": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Ч": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "С": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "М": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "И": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Т": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Ь": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Б": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "Ю": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "ru_pad": {
+      "width": 153.9734,
+      "height": 52
+    },
+    "ru_toggle": {
+      "width": 64.8309,
+      "height": 52
+    },
+    "ru_erase": {
+      "width": 64.8309,
+      "height": 52
+    },
+    "us_shift": {
+      "width": 53.4855,
+      "height": 52
+    },
+    "us_back": {
+      "width": 53.4855,
+      "height": 52
+    },
+    "us_menu": {
+      "width": 44.5712,
+      "height": 52
+    },
+    "us_switch": {
+      "width": 44.5712,
+      "height": 52
+    },
+    "us_space": {
+      "width": 142.628,
+      "height": 52
+    },
+    "us_enter": {
+      "width": 62.3997,
+      "height": 52
+    },
+    "us_digits": {
+      "width": 62.3997,
+      "height": 52
+    },
+    "us_letters": {
+      "width": 62.3997,
+      "height": 52
+    },
+    "us_symbols": {
+      "width": 53.4855,
+      "height": 52
+    },
+    "us_dot": {
+      "width": 44.5712,
+      "height": 52
+    },
+    "q": {
+      "width": 35.657,
+      "height": 52
+    },
+    "w": {
+      "width": 35.657,
+      "height": 52
+    },
+    "e": {
+      "width": 35.657,
+      "height": 52
+    },
+    "r": {
+      "width": 35.657,
+      "height": 52
+    },
+    "t": {
+      "width": 35.657,
+      "height": 52
+    },
+    "y": {
+      "width": 35.657,
+      "height": 52
+    },
+    "u": {
+      "width": 35.657,
+      "height": 52
+    },
+    "i": {
+      "width": 35.657,
+      "height": 52
+    },
+    "o": {
+      "width": 35.657,
+      "height": 52
+    },
+    "p": {
+      "width": 35.657,
+      "height": 52
+    },
+    "a": {
+      "width": 35.657,
+      "height": 52
+    },
+    "s": {
+      "width": 35.657,
+      "height": 52
+    },
+    "d": {
+      "width": 35.657,
+      "height": 52
+    },
+    "f": {
+      "width": 35.657,
+      "height": 52
+    },
+    "g": {
+      "width": 35.657,
+      "height": 52
+    },
+    "h": {
+      "width": 35.657,
+      "height": 52
+    },
+    "j": {
+      "width": 35.657,
+      "height": 52
+    },
+    "k": {
+      "width": 35.657,
+      "height": 52
+    },
+    "l": {
+      "width": 35.657,
+      "height": 52
+    },
+    "z": {
+      "width": 35.657,
+      "height": 52
+    },
+    "x": {
+      "width": 35.657,
+      "height": 52
+    },
+    "c": {
+      "width": 35.657,
+      "height": 52
+    },
+    "v": {
+      "width": 35.657,
+      "height": 52
+    },
+    "b": {
+      "width": 35.657,
+      "height": 52
+    },
+    "n": {
+      "width": 35.657,
+      "height": 52
+    },
+    "m": {
+      "width": 35.657,
+      "height": 52
+    },
+    "Q": {
+      "width": 35.657,
+      "height": 52
+    },
+    "W": {
+      "width": 35.657,
+      "height": 52
+    },
+    "E": {
+      "width": 35.657,
+      "height": 52
+    },
+    "R": {
+      "width": 35.657,
+      "height": 52
+    },
+    "T": {
+      "width": 35.657,
+      "height": 52
+    },
+    "Y": {
+      "width": 35.657,
+      "height": 52
+    },
+    "U": {
+      "width": 35.657,
+      "height": 52
+    },
+    "I": {
+      "width": 35.657,
+      "height": 52
+    },
+    "O": {
+      "width": 35.657,
+      "height": 52
+    },
+    "P": {
+      "width": 35.657,
+      "height": 52
+    },
+    "A": {
+      "width": 35.657,
+      "height": 52
+    },
+    "S": {
+      "width": 35.657,
+      "height": 52
+    },
+    "D": {
+      "width": 35.657,
+      "height": 52
+    },
+    "F": {
+      "width": 35.657,
+      "height": 52
+    },
+    "G": {
+      "width": 35.657,
+      "height": 52
+    },
+    "H": {
+      "width": 35.657,
+      "height": 52
+    },
+    "J": {
+      "width": 35.657,
+      "height": 52
+    },
+    "K": {
+      "width": 35.657,
+      "height": 52
+    },
+    "L": {
+      "width": 35.657,
+      "height": 52
+    },
+    "Z": {
+      "width": 35.657,
+      "height": 52
+    },
+    "X": {
+      "width": 35.657,
+      "height": 52
+    },
+    "C": {
+      "width": 35.657,
+      "height": 52
+    },
+    "V": {
+      "width": 35.657,
+      "height": 52
+    },
+    "B": {
+      "width": 35.657,
+      "height": 52
+    },
+    "N": {
+      "width": 35.657,
+      "height": 52
+    },
+    "M": {
+      "width": 35.657,
+      "height": 52
+    },
+    "us_pad": {
+      "width": 142.628,
+      "height": 52
+    },
+    "us_toggle": {
+      "width": 53.4855,
+      "height": 52
+    },
+    "us_erase": {
+      "width": 53.4855,
+      "height": 52
+    },
+    "default": {
+      "width": 32.4155,
+      "height": 52
+    },
+    "toolbar": {
+      "width": 35.657,
+      "height": 35
+    },
+    "command": {
+      "width": 59.428333333333335,
+      "height": 52
+    },
+    "thin": {
+      "width": 17.8285,
+      "height": 52
+    }
+  },
+  "views": {
+    "base": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → ru_more",
+      "й ц у к е н г ш щ з х",
+      "ф ы в а п р о л д ж э",
+      "ru_shift я ч с м и т ь б ю ru_back",
+      "ru_digits ё ru_switch ru_space ъ ru_dot ru_enter"
+    ],
+    "ru_upper": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → ru_more",
+      "Й Ц У К Е Н Г Ш Щ З Х",
+      "Ф Ы В А П Р О Л Д Ж Э",
+      "ru_shift Я Ч С М И Т Ь Б Ю ru_back",
+      "ru_digits Ё ru_switch ru_space Ъ , ru_enter"
+    ],
+    "ru_numbers": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → ru_more",
+      "1 2 3 4 5 6 7 8 9 0 ²",
+      "@ # $ % & - _ + ( ) ³",
+      "ru_symbols , \" ' : ; ! ? ru_erase",
+      "ru_letters ru_menu ru_pad ru_dot ru_enter"
+    ],
+    "ru_symbols": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → ru_more",
+      "~ ` | · √ π τ ÷ × ¶ ²",
+      "© ® £ € ¥ ^ ° * { } ³",
+      "ru_toggle \\ / < > = [ ] ru_erase",
+      "ru_letters ru_menu ru_pad ru_dot ru_enter"
+    ],
+    "us": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → us_more",
+      "q w e r t y u i o p",
+      "thin. a s d f g h j k l thin-",
+      "us_shift z x c v b n m us_back",
+      "us_digits us_switch us_space us_dot us_enter"
+    ],
+    "us_upper": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → us_more",
+      "Q W E R T Y U I O P",
+      "thin/ A S D F G H J K L thin|",
+      "us_shift Z X C V B N M us_back",
+      "us_digits us_switch us_space us_dot us_enter"
+    ],
+    "us_numbers": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → us_more",
+      "1 2 3 4 5 6 7 8 9 0",
+      "@ # $ % & - _ + ( )",
+      "us_symbols , \" ' : ; ! ? us_erase",
+      "us_letters us_menu us_pad us_dot us_enter"
+    ],
+    "us_symbols": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → us_more",
+      "~ ` | · √ π τ ÷ × ¶",
+      "© ® £ € ¥ ^ ° * { }",
+      "us_toggle \\ / < > = [ ] us_erase",
+      "us_letters us_menu us_pad us_dot us_enter"
+    ],
+    "ru_actions": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → ru_close",
+      "F1 F2 F3 F4 F5 F6",
+      "F7 F8 F9 F10 F11 F12",
+      "Home End PgUp PgDn Insert Del",
+      "ru_return Menu Pause Break settings Enter"
+    ],
+    "us_actions": [
+      "Esc Tab Ctrl Alt Shift ← ↑ ↓ → us_close",
+      "F1 F2 F3 F4 F5 F6",
+      "F7 F8 F9 F10 F11 F12",
+      "Home End PgUp PgDn Insert Del",
+      "us_return Menu Pause Break settings Enter"
+    ]
+  },
+  "buttons": {
+    "ru_shift": {
+      "outline": "ru_shift",
+      "icon": "key-shift",
+      "action": {
+        "locking": {
+          "lock_view": "ru_upper",
+          "unlock_view": "base"
+        }
+      }
+    },
+    "ru_back": {
+      "outline": "ru_back",
+      "icon": "edit-clear-symbolic",
+      "action": "erase"
+    },
+    "ru_menu": {
+      "outline": "ru_menu",
+      "icon": "keyboard-mode-symbolic",
+      "action": "show_prefs"
+    },
+    "ru_switch": {
+      "outline": "ru_switch",
+      "label": "EN",
+      "action": {
+        "set_view": "us"
+      }
+    },
+    "ru_space": {
+      "outline": "ru_space",
+      "text": " "
+    },
+    "ru_enter": {
+      "outline": "ru_enter",
+      "icon": "key-enter",
+      "keysym": "Return"
+    },
+    "ru_digits": {
+      "outline": "ru_digits",
+      "label": "123",
+      "action": {
+        "set_view": "ru_numbers"
+      }
+    },
+    "ru_letters": {
+      "outline": "ru_letters",
+      "label": "АБВ",
+      "action": {
+        "set_view": "base"
+      }
+    },
+    "ru_symbols": {
+      "outline": "ru_symbols",
+      "label": "*/=",
+      "action": {
+        "set_view": "ru_symbols"
+      }
+    },
+    "ru_dot": {
+      "outline": "ru_dot",
+      "text": "."
+    },
+    "й": {
+      "outline": "й",
+      "text": "й"
+    },
+    "ц": {
+      "outline": "ц",
+      "text": "ц"
+    },
+    "у": {
+      "outline": "у",
+      "text": "у"
+    },
+    "к": {
+      "outline": "к",
+      "text": "к"
+    },
+    "е": {
+      "outline": "е",
+      "text": "е"
+    },
+    "н": {
+      "outline": "н",
+      "text": "н"
+    },
+    "г": {
+      "outline": "г",
+      "text": "г"
+    },
+    "ш": {
+      "outline": "ш",
+      "text": "ш"
+    },
+    "щ": {
+      "outline": "щ",
+      "text": "щ"
+    },
+    "з": {
+      "outline": "з",
+      "text": "з"
+    },
+    "х": {
+      "outline": "х",
+      "text": "х"
+    },
+    "ф": {
+      "outline": "ф",
+      "text": "ф"
+    },
+    "ы": {
+      "outline": "ы",
+      "text": "ы"
+    },
+    "в": {
+      "outline": "в",
+      "text": "в"
+    },
+    "а": {
+      "outline": "а",
+      "text": "а"
+    },
+    "п": {
+      "outline": "п",
+      "text": "п"
+    },
+    "р": {
+      "outline": "р",
+      "text": "р"
+    },
+    "о": {
+      "outline": "о",
+      "text": "о"
+    },
+    "л": {
+      "outline": "л",
+      "text": "л"
+    },
+    "д": {
+      "outline": "д",
+      "text": "д"
+    },
+    "ж": {
+      "outline": "ж",
+      "text": "ж"
+    },
+    "э": {
+      "outline": "э",
+      "text": "э"
+    },
+    "я": {
+      "outline": "я",
+      "text": "я"
+    },
+    "ч": {
+      "outline": "ч",
+      "text": "ч"
+    },
+    "с": {
+      "outline": "с",
+      "text": "с"
+    },
+    "м": {
+      "outline": "м",
+      "text": "м"
+    },
+    "и": {
+      "outline": "и",
+      "text": "и"
+    },
+    "т": {
+      "outline": "т",
+      "text": "т"
+    },
+    "ь": {
+      "outline": "ь",
+      "text": "ь"
+    },
+    "б": {
+      "outline": "б",
+      "text": "б"
+    },
+    "ю": {
+      "outline": "ю",
+      "text": "ю"
+    },
+    "Й": {
+      "outline": "Й",
+      "text": "Й"
+    },
+    "Ц": {
+      "outline": "Ц",
+      "text": "Ц"
+    },
+    "У": {
+      "outline": "У",
+      "text": "У"
+    },
+    "К": {
+      "outline": "К",
+      "text": "К"
+    },
+    "Е": {
+      "outline": "Е",
+      "text": "Е"
+    },
+    "Н": {
+      "outline": "Н",
+      "text": "Н"
+    },
+    "Г": {
+      "outline": "Г",
+      "text": "Г"
+    },
+    "Ш": {
+      "outline": "Ш",
+      "text": "Ш"
+    },
+    "Щ": {
+      "outline": "Щ",
+      "text": "Щ"
+    },
+    "З": {
+      "outline": "З",
+      "text": "З"
+    },
+    "Х": {
+      "outline": "Х",
+      "text": "Х"
+    },
+    "Ф": {
+      "outline": "Ф",
+      "text": "Ф"
+    },
+    "Ы": {
+      "outline": "Ы",
+      "text": "Ы"
+    },
+    "В": {
+      "outline": "В",
+      "text": "В"
+    },
+    "А": {
+      "outline": "А",
+      "text": "А"
+    },
+    "П": {
+      "outline": "П",
+      "text": "П"
+    },
+    "Р": {
+      "outline": "Р",
+      "text": "Р"
+    },
+    "О": {
+      "outline": "О",
+      "text": "О"
+    },
+    "Л": {
+      "outline": "Л",
+      "text": "Л"
+    },
+    "Д": {
+      "outline": "Д",
+      "text": "Д"
+    },
+    "Ж": {
+      "outline": "Ж",
+      "text": "Ж"
+    },
+    "Э": {
+      "outline": "Э",
+      "text": "Э"
+    },
+    "Я": {
+      "outline": "Я",
+      "text": "Я"
+    },
+    "Ч": {
+      "outline": "Ч",
+      "text": "Ч"
+    },
+    "С": {
+      "outline": "С",
+      "text": "С"
+    },
+    "М": {
+      "outline": "М",
+      "text": "М"
+    },
+    "И": {
+      "outline": "И",
+      "text": "И"
+    },
+    "Т": {
+      "outline": "Т",
+      "text": "Т"
+    },
+    "Ь": {
+      "outline": "Ь",
+      "text": "Ь"
+    },
+    "Б": {
+      "outline": "Б",
+      "text": "Б"
+    },
+    "Ю": {
+      "outline": "Ю",
+      "text": "Ю"
+    },
+    "ru_pad": {
+      "outline": "ru_pad",
+      "text": " "
+    },
+    "ru_toggle": {
+      "outline": "ru_toggle",
+      "label": "123",
+      "action": {
+        "set_view": "ru_numbers"
+      }
+    },
+    "ru_erase": {
+      "outline": "ru_erase",
+      "icon": "edit-clear-symbolic",
+      "action": "erase"
+    },
+    "us_shift": {
+      "outline": "us_shift",
+      "icon": "key-shift",
+      "action": {
+        "locking": {
+          "lock_view": "us_upper",
+          "unlock_view": "us"
+        }
+      }
+    },
+    "us_back": {
+      "outline": "us_back",
+      "icon": "edit-clear-symbolic",
+      "action": "erase"
+    },
+    "us_menu": {
+      "outline": "us_menu",
+      "icon": "keyboard-mode-symbolic",
+      "action": "show_prefs"
+    },
+    "us_switch": {
+      "outline": "us_switch",
+      "label": "РУ",
+      "action": {
+        "set_view": "base"
+      }
+    },
+    "us_space": {
+      "outline": "us_space",
+      "text": " "
+    },
+    "us_enter": {
+      "outline": "us_enter",
+      "icon": "key-enter",
+      "keysym": "Return"
+    },
+    "us_digits": {
+      "outline": "us_digits",
+      "label": "123",
+      "action": {
+        "set_view": "us_numbers"
+      }
+    },
+    "us_letters": {
+      "outline": "us_letters",
+      "label": "ABC",
+      "action": {
+        "set_view": "us"
+      }
+    },
+    "us_symbols": {
+      "outline": "us_symbols",
+      "label": "*/=",
+      "action": {
+        "set_view": "us_symbols"
+      }
+    },
+    "us_dot": {
+      "outline": "us_dot",
+      "text": "."
+    },
+    "q": {
+      "outline": "q",
+      "text": "q"
+    },
+    "w": {
+      "outline": "w",
+      "text": "w"
+    },
+    "e": {
+      "outline": "e",
+      "text": "e"
+    },
+    "r": {
+      "outline": "r",
+      "text": "r"
+    },
+    "t": {
+      "outline": "t",
+      "text": "t"
+    },
+    "y": {
+      "outline": "y",
+      "text": "y"
+    },
+    "u": {
+      "outline": "u",
+      "text": "u"
+    },
+    "i": {
+      "outline": "i",
+      "text": "i"
+    },
+    "o": {
+      "outline": "o",
+      "text": "o"
+    },
+    "p": {
+      "outline": "p",
+      "text": "p"
+    },
+    "a": {
+      "outline": "a",
+      "text": "a"
+    },
+    "s": {
+      "outline": "s",
+      "text": "s"
+    },
+    "d": {
+      "outline": "d",
+      "text": "d"
+    },
+    "f": {
+      "outline": "f",
+      "text": "f"
+    },
+    "g": {
+      "outline": "g",
+      "text": "g"
+    },
+    "h": {
+      "outline": "h",
+      "text": "h"
+    },
+    "j": {
+      "outline": "j",
+      "text": "j"
+    },
+    "k": {
+      "outline": "k",
+      "text": "k"
+    },
+    "l": {
+      "outline": "l",
+      "text": "l"
+    },
+    "z": {
+      "outline": "z",
+      "text": "z"
+    },
+    "x": {
+      "outline": "x",
+      "text": "x"
+    },
+    "c": {
+      "outline": "c",
+      "text": "c"
+    },
+    "v": {
+      "outline": "v",
+      "text": "v"
+    },
+    "b": {
+      "outline": "b",
+      "text": "b"
+    },
+    "n": {
+      "outline": "n",
+      "text": "n"
+    },
+    "m": {
+      "outline": "m",
+      "text": "m"
+    },
+    "Q": {
+      "outline": "Q",
+      "text": "Q"
+    },
+    "W": {
+      "outline": "W",
+      "text": "W"
+    },
+    "E": {
+      "outline": "E",
+      "text": "E"
+    },
+    "R": {
+      "outline": "R",
+      "text": "R"
+    },
+    "T": {
+      "outline": "T",
+      "text": "T"
+    },
+    "Y": {
+      "outline": "Y",
+      "text": "Y"
+    },
+    "U": {
+      "outline": "U",
+      "text": "U"
+    },
+    "I": {
+      "outline": "I",
+      "text": "I"
+    },
+    "O": {
+      "outline": "O",
+      "text": "O"
+    },
+    "P": {
+      "outline": "P",
+      "text": "P"
+    },
+    "A": {
+      "outline": "A",
+      "text": "A"
+    },
+    "S": {
+      "outline": "S",
+      "text": "S"
+    },
+    "D": {
+      "outline": "D",
+      "text": "D"
+    },
+    "F": {
+      "outline": "F",
+      "text": "F"
+    },
+    "G": {
+      "outline": "G",
+      "text": "G"
+    },
+    "H": {
+      "outline": "H",
+      "text": "H"
+    },
+    "J": {
+      "outline": "J",
+      "text": "J"
+    },
+    "K": {
+      "outline": "K",
+      "text": "K"
+    },
+    "L": {
+      "outline": "L",
+      "text": "L"
+    },
+    "Z": {
+      "outline": "Z",
+      "text": "Z"
+    },
+    "X": {
+      "outline": "X",
+      "text": "X"
+    },
+    "C": {
+      "outline": "C",
+      "text": "C"
+    },
+    "V": {
+      "outline": "V",
+      "text": "V"
+    },
+    "B": {
+      "outline": "B",
+      "text": "B"
+    },
+    "N": {
+      "outline": "N",
+      "text": "N"
+    },
+    "M": {
+      "outline": "M",
+      "text": "M"
+    },
+    "us_pad": {
+      "outline": "us_pad",
+      "text": " "
+    },
+    "us_toggle": {
+      "outline": "us_toggle",
+      "label": "123",
+      "action": {
+        "set_view": "us_numbers"
+      }
+    },
+    "us_erase": {
+      "outline": "us_erase",
+      "icon": "edit-clear-symbolic",
+      "action": "erase"
+    },
+    "Ctrl": {
+      "outline": "toolbar",
+      "label": "Ctrl",
+      "modifier": "Control"
+    },
+    "Alt": {
+      "outline": "toolbar",
+      "label": "Alt",
+      "modifier": "Alt"
+    },
+    "Shift": {
+      "outline": "toolbar",
+      "label": "Shift",
+      "modifier": "Shift"
+    },
+    "Esc": {
+      "outline": "toolbar",
+      "label": "Esc",
+      "keysym": "Escape"
+    },
+    "Tab": {
+      "outline": "toolbar",
+      "label": "Tab",
+      "keysym": "Tab"
+    },
+    "←": {
+      "outline": "toolbar",
+      "label": "←",
+      "keysym": "Left"
+    },
+    "↑": {
+      "outline": "toolbar",
+      "label": "↑",
+      "keysym": "Up"
+    },
+    "↓": {
+      "outline": "toolbar",
+      "label": "↓",
+      "keysym": "Down"
+    },
+    "→": {
+      "outline": "toolbar",
+      "label": "→",
+      "keysym": "Right"
+    },
+    "F1": {
+      "outline": "command",
+      "keysym": "F1",
+      "label": "F1"
+    },
+    "F2": {
+      "outline": "command",
+      "keysym": "F2",
+      "label": "F2"
+    },
+    "F3": {
+      "outline": "command",
+      "keysym": "F3",
+      "label": "F3"
+    },
+    "F4": {
+      "outline": "command",
+      "keysym": "F4",
+      "label": "F4"
+    },
+    "F5": {
+      "outline": "command",
+      "keysym": "F5",
+      "label": "F5"
+    },
+    "F6": {
+      "outline": "command",
+      "keysym": "F6",
+      "label": "F6"
+    },
+    "F7": {
+      "outline": "command",
+      "keysym": "F7",
+      "label": "F7"
+    },
+    "F8": {
+      "outline": "command",
+      "keysym": "F8",
+      "label": "F8"
+    },
+    "F9": {
+      "outline": "command",
+      "keysym": "F9",
+      "label": "F9"
+    },
+    "F10": {
+      "outline": "command",
+      "keysym": "F10",
+      "label": "F10"
+    },
+    "F11": {
+      "outline": "command",
+      "keysym": "F11",
+      "label": "F11"
+    },
+    "F12": {
+      "outline": "command",
+      "keysym": "F12",
+      "label": "F12"
+    },
+    "Home": {
+      "outline": "command",
+      "keysym": "Home",
+      "label": "Home"
+    },
+    "End": {
+      "outline": "command",
+      "keysym": "End",
+      "label": "End"
+    },
+    "Insert": {
+      "outline": "command",
+      "keysym": "Insert",
+      "label": "Insert"
+    },
+    "Menu": {
+      "outline": "command",
+      "keysym": "Menu",
+      "label": "Menu"
+    },
+    "Pause": {
+      "outline": "command",
+      "keysym": "Pause",
+      "label": "Pause"
+    },
+    "Break": {
+      "outline": "command",
+      "keysym": "Break",
+      "label": "Break"
+    },
+    "PgUp": {
+      "outline": "command",
+      "keysym": "Page_Up",
+      "label": "PgUp"
+    },
+    "PgDn": {
+      "outline": "command",
+      "keysym": "Page_Down",
+      "label": "PgDn"
+    },
+    "Del": {
+      "outline": "command",
+      "keysym": "Delete",
+      "label": "Del"
+    },
+    "settings": {
+      "outline": "command",
+      "icon": "keyboard-mode-symbolic",
+      "action": "show_prefs"
+    },
+    "Enter": {
+      "outline": "command",
+      "icon": "key-enter",
+      "keysym": "Return"
+    },
+    "ru_more": {
+      "outline": "toolbar",
+      "label": ">_",
+      "action": {
+        "set_view": "ru_actions"
+      }
+    },
+    "ru_return": {
+      "outline": "command",
+      "label": "АБВ",
+      "action": {
+        "set_view": "base"
+      }
+    },
+    "ru_close": {
+      "outline": "toolbar",
+      "label": "↩",
+      "action": {
+        "set_view": "base"
+      }
+    },
+    "us_more": {
+      "outline": "toolbar",
+      "label": ">_",
+      "action": {
+        "set_view": "us_actions"
+      }
+    },
+    "us_return": {
+      "outline": "command",
+      "label": "ABC",
+      "action": {
+        "set_view": "us"
+      }
+    },
+    "us_close": {
+      "outline": "toolbar",
+      "label": "↩",
+      "action": {
+        "set_view": "us"
+      }
+    },
+    "thin-": {
+      "outline": "thin",
+      "text": "-"
+    },
+    "thin/": {
+      "outline": "thin",
+      "text": "/"
+    },
+    "thin|": {
+      "outline": "thin",
+      "text": "|"
+    },
+    "thin.": {
+      "outline": "thin",
+      "text": "."
+    }
+  }
+}

@@ -1,0 +1,184 @@
+--- a/check/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_kal.c
++++ b/check/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_kal.c
+@@ -3897,6 +3897,57 @@
+ /*----------------------------------------------------------------------------*/
+ 
++#include <linux/of.h>
++
++/* Бюджет относится к одной паузе IRQ. Не создаём новых передач. */
++static bool miel_hif_pending(struct GLUE_INFO *glue)
++{
++	struct ADAPTER *ad = glue->prAdapter;
++	struct GL_HIF_INFO *hif = &glue->rHifInfo;
++
++	if (READ_ONCE(glue->fgIsInSuspendMode) || READ_ONCE(hif->fgIsPowerOff) ||
++	    READ_ONCE(ad->rAcpiState) != ACPI_STATE_D0 ||
++	    READ_ONCE(fgIsBusAccessFailed) || kalIsResetting() ||
++	    nicSerIsTxStop(ad) || wlanIsChipNoAck(ad))
++		return false;
++
++	return READ_ONCE(hif->TxRing[TX_RING_CMD_IDX_2].u4UsedCnt) ||
++	       READ_ONCE(hif->rTokenInfo.u4UsedCnt) ||
++	       READ_ONCE(ad->rPendingCmdQueue.u4NumElem);
++}
++
++static bool miel_hif_wait(struct GLUE_INFO *glue, unsigned int *tries)
++{
++	for (;;) {
++		long ret;
++
++		if (READ_ONCE(glue->ulFlag) & GLUE_FLAG_HIF_PROCESS)
++			return false;
++		if (!miel_hif_pending(glue))
++			*tries = 0;
++		else if (*tries < 3) {
++			ret = wait_event_interruptible_timeout(glue->waitq_hif,
++				READ_ONCE(glue->ulFlag) & GLUE_FLAG_HIF_PROCESS,
++				msecs_to_jiffies(250));
++			if (ret > 0)
++				return false;
++			if (ret < 0 || !miel_hif_pending(glue))
++				continue;
++			if (READ_ONCE(glue->ulFlag) & GLUE_FLAG_HIF_PROCESS)
++				return false;
++			/* Программное событие не снимает маску аппаратного IRQ. */
++			++*tries;
++			pr_info_ratelimited("MIEL74 HIF check %u without IRQ\n", *tries);
++			return true;
++		}
++		wait_event_interruptible(glue->waitq_hif,
++			READ_ONCE(glue->ulFlag) & GLUE_FLAG_HIF_PROCESS);
++	}
++}
++
+ int hif_thread(void *data)
+ {
++	const bool miel = of_machine_is_compatible("xiaomi,miel");
++	unsigned int miel_tries = 0;
++	bool miel_poll = false;
+ 	struct net_device *dev = data;
+ 	struct GLUE_INFO *prGlueInfo = *((struct GLUE_INFO **)
+@@ -3941,9 +3992,15 @@
+ 		 *
+ 		 */
+-		do {
+-			ret = wait_event_interruptible(prGlueInfo->waitq_hif,
+-				((prGlueInfo->ulFlag & GLUE_FLAG_HIF_PROCESS)
+-				!= 0));
+-		} while (ret != 0);
++		if (miel) {
++			miel_poll = miel_hif_wait(prGlueInfo, &miel_tries);
++			if (READ_ONCE(prGlueInfo->ulFlag) & GLUE_FLAG_HALT ||
++			    kalIsResetting())
++				break;
++		} else {
++			do {
++				ret = wait_event_interruptible(prGlueInfo->waitq_hif,
++					prGlueInfo->ulFlag & GLUE_FLAG_HIF_PROCESS);
++			} while (ret != 0);
++		}
+ 
+ 		kalTraceBegin("hif_thread");
+@@ -3968,5 +4025,7 @@
+ 		fgEnInt = test_and_clear_bit(
+ 			GLUE_FLAG_INT_BIT, &prGlueInfo->ulFlag);
+-		if (fgEnInt ||
++		if (fgEnInt)
++			miel_tries = 0;
++		if (fgEnInt || miel_poll ||
+ 		    test_and_clear_bit(GLUE_FLAG_DRV_INT_BIT,
+ 				       &prGlueInfo->ulFlag)) {
+@@ -3976,5 +4035,6 @@
+ 			 * interrupt later
+ 			 */
+-			prAdapter->fgIsIntEnable = FALSE;
++			if (fgEnInt || !miel_poll)
++				prAdapter->fgIsIntEnable = FALSE;
+ 			if (prGlueInfo->ulFlag & GLUE_FLAG_HALT
+ 				|| kalIsResetting()
+--- a/check/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/kal_pdma.c
++++ b/check/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/kal_pdma.c
+@@ -559,16 +559,37 @@
+ }
+ 
++/* Только команда HIF с ожидаемым ответом ещё не попала ни в одну
++ * очередь. Остальными по-прежнему владеет штатный путь завершения. */
++static void miel_cmd_rejected(struct GLUE_INFO *glue, struct CMD_INFO *cmd)
++{
++	struct ADAPTER *ad = glue->prAdapter;
++
++	if (!cmd->pfHifTxCmdDoneCb || (cmd->fgSetQuery && !cmd->fgNeedResp) ||
++	    (cmd->eCmdType != COMMAND_TYPE_GENERAL_IOCTL &&
++	     cmd->eCmdType != COMMAND_TYPE_NETWORK_IOCTL))
++		return;
++	if (cmd->pfCmdTimeoutHandler)
++		cmd->pfCmdTimeoutHandler(ad, cmd);
++	else
++		wlanReleaseCommand(ad, cmd, TX_RESULT_QUEUE_CLEARANCE);
++	nicTxReleaseResource_PSE(ad, nicTxGetCmdResourceType(cmd),
++				 nicTxGetCmdPageCount(ad, cmd), TRUE);
++	cmdBufFreeCmdInfo(ad, cmd);
++}
++
+ enum ENUM_CMD_TX_RESULT kalDevWriteCmd(IN struct GLUE_INFO *prGlueInfo,
+ 	IN struct CMD_INFO *prCmdInfo, IN uint8_t ucTC)
+ {
+-	struct GL_HIF_INFO *prHifInfo = NULL;
+-
+-	ASSERT(prGlueInfo);
+-	prHifInfo = &prGlueInfo->rHifInfo;
+-
++	enum ENUM_CMD_TX_RESULT ret;
++
++	ASSERT(prGlueInfo);
+ 	if (nicSerIsTxStop(prGlueInfo->prAdapter))
+-		return kalDevWriteCmdByQueue(prGlueInfo, prCmdInfo, ucTC);
+-
+-	return halWpdmaWriteCmd(prGlueInfo, prCmdInfo, ucTC);
++		ret = kalDevWriteCmdByQueue(prGlueInfo, prCmdInfo, ucTC);
++	else
++		ret = halWpdmaWriteCmd(prGlueInfo, prCmdInfo, ucTC);
++
++	if (ret == CMD_TX_RESULT_FAILED)
++		miel_cmd_rejected(prGlueInfo, prCmdInfo);
++	return ret;
+ }
+ 
+@@ -586,5 +607,4 @@
+ 	if (prTxReq == NULL) {
+ 		DBGLOG(HAL, ERROR, "kmalloc() TX_CMD_REQ error\n");
+-		halWpdmaWriteCmd(prGlueInfo, prCmdInfo, ucTC);
+ 		return CMD_TX_RESULT_FAILED;
+ 	}
+@@ -618,4 +638,6 @@
+ 						prTxReq->prCmdInfo);
+ 			} else {
++				if (ret == CMD_TX_RESULT_FAILED)
++					miel_cmd_rejected(prGlueInfo, prTxReq->prCmdInfo);
+ 				DBGLOG(HAL, ERROR, "ret: %d\n", ret);
+ 			}
+--- a/check/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/hal_pdma.c
++++ b/check/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/hal_pdma.c
+@@ -2189,9 +2189,12 @@
+ 			DBGLOG_MEM32(HAL, ERROR, prCmdInfo->pucTxp,
+ 				prCmdInfo->u4TxpLen);
+-		return FALSE;
++		return CMD_TX_RESULT_FAILED;
+ 	}
+ #endif /* CFG_SUPPORT_CONNAC2X == 1 */
+-	if (prMemOps->allocRuntimeMem)
++	if (prMemOps->allocRuntimeMem) {
+ 		pucSrc = prMemOps->allocRuntimeMem(u4TotalLen);
++		if (!pucSrc)
++			return CMD_TX_RESULT_FAILED;
++	}
+ 
+ 	if (prSwWfdmaInfo->fgIsEnSwWfdma) {
+@@ -2223,5 +2226,6 @@
+ 		if (prMemOps->freeBuf)
+ 			prMemOps->freeBuf(pucSrc, u4TotalLen);
+-		ASSERT(0);
++		pTxCell->pPacket = NULL;
++		pTxCell->pBuffer = NULL;
+ 		return CMD_TX_RESULT_FAILED;
+ 	}

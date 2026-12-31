@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin
+busybox mount -t proc proc /proc
+busybox mount -t sysfs sysfs /sys
+busybox --install -s /bin
+trap 'echo V369_ABORT; busybox poweroff -f' EXIT
+grep -q linux,dummy-virt /proc/device-tree/compatible
+snapshot() {
+    printf 'slot-successful:a=%s\nslot-unbootable:a=%s\nslot-retry-count:a=0\n' "$1" "$2"
+    printf 'slot-successful:b=%s\nslot-unbootable:b=%s\nslot-retry-count:b=%s\n' "$3" "$4" "$5"
+}
+check() {
+    rc=0
+    result=$(/slots369) || rc=$?
+    test "$result" = "$1" && test "$rc" = "$2" || exit 1
+}
+snapshot yes no no no 1 | check metadata-only 0
+snapshot yes no yes no 0 | check metadata-only 0
+snapshot no no no no 2 | check a-unconfirmed 1
+snapshot yes yes no no 2 | check conflict 1
+snapshot yes no no no 0 | check b-unconfirmed 1
+snapshot yes no no yes 1 | check b-unconfirmed 1
+snapshot yes no no no 8 | check unknown 1
+snapshot yes no no no 1 | head -n 5 | check unknown 1
+snapshot yes no no no 1 | sed 's/retry-count:b/retry-count:a/' | check unknown 1
+echo V369_SLOTS_OK cases=9 bootability=unknown
+trap - EXIT
+busybox poweroff -f

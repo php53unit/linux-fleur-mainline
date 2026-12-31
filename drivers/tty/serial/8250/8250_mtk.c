@@ -10,6 +10,7 @@
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/miel-lpm.h>
 #include <linux/of_irq.h>
 #include <linux/of_platform.h>
 #include <linux/pinctrl/consumer.h>
@@ -611,12 +612,64 @@ static void mtk8250_remove(struct platform_device *pdev)
 	pm_runtime_put_noidle(&pdev->dev);
 }
 
+#ifdef MIEL_LPM
+#include "miel-uart-tx.h"
+
+static struct uart_port *miel_tx_port;
+
+int miel_lpm_tx(const u8 *buf, size_t len)
+{
+	struct uart_port *port = READ_ONCE(miel_tx_port);
+	unsigned long flags;
+	int ret;
+
+	if (!port)
+		return -ENODEV;
+	if (!uart_port_trylock_irqsave(port, &flags))
+		return -EBUSY;
+	ret = miel_uart_frame(port, buf, len);
+	uart_port_unlock_irqrestore(port, flags);
+	return ret;
+}
+
+/* Удерживаем только остановленную консоль.
+ * Не меняем делители, RX и режим выводов.
+ */
+static int miel_hold_uart(struct device *dev, struct uart_port *port)
+{
+	int ret;
+
+	if (!uart_console(port) || !console_suspend_enabled ||
+	    !(READ_ONCE(port->cons->flags) & CON_SUSPENDED) ||
+	    (port->cons->cflag & (CBAUD | CSIZE | PARENB | CSTOPB | CRTSCTS)) !=
+	    (B921600 | CS8) ||
+	    !port->state || READ_ONCE(port->state->port.count) ||
+	    port->regshift != 2 || port->iotype != UPIO_MEM32 ||
+	    port->dev != dev || of_alias_get_id(dev->of_node, "serial") != 0 ||
+	    device_may_wakeup(dev) || of_property_present(dev->of_node, "dmas"))
+		return -EBUSY;
+	ret = pm_runtime_resume_and_get(dev);
+	if (ret < 0)
+		return ret;
+	WRITE_ONCE(miel_tx_port, port);
+	return 0;
+}
+#endif
+
 static int __maybe_unused mtk8250_suspend(struct device *dev)
 {
 	struct mtk8250_data *data = dev_get_drvdata(dev);
 	int irq = data->rx_wakeup_irq;
 	int err;
 
+#ifdef MIEL_LPM
+	if (miel_lpm_uart_enabled()) {
+		struct uart_port *port = &data->uport->port;
+
+		if (port->mapbase == 0x11002000)
+			return miel_hold_uart(dev, port);
+	}
+#endif
 	serial8250_suspend_port(data->uport);
 
 	pinctrl_pm_select_sleep_state(dev);
@@ -640,6 +693,13 @@ static int __maybe_unused mtk8250_resume(struct device *dev)
 	struct mtk8250_data *data = dev_get_drvdata(dev);
 	int irq = data->rx_wakeup_irq;
 
+#ifdef MIEL_LPM
+	if (READ_ONCE(miel_tx_port) == &data->uport->port) {
+		WRITE_ONCE(miel_tx_port, NULL);
+		pm_runtime_put(dev);
+		return 0;
+	}
+#endif
 	if (irq >= 0)
 		disable_irq_wake(irq);
 	pinctrl_pm_select_default_state(dev);

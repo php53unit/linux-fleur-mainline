@@ -1,0 +1,11 @@
+fleur V14.0.6.0.TKERUXM wlan_drv_gen4m.ko SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
+vermagic=4.14.186-perf-ga09573ec68af SMP preempt mod_unload modversions aarch64
+kalDevRegRead OK
+halHifSwInfoInit OK
+HOST_BUS_TIMEOUT direct markers absent
+wlanIsChipNoAck OK
+glResetInit OK
+glResetTrigger OK
+mtk_wifi_trigger_reset OK
+glResetCallback OK
+mtk_wifi_reset_main OK

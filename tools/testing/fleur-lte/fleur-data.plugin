@@ -1,0 +1,6 @@
+[Plugin]
+Id=fleur-data
+Name=Модем
+Types=quick-setting;
+Comment=Мобильный интернет выбранной SIM
+Plugin=/usr/lib/aarch64-linux-gnu/phosh/plugins/libphosh-plugin-fleur-data-quick-setting.so

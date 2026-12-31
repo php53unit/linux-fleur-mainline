@@ -1,0 +1,36 @@
+# Выдаём только классификацию двух проходов, без адресов и сырых APC.
+emi="emi=unread r27=unknown r18=unknown"
+if test "$rc" = 13 && { test "${session:-0}" = 1 || test "$gps" != unknown; }; then
+    emi="emi=invalid r27=unknown r18=unknown"
+    snapshot=$(awk '
+        /FLEUR340 / {
+            sub(/^.*FLEUR340 /, "")
+            if ($0 ~ /^region=(18|27|29) range=exact apc=(matches|unexpected)$/ ||
+                $0 ~ /^region=(18|27|29) range=(zero|reversed|mismatch) apc=unknown$/) {
+                if (done || seen[$1]++) bad=1
+                values[$1]=substr($2,7) ":" substr($3,5)
+                count++
+            } else if ($0 ~ /^calls=24 stop=(owner-lock-unverified|gps-conflict|profile-mismatch) lock=unknown owner=unknown writes=0 power=untouched$/) {
+                done++
+                reason=substr($2,6)
+            } else if ($0 ~ /^calls=([1-9]|1[0-9]|2[0-4]) stop=(changed|context-changed|service_echo|unsupported_or_error|firmware_error|out_of_dram|apc_format|offset_echo|command_echo) lock=unknown owner=unknown writes=0 power=untouched$/) {
+                done++
+                failure=substr($2,6)
+            } else bad=1
+        }
+        END {
+            if (bad || done!=1) exit
+            if (failure && !count) print "failed", "unknown", "unknown", failure
+            if (reason && count==3) {
+                if (reason=="owner-lock-unverified")
+                    for (k in values) if (values[k]!="exact:matches") exit
+                print "snapshot", values["region=27"], values["region=18"], reason
+            }
+        }' "$dir/report")
+    if test -n "$snapshot"; then
+        set -- $snapshot
+        emi="emi=$1 r27=$2 r18=$3"
+        stop=$4
+    fi
+fi
+body="$body $emi lock=unknown gps_dt=$gps gps=unknown dma=unknown stop=$stop"

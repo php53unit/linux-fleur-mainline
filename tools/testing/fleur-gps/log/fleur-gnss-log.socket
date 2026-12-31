@@ -1,0 +1,13 @@
+[Unit]
+Description=Копия потока GNSS для Log GPS
+
+[Socket]
+ListenSequentialPacket=/run/fleur-gnss/log.sock
+FileDescriptorName=log
+SocketUser=phosh
+SocketMode=0600
+Service=fleur-gnss.service
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

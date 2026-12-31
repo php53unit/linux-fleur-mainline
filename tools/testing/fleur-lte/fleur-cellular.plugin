@@ -1,0 +1,6 @@
+[Plugin]
+Id=fleur-cellular
+Name=Cellular
+Types=quick-setting;
+Comment=Управление радио и выбор SIM
+Plugin=/usr/lib/aarch64-linux-gnu/phosh/plugins/libphosh-plugin-fleur-cellular-quick-setting.so

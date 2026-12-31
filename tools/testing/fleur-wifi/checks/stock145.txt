@@ -1,0 +1,6 @@
+SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
+mtk_axi_interrupt halDisableInterrupt @370000a8 kalSetIntEvent
+kalSetIntEvent set_bit __wake_up
+hif_thread @37007668 @37000088 kalIsResetting wlanIST complete
+wlanOffStopWlanThreads wait_for_completion_interruptible @528f8a08 @72a000c8 @8b080260 wait_for_completion_interruptible wait_for_completion_interruptible
+glBusFreeIrq @b946ea60 synchronize_irq @b946ea60 free_irq

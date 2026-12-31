@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin
+trap 'echo V380_ABORT; busybox poweroff -f' EXIT
+busybox mount -t proc proc /proc
+busybox mount -t sysfs sysfs /sys
+busybox grep -q linux,dummy-virt /proc/device-tree/compatible
+busybox insmod /probe380.ko
+echo V380_GUEST_OK
+trap - EXIT
+busybox poweroff -f

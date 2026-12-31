@@ -1,0 +1,33 @@
+#!/bin/sh
+# Этот файл запускается через exec из PID 1. До проверки SD остаётся RAM.
+set -eu
+test "$$" -eq 1
+test -f /run/sd410/ready
+if ! /sd-root /dev/mmcblk0p1; then
+    echo 'MIEL410 SD_ROOT_FAILED' >/dev/console
+    while :; do busybox sleep 60; done
+fi
+wpa_cli -p /run/wpa410 -i wlan0 terminate >/dev/null
+if test -s /run/sshd.pid; then
+    read -r oldpid </run/sshd.pid
+    kill "$oldpid"
+fi
+# Штатная служба на SD вновь привяжет USB-контроллер.
+printf '\n' >/sys/kernel/config/usb_gadget/miel/UDC
+mkdir -p /run/systemd/system/multi-user.target.wants
+cp /sd-wifi410 /run/sd410/start
+cp /dhcp410 /run/sd410/dhcp
+cat >/run/systemd/system/miel-wifi410.service <<'UNIT'
+[Unit]
+Description=Miel Wi-Fi from SD
+After=local-fs.target
+Before=multi-user.target
+ConditionPathExists=/run/sd410/wpa.conf
+[Service]
+Type=simple
+ExecStart=/bin/sh /run/sd410/start
+[Install]
+WantedBy=multi-user.target
+UNIT
+ln -s ../miel-wifi410.service /run/systemd/system/multi-user.target.wants/miel-wifi410.service
+exec /handoff

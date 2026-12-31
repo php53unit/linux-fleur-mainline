@@ -1,0 +1,1 @@
+V230_FLAVOR field=0x11cb40 selector=5 adie=0x6635 suffix=a ip_set=2

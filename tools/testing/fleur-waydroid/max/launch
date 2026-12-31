@@ -1,0 +1,4 @@
+#!/usr/bin/python3 -I
+import socket
+with socket.socket(socket.AF_UNIX) as s:
+    s.connect("/run/fleur-max.sock")

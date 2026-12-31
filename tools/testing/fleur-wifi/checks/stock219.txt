@@ -1,0 +1,1 @@
+V219_POWER query=4 length=4 result=0 field=0x27664 ist_skip=3 stop_requires=0

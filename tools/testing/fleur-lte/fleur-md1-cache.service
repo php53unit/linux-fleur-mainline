@@ -1,0 +1,11 @@
+[Unit]
+Description=Восстановление проверенного набора MD1 в RAM
+Before=fleur-cellular-start.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -B /usr/local/lib/fleur-lte/fleur-md1-cache.py
+TimeoutStartSec=180
+LimitCORE=0
+UMask=0077

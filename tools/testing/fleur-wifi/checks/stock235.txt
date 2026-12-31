@@ -1,0 +1,1 @@
+V235_SPI pre_bit=0 post_bit=5 limit=10 commands=b024,b02c data=0x58 shift=16

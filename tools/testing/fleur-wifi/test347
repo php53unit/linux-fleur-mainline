@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+# Синтетические строки доступны только тестовому init в QEMU.
+cd /run/miel-v344
+echo 'MIEL344 errno=13' >result
+echo 'FLEUR343 gps_node=1 available=0 bound=0' >base
+echo 'FLEUR342 session-rc=-13 iomem=untouched power=untouched' >end
+cp base report
+for id in 18 27 29; do echo "FLEUR340 region=$id range=exact apc=matches" >>report; done
+echo 'FLEUR340 calls=24 stop=owner-lock-unverified lock=unknown owner=unknown writes=0 power=untouched' >>report
+cat end >>report
+/report345
+grep -q 'emi=snapshot r27=exact:matches r18=exact:matches lock=unknown' /run/frame345
+cat /run/frame345
+sed -i '/region=29/d' report
+/report345
+grep -q 'emi=invalid r27=unknown r18=unknown' /run/frame345
+cp base report
+echo 'FLEUR340 calls=1 stop=unsupported_or_error lock=unknown owner=unknown writes=0 power=untouched' >>report
+cat end >>report
+/report345
+grep -q 'emi=failed .*stop=unsupported_or_error ' /run/frame345
+cat /run/frame345
+echo V347_FIELDS_OK

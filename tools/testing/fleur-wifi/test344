@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+busybox mount -t proc proc /proc
+busybox mount -t sysfs sysfs /sys
+busybox mount -t devtmpfs devtmpfs /dev
+busybox --install -s /bin
+trap 'echo V344_ABORT; busybox poweroff -f' EXIT
+grep -q linux,dummy-virt /proc/device-tree/compatible
+test ! -e /sys/block/mmcblk0
+if grep -q duplicate344 /proc/cmdline; then
+    if /diag344; then exit 1; fi
+    test ! -e /run/miel-v344
+    if test -x /report345; then
+        if /report345; then exit 1; fi
+        test ! -e /run/frame345
+    fi
+    echo V344_DUPLICATE_OK
+else
+    insmod /miel-wmt-memory.ko
+    /diag344
+    grep -qx 'MIEL344 errno=19' /run/miel-v344/result
+    grep -q MIEL_WMT_MEMORY /run/miel-v344/report
+    if /diag344; then exit 1; fi
+    test ! -d /sys/module/miel_preflight343
+    if test -x /report345; then
+        /report345
+        cat /run/frame345
+        if test -x /test346; then /test346; fi
+        if test -x /test347; then /test347; fi
+        if test -x /test348; then /test348; fi
+        if test -x /test351; then /test351; fi
+    fi
+    rmmod miel_wmt_memory
+    echo V344_B_OK
+fi
+test ! -e /sys/class/net/wlan0
+trap - EXIT
+busybox poweroff -f

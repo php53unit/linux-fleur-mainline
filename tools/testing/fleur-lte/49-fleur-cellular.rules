@@ -1,0 +1,9 @@
+// Разрешаем только запуск согласованной службы из активного локального сеанса Phosh.
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") === "fleur-cellular-start.service" &&
+        action.lookup("verb") === "start" &&
+        subject.user === "phosh" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

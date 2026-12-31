@@ -1,0 +1,7 @@
+# Only override the matching Fleur session. Keep standard Phosh as fallback.
+if [ "${COMPOSITOR:-}" = /usr/local/lib/fleur-viewport/phoc ] &&
+   [ -x "$HOME/.local/bin/phoc-grip" ] &&
+   [ "$(sha256sum "$COMPOSITOR" | cut -d ' ' -f1)" = 0721891de4bd919a322b596071d350953cf5e2e24fceaf30fc1164be32e84908 ] &&
+   "$HOME/.local/bin/phoc-grip" --version >/dev/null 2>&1; then
+    COMPOSITOR="$HOME/.local/bin/phoc-grip"
+fi

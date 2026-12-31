@@ -1,0 +1,1 @@
+V193_AXI disable_before_halt=1 halt_bit=0 irq_bit=1 halt_return=0

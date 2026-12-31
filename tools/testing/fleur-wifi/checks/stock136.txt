@@ -1,0 +1,8 @@
+SHA256 385115f0919230b01884f2d3609f47ad579d675359b85a971333368b9b122749
+asicPdmaConfig halWpdmaWaitIdle kalDevRegWrite @360000f4 halEnableSlpProt @aa1303e0 halHifRst @aa1303e0 halDisableSlpProt
+halEnableSlpProt @52882a81 kalDevRegRead @32000102 kalDevRegWrite @910013e2 kalDevRegRead @39401be8 @37000548 @1289c3f4 @31000694 @54000142 __const_udelay kalDevRegRead @39401be8 @3607fee8 glSetRstReason glResetTrigger
+halDisableSlpProt @52882a81 kalDevRegRead @121f7902 kalDevRegWrite
+halHifRst @f940cd08 @b4000088 @d63f0100 @52882001 @52800402 kalDevRegWrite @52882001 @52800602 kalDevRegWrite @f9400bf3 @a8c27bfd @d65f03c0
+axiAllocRxDesc @grMem @f9000420 @f9000828 memset
+axiAllocRxBuf @grMem @grMem @f9000a69 @f8008e80 memset
+soc2_1x1_bus_info+408 .data+0x90b8 hifRst=NULL

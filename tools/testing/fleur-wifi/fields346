@@ -1,0 +1,38 @@
+# Без confirm_read состояние защиты EMI неизвестно. Узел DT не доказывает покой DMA.
+gps=unknown
+stop=unknown
+case "$rc" in
+    missing) stop=no-result ;;
+    19) stop=board-or-resources ;;
+    16) stop=busy ;;
+    116) stop=stale ;;
+    13|1) stop=denied ;;
+    61) stop=no-data ;;
+esac
+if test "$log" = 1 && test "$wmt" = 1 && test "$rc" != missing; then
+    # При нескольких снимках не связываем сообщения разных запусков.
+    evidence=$(awk -v rc="$rc" '
+        /FLEUR343 gps_node=/ {
+            n++
+            if ($0 ~ /FLEUR343 gps_node=1 available=[01] bound=[01]$/)
+                gps=substr($(NF-1),11) substr($NF,7)
+            else if ($0 ~ /FLEUR343 gps_node=0 available=0 bound=0$/) gps="absent"
+        }
+        /FLEUR342 session-rc=/ {
+            sessions++
+            if ($0 ~ ("FLEUR342 session-rc=-" rc " iomem=untouched power=untouched$")) matchrc++
+        }
+        /FLEUR343 stop=gps-provider-absent l1=unknown l5=unknown dma=unknown power=untouched$/ {missing++}
+        /FLEUR340 stop=read-not-requested calls=0 power=untouched$/ {denied++}
+        END {
+            if (sessions!=1 || matchrc!=1 || n!=1 || !length(gps) || missing+denied>1) exit
+            if (missing==1 && rc==61) print gps, "gps-provider-absent"
+            else if (denied==1 && rc==1) print gps, "read-not-requested"
+            else if (!missing && !denied) print gps, "unknown"
+        }' "$dir/report")
+    if test -n "$evidence"; then
+        gps=${evidence% *}
+        if test "${evidence#* }" != unknown; then stop=${evidence#* }; fi
+    fi
+fi
+body="$body emi=unread gps_dt=$gps gps=unknown dma=unknown stop=$stop"

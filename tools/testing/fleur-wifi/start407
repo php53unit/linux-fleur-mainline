@@ -1,0 +1,29 @@
+#!/bin/sh
+# Никакого сетевого доступа до проверки слота и завершения probe.
+set -eu
+umask 077
+awk '{for(i=1;i<=NF;i++) if ($i ~ /^androidboot[.]slot_suffix=/) {n++;slot=$i}}
+     END {exit !(n==1 && slot=="androidboot.slot_suffix=_b")}' /proc/cmdline || exit 1
+echo "scan=skipped" >/run/scan407
+mkdir /run/miel-v19
+for fw in /lib/firmware/soc2_2_ram* /lib/firmware/WIFI_RAM_CODE* /lib/firmware/WMT_SOC.cfg; do
+    cp "$fw" /run/miel-v19/
+done
+for mod in miel-emi miel-diag wmt_build_in_adapter btif wmt_drv wmt_chrdev_wifi wlan_drv_gen4m conn405; do
+    echo "$mod" >/run/step407
+    insmod "/$mod.ko"
+done
+test "$(cat /sys/module/conn405/parameters/wlan407)" = "wlan0:0:1" || exit 0
+test -d /sys/class/net/wlan0/phy80211 || exit 1
+echo "scan=error" >/run/scan407
+if /usr/sbin/iw dev wlan0 info | grep -q 'type managed'; then
+    echo "MIEL407 managed interface present" >/dev/console
+else
+    exit 1
+fi
+# На USB публикуется только число BSS. Вывод сканера остаётся в tmpfs.
+ip link set wlan0 up
+if timeout 18 /usr/sbin/iw dev wlan0 scan passive >/run/.scan407 2>/dev/null; then
+    awk '/^BSS / {n++} END {printf "scan=ok:%u\n", n}' /run/.scan407 >/run/scan407
+fi
+rm -f /run/.scan407

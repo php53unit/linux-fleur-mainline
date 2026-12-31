@@ -193,6 +193,48 @@ static void mtk_dsc_config(struct device *dev, unsigned int w,
 {
 	struct mtk_ddp_comp_dev *priv = dev_get_drvdata(dev);
 
+	/* Штатный режим панели Fleur: две секции 540 x 40, 8 bpp. */
+	if (of_device_is_compatible(dev->of_node, "mediatek,mt6781-disp-dsc")) {
+		static const u32 pps[] = {
+			0x000c8089, 0x020e0200, 0x03dd0020, 0x000c0007,
+			0x028b0277, 0x10f01800, 0x20000c03, 0x330b0b06,
+			0x382a1c0e, 0x69625446, 0x7b797770, 0x00007e7d,
+			0x00800880, 0xf8c100a1, 0xe8e3f0e3, 0xe103e0e3,
+			0xd943e123, 0xd185d965, 0xd1a7d1a5, 0x0000d1ed,
+		};
+		unsigned int i;
+
+		/* Сбрасываем DSC до настройки, чтобы очистить состояние FIFO,
+		 * которое могло остаться после перезагрузки.
+		 */
+		writel(BIT(8), priv->regs + DISP_REG_DSC_CON);
+		readl(priv->regs + DISP_REG_DSC_CON);
+		writel(0, priv->regs + DISP_REG_DSC_CON);
+		/* Для MT6781 штатный драйвер держит флаг пустого FIFO высоким. */
+		mtk_ddp_write(cmdq_pkt, DSC_UFOE_SEL | BIT(14), &priv->cmdq_reg,
+			      priv->regs, DISP_REG_DSC_CON);
+		/* Режим рассчитан на штатное разрешение панели. */
+		if (w != 1080 || h != 2400)
+			return;
+		writel_relaxed((359 << 16) | 1080, priv->regs + 0x18);
+		writel_relaxed((2399 << 16) | 2399, priv->regs + 0x1c);
+		writel_relaxed((179 << 16) | 540, priv->regs + 0x20);
+		writel_relaxed((59 << 16) | 39, priv->regs + 0x24);
+		writel_relaxed(540, priv->regs + 0x28);
+		writel_relaxed(21600, priv->regs + 0x2c);
+		writel_relaxed(0x101, priv->regs + 0x30);
+		writel_relaxed(0x22, priv->regs + 0x34);
+		writel_relaxed(0, priv->regs + 0x38);
+		writel_relaxed(BIT(9), priv->regs + 0x60);
+		/* Выбираем DSC 1.1 и фиксируем настройки, не наследуя режим
+		 * теневых регистров от загрузчика.
+		 */
+		writel(0x20 | BIT(0) | BIT(1), priv->regs + 0x200);
+		for (i = 0; i < ARRAY_SIZE(pps); i++)
+			writel_relaxed(pps[i], priv->regs + 0x80 + 4 * i);
+		return;
+	}
+
 	/* dsc bypass mode */
 	mtk_ddp_write_mask(cmdq_pkt, DSC_BYPASS, &priv->cmdq_reg, priv->regs,
 			   DISP_REG_DSC_CON, DSC_BYPASS);

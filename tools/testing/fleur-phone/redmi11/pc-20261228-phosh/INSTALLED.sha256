@@ -1,0 +1,9 @@
+78ab71dda8a9ec5e6120bb6029bf74ff716d40e1acf3036ac0490147ba842347  /usr/lib/aarch64-linux-gnu/phosh/plugins/libphosh-plugin-fleur-pair-quick-setting.so
+2e2471930f1faebc5ecf1be2d922d8a4df2b7af39cb114eb2485c9f769239ebc  /usr/lib/aarch64-linux-gnu/phosh/plugins/fleur-pair-quick-setting.plugin
+a631f2fbb15168c36fb7cabebdf290cca54176e57ab3280277d14560aeddb625  /usr/lib/aarch64-linux-gnu/phosh/plugins/libphosh-plugin-scaling-quick-setting.so
+723445aa43fc02acfcde98ee7d830ab825520d7a2633e616c37ec5e0b4e2fb0a  /home/phosh/.local/bin/phoc-grip
+afba4eb9ac7aff5923e089f01cb84598649e30d5f2708a21a6249c4a67aa6030  /home/phosh/.local/bin/fleur-keyboard.py
+3392d5f892c3c7deac9123ef83c58419238f2e3f2be01d2e8dda842f489a1e77  /home/phosh/.config/systemd/user/fleur-keyboard.service
+c0cc9fcc7679c2d85b0b8d2d99fa1942e8891988266c3617bd54d71103d3fea7  /home/phosh/.config/systemd/user/fleur-squeekboard.service
+bb5640f415eaa5c05f4e0feb4b63388287dadb3884f842c7c32a0dfddebdaea7  /home/phosh/.config/systemd/user/fleur-squeekboard.service.d/50-swipe.conf
+06e7bd7ee6d9aa5fd685f8f4596e7f4c2162fb9ace8867ca3295509191f93304  /home/phosh/.local/lib/fleur-swipe.so

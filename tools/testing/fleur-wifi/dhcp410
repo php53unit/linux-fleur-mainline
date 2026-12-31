@@ -1,0 +1,24 @@
+#!/bin/sh
+# Принимаем только IPv4 и маску из DHCP. Первый шлюз используется как маршрут.
+set -eu
+case "$1" in
+    bound|renew) ;;
+    *) exit 0 ;;
+esac
+test "$interface" = wlan0
+ipv4() {
+    printf '%s\n' "$1" | awk -F. 'NF!=4{exit 1}
+        {for(i=1;i<=4;i++) if($i!~/^[0-9]{1,3}$/ || $i>255) exit 1}'
+}
+gateway=${router%% *}
+ipv4 "$ip"
+ipv4 "$gateway"
+ipv4 "$subnet"
+busybox ifconfig wlan0 "$ip" netmask "$subnet" up
+ip route replace default via "$gateway" dev wlan0
+: >/run/resolv410
+chmod 0644 /run/resolv410
+for server in ${dns:-}; do
+    if ipv4 "$server"; then printf 'nameserver %s\n' "$server" >>/run/resolv410; fi
+done
+printf '%s %s\n' "$ip" "$gateway" >/run/lease410

@@ -48,9 +48,23 @@ static const struct ufs_dev_quirk ufs_mtk_dev_fixups[] = {
 	{}
 };
 
+static const struct ufs_mtk_drv_data ufs_mtk_mt6781_drv_data = {
+	.ref_clk_ctrl_mode = REF_CLK_CTRL_HALF_HW_MODE,
+};
+
+static const struct ufs_mtk_drv_data ufs_mtk_mt6785_drv_data = {
+	.ref_clk_ctrl_mode = REF_CLK_CTRL_HALF_HW_MODE,
+};
+
+static const struct ufs_mtk_drv_data ufs_mtk_mt8183_drv_data = {
+	.ref_clk_ctrl_mode = REF_CLK_CTRL_HW_MODE,
+};
+
 static const struct of_device_id ufs_mtk_of_match[] = {
-	{ .compatible = "mediatek,mt8183-ufshci" },
-	{ .compatible = "mediatek,mt8195-ufshci" },
+	{ .compatible = "mediatek,mt6781-ufshci", .data = &ufs_mtk_mt6781_drv_data },
+	{ .compatible = "mediatek,mt6785-ufshci", .data = &ufs_mtk_mt6785_drv_data },
+	{ .compatible = "mediatek,mt8183-ufshci", .data = &ufs_mtk_mt8183_drv_data },
+	{ .compatible = "mediatek,mt8195-ufshci", .data = &ufs_mtk_mt8183_drv_data },
 	{},
 };
 MODULE_DEVICE_TABLE(of, ufs_mtk_of_match);
@@ -244,8 +258,10 @@ static void ufs_mtk_init_reset(struct ufs_hba *hba)
 				   "unipro_rst");
 	ufs_mtk_init_reset_control(hba, &host->crypto_reset,
 				   "crypto_rst");
-	ufs_mtk_init_reset_control(hba, &host->mphy_reset,
-				   "mphy_rst");
+	/* В INFRA MT6781 описаны только три сброса. У PHY отдельной линии нет. */
+	if (host->drv_data != &ufs_mtk_mt6781_drv_data ||
+	    of_property_match_string(hba->dev->of_node, "reset-names", "mphy_rst") >= 0)
+		ufs_mtk_init_reset_control(hba, &host->mphy_reset, "mphy_rst");
 }
 
 static int ufs_mtk_hce_enable_notify(struct ufs_hba *hba,
@@ -348,6 +364,16 @@ static int ufs_mtk_setup_ref_clk(struct ufs_hba *hba, bool on)
 		return 0;
 
 	ufs_mtk_ref_clk_notify(on, PRE_CHANGE, res);
+
+	switch (host->drv_data->ref_clk_ctrl_mode) {
+	case REF_CLK_CTRL_SW_MODE:
+		goto out;
+	case REF_CLK_CTRL_HALF_HW_MODE:
+		ufshcd_writel(hba, REFCLK_RELEASE, REG_UFS_REFCLK_CTRL);
+		goto out;
+	default:
+		break;
+	}
 
 	if (on) {
 		ufshcd_writel(hba, REFCLK_REQUEST, REG_UFS_REFCLK_CTRL);
@@ -960,6 +986,9 @@ static void ufs_mtk_get_controller_version(struct ufs_hba *hba)
 
 	ret = ufshcd_dme_get(hba, UIC_ARG_MIB(PA_LOCALVERINFO), &ver);
 	if (!ret) {
+		ver &= UFS_UNIPRO_VER_MASK;
+		if (host->drv_data == &ufs_mtk_mt6781_drv_data)
+			dev_info(hba->dev, "MT6781 UniPro local version %d\n", ver);
 		if (ver >= UFS_UNIPRO_VER_1_8) {
 			host->hw_ver.major = 3;
 			/*
@@ -1023,6 +1052,9 @@ static void ufs_mtk_init_clocks(struct ufs_hba *hba)
 	list_for_each_entry(clki, head, list) {
 		dev_info(hba->dev, "clk \"%s\" present", clki->name);
 	}
+
+	if (!(hba->caps & UFSHCD_CAP_CLK_SCALING))
+		return;
 
 	if (!ufs_mtk_is_clk_scale_ready(hba)) {
 		hba->caps &= ~UFSHCD_CAP_CLK_SCALING;
@@ -1236,7 +1268,6 @@ failed:
  */
 static int ufs_mtk_init(struct ufs_hba *hba)
 {
-	const struct of_device_id *id;
 	struct device *dev = hba->dev;
 	struct ufs_mtk_host *host;
 	struct Scsi_Host *shost = hba->host;
@@ -1253,8 +1284,8 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 	host->hba = hba;
 	ufshcd_set_variant(hba, host);
 
-	id = of_match_device(ufs_mtk_of_match, dev);
-	if (!id) {
+	host->drv_data = device_get_match_data(dev);
+	if (!host->drv_data) {
 		err = -EINVAL;
 		goto out;
 	}
@@ -1286,9 +1317,15 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 	/* Enable WriteBooster */
 	hba->caps |= UFSHCD_CAP_WB_EN;
 
-	/* Enable clk scaling*/
-	hba->caps |= UFSHCD_CAP_CLK_SCALING;
-	host->clk_scale_up = true; /* default is max freq */
+	/* Поставщик Miel проверяет затворы LK, но не меняет частоты. */
+	if (host->drv_data == &ufs_mtk_mt6781_drv_data &&
+	    of_property_match_string(dev->of_node, "clock-names", "ufs0-clock") >= 0 &&
+	    of_property_match_string(dev->of_node, "clock-names", "ufs_sel") < 0) {
+		dev_info(dev, "MT6781 fixed boot clocks\n");
+	} else {
+		hba->caps |= UFSHCD_CAP_CLK_SCALING;
+		host->clk_scale_up = true;
+	}
 
 	/* Set runtime pm delay to replace default */
 	shost->rpm_autosuspend_delay = MTK_RPM_AUTOSUSPEND_DELAY_MS;
@@ -1441,8 +1478,9 @@ static int ufs_mtk_pre_pwr_change(struct ufs_hba *hba,
 		ufshcd_dme_set(hba, UIC_ARG_MIB(PA_HSSERIES),
 			       dev_req_params->hs_rate);
 
-		ufshcd_dme_set(hba, UIC_ARG_MIB(PA_TXHSADAPTTYPE),
-			       PA_NO_ADAPT);
+		if (host->hw_ver.major >= 3)
+			ufshcd_dme_set(hba, UIC_ARG_MIB(PA_TXHSADAPTTYPE),
+				       PA_NO_ADAPT);
 
 		if (!(hba->quirks & UFSHCD_QUIRK_SKIP_DEF_UNIPRO_TIMEOUT_SETTING)) {
 			ufshcd_dme_set(hba, UIC_ARG_MIB(PA_PWRMODEUSERDATA0),
@@ -1475,6 +1513,10 @@ static int ufs_mtk_pre_pwr_change(struct ufs_hba *hba,
 		}
 	}
 
+	/* До UniPro 1.8 атрибут PA_TXHSADAPTTYPE (0x15d4) отсутствует. */
+	if (ret || host->hw_ver.major < 3)
+		return ret;
+
 	/* if already configured to the requested pwr_mode, skip adapt */
 	if (dev_req_params->gear_rx == hba->pwr_info.gear_rx &&
 	    dev_req_params->gear_tx == hba->pwr_info.gear_tx &&
@@ -1486,24 +1528,10 @@ static int ufs_mtk_pre_pwr_change(struct ufs_hba *hba,
 		return ret;
 	}
 
-	if (dev_req_params->pwr_rx == FAST_MODE ||
-	    dev_req_params->pwr_rx == FASTAUTO_MODE) {
-		if (host->hw_ver.major >= 3) {
-			ret = ufshcd_dme_configure_adapt(hba,
-						   dev_req_params->gear_tx,
-						   PA_INITIAL_ADAPT);
-		} else {
-			ret = ufshcd_dme_configure_adapt(hba,
-				   dev_req_params->gear_tx,
-				   PA_NO_ADAPT);
-		}
-	} else {
-		ret = ufshcd_dme_configure_adapt(hba,
-			   dev_req_params->gear_tx,
-			   PA_NO_ADAPT);
-	}
-
-	return ret;
+	return ufshcd_dme_configure_adapt(hba, dev_req_params->gear_tx,
+			dev_req_params->pwr_rx == FAST_MODE ||
+			dev_req_params->pwr_rx == FASTAUTO_MODE ?
+			PA_INITIAL_ADAPT : PA_NO_ADAPT);
 }
 
 static int ufs_mtk_auto_hibern8_disable(struct ufs_hba *hba)

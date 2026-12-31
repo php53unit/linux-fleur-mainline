@@ -1,0 +1,45 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: GPL-2.0-only
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+. /platform
+
+stop() {
+    echo "MIEL-UFS STOP $1"
+    finish
+    while :; do sleep 3600; done
+}
+
+mount -t proc proc /proc || stop proc
+mount -t sysfs sysfs /sys || stop sysfs
+mount -t tmpfs tmpfs /run || stop run
+# Ветка B должна оставаться полностью независимой от этого init.
+suffix=0
+slot=0
+set -f
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        androidboot.slot_suffix=_a) suffix=$((suffix + 1)) ;;
+        androidboot.slot=a) slot=$((slot + 1)) ;;
+        androidboot.slot_suffix=*|androidboot.slot=*) stop slot ;;
+    esac
+done
+set +f
+[ "$suffix" = 1 ] && [ "$slot" -le 1 ] || stop slot
+if [ -r /proc/bootconfig ]; then
+    if grep -E '^androidboot\.slot(_suffix)?[[:space:]]*=' /proc/bootconfig |
+       grep -Ev '^androidboot\.(slot_suffix[[:space:]]*=[[:space:]]*"_a"|slot[[:space:]]*=[[:space:]]*"a")$' >/dev/null; then
+        stop bootconfig
+    fi
+fi
+start_platform || stop platform
+/bin/sh /check || stop rejected
+[ -f /run/root-ready ] || stop inventory
+# Эти каталоги проверены до разрешения записи в корневой раздел.
+for d in run sys proc dev; do
+    mount -o move "/$d" "/newroot/$d" || stop "move-$d"
+done
+echo "MIEL-UFS SWITCH"
+exec /bin/busybox switch_root /newroot /usr/lib/systemd/systemd

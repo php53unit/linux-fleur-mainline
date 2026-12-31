@@ -1,0 +1,1 @@
+V237_ECO prefix=WIFI_RAM_CODE_soc2_2 hw=0 rom=0 factory=10 match=1 fallback=1

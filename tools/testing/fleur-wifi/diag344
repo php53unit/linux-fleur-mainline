@@ -1,0 +1,16 @@
+#!/bin/sh
+# Однократная проверка с параметрами выбранной сборки.
+set -eu
+umask 077
+awk '{for(i=1;i<=NF;i++) if ($i ~ /^androidboot[.]slot_suffix=/) {n++;slot=$i}}
+     END {exit !(n==1 && slot=="androidboot.slot_suffix=_b")}' /proc/cmdline || exit 1
+mkdir /run/miel-v344
+rc=0
+/once344 >/run/miel-v344/result || rc=$?
+echo "MIEL344 preflight_errno=$rc" >/dev/console
+dmesg | grep -E 'FLEUR(339|340|341|342|343)|MIEL19 V34[0-3]|MIEL19 V339|MIEL_WMT_MEMORY' >/run/miel-v344/report || :
+test ! -d /sys/module/miel_preflight343
+case "$rc" in
+    1|13|16|19|61|116) exit 0 ;;
+    *) exit 1 ;;
+esac

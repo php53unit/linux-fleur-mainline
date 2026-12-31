@@ -1,0 +1,32 @@
+[Unit]
+Description=Суточная диагностика перезагрузок Miel A
+ConditionPathExists=/var/lib/fleur-restart-watch/start
+ConditionKernelCommandLine=androidboot.slot_suffix=_a
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/fleur-restart-watch/watch.py
+RuntimeMaxSec=86410
+TimeoutStopSec=6
+UMask=0077
+LimitFSIZE=1950000
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SYSLOG
+DevicePolicy=closed
+DeviceAllow=/dev/kmsg r
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fleur-restart-watch
+RestrictAddressFamilies=AF_UNIX
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

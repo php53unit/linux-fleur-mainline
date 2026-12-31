@@ -1,0 +1,12 @@
+--- a/sspm/miel-sspm-link.c
++++ b/sspm/miel-sspm-link.c
+@@ -229 +229,8 @@
+-	if (n && of_device_is_available(n) && of_device_is_compatible(n, compat) &&
++	/* LK Miel передаёт четыре байта okay без NUL только для sspm_share.
++	 * Ядро 6.18 отклоняет такую строку. Сверяем точную длину и путь.
++	 */
++	if (n && (of_device_is_available(n) ||
++		  (!lab && is_miel() &&
++		   !strcmp(path, "/reserved-memory/reserve-memory-sspm_share") &&
++		   miel_exact(n, "status", "okay", 4))) &&
++	    of_device_is_compatible(n, compat) &&

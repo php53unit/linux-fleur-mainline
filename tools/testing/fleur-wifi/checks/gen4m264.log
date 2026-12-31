@@ -1,0 +1,11 @@
+V19_VM_PASS=1
+GEN4M_INIT errno=2
+GEN4M_INIT errno=74
+V264 conn_groups=2 wifi_region=18 refused=1
+GEN4M_INIT errno=13
+V19_VM_PASS=2
+V264 conn_groups=2 wifi_region=18 refused=1
+GEN4M_INIT errno=13
+V19_VM_DONE
+QEMU_V19_OK
+V264_OK

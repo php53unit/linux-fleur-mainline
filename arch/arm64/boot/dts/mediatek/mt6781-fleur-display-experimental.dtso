@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Экспериментальное включение блоков дисплея в штатном FDT Fleur.
+ * Применять только к проверенному FDT; питание и IOMMU требуют отдельной проверки.
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target-path = "/syson@14000000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-mmsys", "syscon";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@1 {
+		target-path = "/disp_mutex@14001000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-disp-mutex";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@2 {
+		target-path = "/disp_ovl0@14005000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-disp-ovl";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@3 {
+		target-path = "/disp_ovl0_2l@14006000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-disp-ovl-2l";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@4 {
+		target-path = "/disp_rdma0@14007000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-disp-rdma";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@5 {
+		target-path = "/disp_color0@14009000";
+		__overlay__ {
+			compatible = "mediatek,mt8173-disp-color";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@6 {
+		target-path = "/disp_ccorr0@1400b000";
+		__overlay__ {
+			compatible = "mediatek,mt8183-disp-ccorr";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@7 {
+		target-path = "/disp_aal0@1400c000";
+		__overlay__ {
+			compatible = "mediatek,mt8183-disp-aal";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@8 {
+		target-path = "/disp_gamma0@1400d000";
+		__overlay__ {
+			compatible = "mediatek,mt8183-disp-gamma";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@9 {
+		target-path = "/disp_postmask0@1400e000";
+		__overlay__ {
+			compatible = "mediatek,mt8192-disp-postmask";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@a {
+		target-path = "/disp_dither0@1400f000";
+		__overlay__ {
+			compatible = "mediatek,mt8183-disp-dither";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@b {
+		target-path = "/disp_dsc_wrap@14012000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-disp-dsc";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+		};
+	};
+	fragment@c {
+		target-path = "/mipi_tx_config@11c80000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-mipi-tx";
+			status = "okay";
+		};
+	};
+	fragment@d {
+		target-path = "/dsi@14013000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-dsi";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+		};
+	};
+	fragment@25 {
+		target-path = "/topckgen@10000000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-disp-topckgen", "syscon";
+			status = "okay";
+		};
+	};
+	fragment@24 {
+		target-path = "/";
+		__overlay__ {
+			fleur_spm: syscon@10006000 {
+				compatible = "syscon", "simple-mfd";
+				reg = <0 0x10006000 0 0x1000>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				fleur_power: power-controller {
+					compatible = "mediatek,mt6781-power-controller";
+					#address-cells = <1>;
+					#size-cells = <0>;
+					#power-domain-cells = <1>;
+
+					fleur_dis: power-domain@0 {
+						reg = <0>;
+						#power-domain-cells = <0>;
+						mediatek,infracfg = <0x24>;
+					};
+
+					/* Последовательность питания MFG из штатного драйвера. */
+					power-domain@1 {
+						reg = <1>;
+						#address-cells = <1>;
+						#size-cells = <0>;
+						#power-domain-cells = <0>;
+
+						power-domain@2 {
+							reg = <2>;
+							mediatek,infracfg = <0x24>;
+							#address-cells = <1>;
+							#size-cells = <0>;
+							#power-domain-cells = <0>;
+
+							power-domain@3 {
+								reg = <3>;
+								#address-cells = <1>;
+								#size-cells = <0>;
+								#power-domain-cells = <0>;
+
+								power-domain@4 {
+									reg = <4>;
+									#power-domain-cells = <0>;
+								};
+							};
+						};
+					};
+				};
+			};
+		};
+	};
+	fragment@20 {
+		target-path = "/smi_common@14002000";
+		fleur_smi: __overlay__ {
+			compatible = "mediatek,mt6781-smi-common";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+			clocks = <0x2d 1>, <0x2d 17>;
+			clock-names = "apb", "smi";
+		};
+	};
+	fragment@21 {
+		target-path = "/smi_larb0@14003000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-smi-larb";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+			mediatek,smi = <&fleur_smi>;
+			clocks = <0x2d 1>, <0x2d 1>;
+			clock-names = "apb", "smi";
+		};
+	};
+	fragment@22 {
+		target-path = "/smi_larb1@14004000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-smi-larb";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+			mediatek,smi = <&fleur_smi>;
+			clocks = <0x2d 1>, <0x2d 1>;
+			clock-names = "apb", "smi";
+		};
+	};
+	fragment@23 {
+		target-path = "/m4u@14016000";
+		__overlay__ {
+			compatible = "mediatek,mt6781-iommu-mm";
+			status = "okay";
+			power-domains = <&fleur_power 0>;
+			mediatek,larbs = <0x76 0x75>;
+		};
+	};
+	fragment@e {
+		target-path = "/aliases";
+		__overlay__ {
+			ovl0 = "/disp_ovl0@14005000";
+			ovl-2l0 = "/disp_ovl0_2l@14006000";
+			rdma0 = "/disp_rdma0@14007000";
+			color0 = "/disp_color0@14009000";
+			ccorr0 = "/disp_ccorr0@1400b000";
+			aal0 = "/disp_aal0@1400c000";
+			gamma0 = "/disp_gamma0@1400d000";
+			postmask0 = "/disp_postmask0@1400e000";
+			dither0 = "/disp_dither0@1400f000";
+			dsc0 = "/disp_dsc_wrap@14012000";
+			dsi0 = "/dsi@14013000";
+		};
+	};
+	fragment@26 {
+		target-path = "/pinctrl";
+		__overlay__ {
+			/* Исходный DT задаёт банки через vendor reg_bases. */
+			reg = <0 0x10005000 0 0x1000>,
+			      <0 0x10002000 0 0x200>,
+			      <0 0x10002200 0 0x200>,
+			      <0 0x10002400 0 0x200>,
+			      <0 0x10002600 0 0x200>,
+			      <0 0x10002800 0 0x200>,
+			      <0 0x10002a00 0 0x200>,
+			      <0 0x10002c00 0 0x200>,
+			      <0 0x10002e00 0 0x200>,
+			      <0 0x1000b000 0 0x1000>;
+			reg-names = "base", "lt", "lm", "lb", "bl", "bm",
+				    "rm", "rt", "tl", "eint";
+			status = "okay";
+		};
+	};
+
+	fragment@30 {
+		target-path = "/";
+		__overlay__ {
+			/* Для первичной проверки используем GPIO без настройки шлюзов I²C. */
+			i2c-gpio-fleur {
+				compatible = "i2c-gpio";
+				sda-gpios = <0x32 145 6>;
+				scl-gpios = <0x32 144 6>;
+				i2c-gpio,delay-us = <10>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				touchscreen@38 {
+					compatible = "focaltech,ft3418-fleur";
+					reg = <0x38>;
+					interrupt-parent = <0x32>;
+					interrupts = <15 2>;
+					reset-gpios = <0x32 16 1>;
+					avdd-gpios = <0x32 58 0>;
+				};
+			};
+		};
+	};
+
+	fragment@31 {
+		target-path = "/mfgcfg@13fbf000";
+		fleur_mfg: __overlay__ {
+			compatible = "mediatek,mt6781-mfgcfg";
+			status = "okay";
+			#clock-cells = <1>;
+			power-domains = <&fleur_power 2>;
+		};
+	};
+
+	fragment@32 {
+		/* Адрес и IRQ взяты из штатного FDT miel. */
+		target-path = "/mali@13000000";
+		__overlay__ {
+			compatible = "arm,mali-valhall-jm";
+			status = "okay";
+			clocks = <&fleur_mfg 0>;
+			clock-names = "core";
+			interrupts = <0 276 4>, <0 275 4>, <0 274 4>;
+			interrupt-names = "job", "mmu", "gpu";
+			power-domains = <&fleur_power 4>;
+		};
+	};
+};

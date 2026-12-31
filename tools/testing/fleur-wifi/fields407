@@ -1,0 +1,20 @@
+step=none
+owner=absent
+scan=skipped
+if test -f /run/step407; then
+    case "$(cat /run/step407)" in
+        miel-emi|miel-diag|wmt_build_in_adapter|btif|wmt_drv|wmt_chrdev_wifi|wlan_drv_gen4m|conn405)
+            step=$(cat /run/step407) ;;
+    esac
+fi
+if value=$(cat /sys/module/conn405/parameters/wlan407 2>/dev/null) &&
+   printf '%s\n' "$value" | grep -Eq '^(session|init|emi27|emi18|axi|conn|probe|quarantine|wlan0):-?[0-9]{1,4}:[01]$'; then
+    owner=$value
+fi
+if test "$owner" = wlan0:0:1 && test -f /run/scan407; then
+    value=$(cat /run/scan407)
+    if printf '%s\n' "$value" | grep -Eq '^scan=(skipped|error|ok:[0-9]{1,5})$'; then
+        scan=$(printf '%s' "$value" | cut -d= -f2)
+    fi
+fi
+body="$body step=$step owner=$owner scan=$scan"

@@ -71,6 +71,13 @@ config SND_SOC_MT2701_WM8960
 	  Select Y if you have such device.
 	  If unsure select "N".
 
+config SND_SOC_MT6781
+	tristate "ASoC support for MT6781 primary audio"
+	depends on (ARCH_MEDIATEK || COMPILE_TEST) && I2C && COMMON_CLK && GPIOLIB
+	select SND_SOC_MEDIATEK
+	help
+	  Primary PCM playback and analog capture through the MT6781 AFE.
+
 config SND_SOC_MT6797
 	tristate "ASoC support for Mediatek MT6797 chip"
 	depends on ARCH_MEDIATEK

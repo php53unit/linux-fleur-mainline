@@ -1,0 +1,5 @@
+V277 disabled same=1 global_hw=0 local_hw=0
+V277 okay same=1 global_hw=0 local_hw=0
+V277 board same=1 global_hw=317 local_hw=317
+V277 duplicate same=0 global_hw=144 local_hw=317
+V277 inactive same=0 global_hw=144 local_hw=317

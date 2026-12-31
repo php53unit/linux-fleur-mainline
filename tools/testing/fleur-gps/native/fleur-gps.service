@@ -1,0 +1,21 @@
+[Unit]
+Description=Запрос GPS из Phosh через Waydroid
+Requires=fleur-gnss-state.socket
+After=fleur-gnss-state.socket fleur-gnss.service waydroid-container.service user@1000.service phosh.service
+
+[Service]
+StateDirectory=fleur-gps
+StateDirectoryMode=0700
+# Для входа в контейнер нужен lxc-attach. Команды и компонент фиксированы.
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/fleur-gps/receiver.py
+ExecStop=/usr/bin/python3 -IB /usr/local/lib/fleur-gps/receiver.py --shutdown
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+LimitCORE=0
+UMask=0077
+StandardOutput=null
+StandardError=null
+Restart=on-failure

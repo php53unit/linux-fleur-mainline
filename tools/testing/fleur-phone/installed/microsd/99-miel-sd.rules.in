@@ -1,0 +1,8 @@
+# У карты и корня UFS одинаковая метка. Проверяем контроллер и UUID раздела.
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="mmcblk0p1", KERNELS=="11240000.mmc", \
+  TEST=="/run/fleur-ufs", ENV{ID_FS_TYPE}=="ext4", ENV{ID_FS_UUID}=="@SD_FS_UUID@", \
+  ENV{UDISKS_AUTO}="0", ENV{.MIEL_SD}="1"
+
+# Монтируем один раз при добавлении. При ошибках ext4 отключит запись.
+ACTION=="add", ENV{.MIEL_SD}=="1", \
+  RUN+="/usr/bin/systemd-mount --no-block --collect --fsck=no --automount=no --type=ext4 --options=rw,errors=remount-ro,nosuid,nodev,noexec $devnode /media/phosh/MIEL-DEBIAN"

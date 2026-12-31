@@ -1,0 +1,15 @@
+[Unit]
+Description=Однократная диагностика CCCI и MD1
+ConditionPathExists=/var/lib/fleur-md1-debug.once
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/fleur-md1-debug.py
+RuntimeMaxSec=430
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

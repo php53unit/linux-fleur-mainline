@@ -1,0 +1,11 @@
+[Unit]
+Description=Управление GPS L1 из Phosh
+
+[Socket]
+ListenSequentialPacket=/run/fleur-gps.sock
+SocketUser=phosh
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

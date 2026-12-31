@@ -1,0 +1,12 @@
+[Unit]
+Description=Fleur MT6781 TinySys and NanoHub sensors
+ConditionKernelCommandLine=androidboot.slot_suffix=_a
+ConditionPathExists=/run/fleur-ufs/fleur_tinysys.ko
+After=fleur-cellular-start.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/fleur-sensors/start
+RuntimeDirectory=fleur-sensors
+RemainAfterExit=yes
+TimeoutStartSec=65s

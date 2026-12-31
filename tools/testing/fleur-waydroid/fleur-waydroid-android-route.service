@@ -1,0 +1,9 @@
+[Unit]
+Description=Restore Waydroid IPv4 route when Android netd cannot configure it
+After=waydroid-container.service
+PartOf=waydroid-container.service
+
+[Service]
+ExecStart=/usr/local/sbin/fleur-waydroid-android-route
+Restart=on-failure
+RestartSec=3

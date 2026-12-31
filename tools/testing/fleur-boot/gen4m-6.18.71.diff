@@ -1,0 +1,40 @@
+--- a/os/linux/gl_init.c
++++ b/os/linux/gl_init.c
+@@ -475,0 +476,29 @@
++#if (CFG_ENABLE_WIFI_DIRECT_CFG_80211 != 0)
++/* У Gen4m один радиотракт. Индекс -1 обозначает весь wiphy. */
++static int miel_set_wiphy_params(struct wiphy *wiphy, int radio_idx, u32 changed)
++{
++	if (radio_idx != -1 && radio_idx != 0)
++		return -EOPNOTSUPP;
++
++	return mtk_cfg_set_wiphy_params(wiphy, changed);
++}
++
++static int miel_set_txpower(struct wiphy *wiphy, struct wireless_dev *wdev,
++			    int radio_idx, enum nl80211_tx_power_setting type, int mbm)
++{
++	if (!wdev || !wdev->netdev || (radio_idx != -1 && radio_idx != 0))
++		return -EOPNOTSUPP;
++
++	return mtk_cfg_set_txpower(wiphy, wdev, type, mbm);
++}
++
++static int miel_get_txpower(struct wiphy *wiphy, struct wireless_dev *wdev,
++			    int radio_idx, unsigned int link_id, int *dbm)
++{
++	if (!wdev || !wdev->netdev || (radio_idx != -1 && radio_idx != 0))
++		return -EOPNOTSUPP;
++
++	return mtk_cfg_get_txpower(wiphy, wdev, link_id, dbm);
++}
++#endif
++
+@@ -544 +573 @@
+-	.set_wiphy_params = mtk_cfg_set_wiphy_params,
++	.set_wiphy_params = miel_set_wiphy_params,
+@@ -546,2 +575,2 @@
+-	.set_tx_power = mtk_cfg_set_txpower,
+-	.get_tx_power = mtk_cfg_get_txpower,
++	.set_tx_power = miel_set_txpower,
++	.get_tx_power = miel_get_txpower,

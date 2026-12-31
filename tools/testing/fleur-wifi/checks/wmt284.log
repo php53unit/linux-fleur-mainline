@@ -1,0 +1,8 @@
+V284 disabled inject=0 start=0 restore=0 held=0 retained=0 writes=2 state=0
+V284 disabled retry=-117 closed=1 blocked=1
+V284 disabled inject=1 start=-117 restore=-13 held=0 retained=1 writes=0 state=1
+V284 disabled inject=2 start=-117 restore=-117 held=0 retained=0 writes=2 state=0
+V284 okay inject=0 start=0 restore=0 held=0 retained=0 writes=2 state=0
+V284 okay retry=-117 closed=1 blocked=1
+V284 okay inject=1 start=-117 restore=-13 held=0 retained=1 writes=0 state=1
+V284 okay inject=2 start=-117 restore=-117 held=0 retained=0 writes=2 state=0

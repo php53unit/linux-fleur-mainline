@@ -1,0 +1,285 @@
+{
+  "revision": "32022887f842ec64e317fc22745fedf35e982837",
+  "eccci": {
+    "ccci_auxadc.c": "870869e288f2e051b51101f2eb4b1d5db8145012",
+    "ccci_bm.c": "b6258d4342732c65c78c36c9436108e69fa12c95",
+    "ccci_core.c": "6b6c4ded20db6f53e1982905536a341d5ae21996",
+    "ccci_ipc_el1_msg_id.h": "6db8f519667abd4f36c5d219d352e0a5947df708",
+    "ccci_ipc_msg_id.h": "21f08a5ac60b4c9d72d8ab888daf9fb911f23717",
+    "ccci_ipc_task_ID.h": "c4e75033f74c3e50e6a17762618d9d02f9203525",
+    "ccci_modem.c": "65e6af86982fce8e3e7c7a235d25df28df525990",
+    "fsm/ccci_fsm.c": "9bff13c28620c6f42fb3e2e503a6e0aabf94e547",
+    "fsm/ccci_fsm_ee.c": "aa8a2204b9ed6a23a4fc7deaa1a85f801411a53d",
+    "fsm/ccci_fsm_internal.h": "677db5b1ff9ee12efe20c4d2f75b55613c136bd9",
+    "fsm/ccci_fsm_ioctl.c": "b9323aff81edef2d88c45e313ab96c75aaf03f7b",
+    "fsm/ccci_fsm_monitor.c": "061ba251785853ffbdbada2ef4afc9e69431219b",
+    "fsm/ccci_fsm_poller.c": "f1f9c358aa43980189d233a8baf11db288cfb15d",
+    "fsm/ccci_fsm_scp.c": "e38e52ab4f80d7cd3992ad02a7782d907a505f4f",
+    "fsm/ccci_fsm_sys.c": "30674bfc151ea00f94a7330b5fd39ad8a046571c",
+    "fsm/ccci_fsm_sys.h": "a19ca9e336c57b313e0558fddcaae8eb7c70ab7d",
+    "fsm/mdee_dumper_v1.c": "b64dfa7d17240f4f1cc4f7759ec6e4d4ee173297",
+    "fsm/mdee_dumper_v1.h": "41b6ae2a3bcff0a85030a91ec5757410818a9270",
+    "fsm/mdee_dumper_v2.c": "83410afe54b6ccf1e5a5f079a2c69611c91d145f",
+    "fsm/mdee_dumper_v2.h": "ffdb60e15bf0762229b66429f110c27a88f25c86",
+    "fsm/mdee_dumper_v3.c": "e3ab06a94db5f62a1f839c806cb297e956fa563c",
+    "fsm/mdee_dumper_v3.h": "d3ed5e5757250f04b272c05087d28bb4097839f4",
+    "fsm/mdee_dumper_v5.c": "6125a8476af30cbc24cb53d836cdc6e8c5f59e1d",
+    "fsm/mdee_dumper_v5.h": "b51e2edd282812157f5e55b92a875f9d1388fb43",
+    "hif/ccci_hif.c": "ea31954f2ae2763a672f49678843a22f05639d1e",
+    "hif/ccci_hif_ccif.c": "cd673e7393c54173a493c4e42fe03d0cfafd7d8e",
+    "hif/ccci_hif_ccif.h": "d07292c9991b3ccb15a598f427c5ae6cd0ee8d59",
+    "hif/ccci_hif_cldma.c": "030f1c9a79703fb4780629611d5cdd1c3f839373",
+    "hif/ccci_hif_cldma.h": "a7892af67bdf39de6802091758c3511e08dd22c1",
+    "hif/ccci_hif_dpmaif.c": "5295e09a5712d0852c789044076f74209eab9ef4",
+    "hif/ccci_hif_dpmaif.h": "b422682aeece298dc041375f32c145fd2c2a881e",
+    "hif/ccci_hif_internal.h": "d16b4c82efbaabace37c056a74612a3f6e44a0ac",
+    "hif/ccci_ringbuf.c": "0ea5eeefe1f267ac77d1d9f9cc25bd7dd115679b",
+    "hif/ccci_ringbuf.h": "70d47ecded81e8b9ef057445d3ff9c0d149e737b",
+    "hif/dpmaif_drv.c": "06a069e82d5234bcfd2a6e7e5e2ed53c6071ca0b",
+    "hif/dpmaif_drv.h": "ac3fed1f2b6494113747265657e0a0f581a4c25e",
+    "hif/dpmaif_reg.h": "c61ba534b852ec3d5c3c2fe59fb5612404f87101",
+    "hif/modem_cldma_events.h": "a6a7bdbd341cdba41c94b44c35ab323a5fc79316",
+    "hif/net_speed_monitor.c": "28ee55ef70ba0c0280e4792a9291733785d3af84",
+    "inc/ccci_bm.h": "01dfade11b2dec16dbcfd14fb9eeb66dfcb0ab49",
+    "inc/ccci_core.h": "3565c0a8f4950f2e2113a86ec55c598cd1a22b72",
+    "inc/ccci_debug.h": "8be417cb107f13761175e60d4ea82a9acbc3a45a",
+    "inc/ccci_fsm.h": "cb42688bfd144cafde9dc7a1592b195d01c6acae",
+    "inc/ccci_hif.h": "bfa27d8c1c47559521a4e4fbfed687d6ee6ebdb3",
+    "inc/ccci_modem.h": "d30bee965ee5823d87503d4e1e0e0fec28792195",
+    "inc/ccci_port.h": "6c47257d68eb3351cef10b6fe14a484f51b405ef",
+    "mdrf_notify_list.h": "3be38219245c0078d1fcdddfe9afa31f66fab719",
+    "mixdev/mix_event.c": "a165029e824269191a759af2e1748cf980dd5f91",
+    "mixdev/mix_event.h": "cd235db3d2b88ea9b290a5d077b4cb8ed874c932",
+    "modem_sys.h": "6ac446f45e32f5434a1ba4f7b6b3165ff6be7de4",
+    "modem_sys1.c": "7f661aa54e034c4312844570ad6bf5016377d05e",
+    "modem_sys3.c": "107f0dc2976ab1d3f0fcdec6389fe3125fcbd7f2",
+    "mt6768/ccci_config.h": "4d8fa80d72ee3d3b1310b4911d0925ab77485676",
+    "mt6768/ccci_platform.c": "eeca6e9444cdca11f7bf2d2e234ecf00aca057a6",
+    "mt6768/ccci_platform.h": "b9487dbb4474d66bbaaa0d5f0bdb5e25fad47468",
+    "mt6768/ccif_hif_platform.h": "91465ca7b64a7ab653d64f9e8853c3d4d82185a8",
+    "mt6768/cldma_reg.h": "ef567160b9ee871dce4f1f28b817d4d82eb59406",
+    "mt6768/md_sys1_platform.c": "892e6ab2905169c5a5df58df21a08147d34a8b0a",
+    "mt6768/md_sys1_platform.h": "1e140ef504189261067748628e93e5d8d20754b3",
+    "mt6768/modem_reg_base.h": "8019510c609fd70341b1f92215413f0a95251854",
+    "mt6785/ap_md_reg_dump.c": "fc57f20bfdb7a65d61833a90b57fd3c353b6e088",
+    "mt6785/ap_md_reg_dump.h": "c3798412250a7410e019dcc076f509b4d80f7932",
+    "mt6785/ap_md_reg_dump_6781.c": "5ca8c6dfa8eb6abe16ca7affe4a9b6362ef74c99",
+    "mt6785/ap_md_reg_dump_6781.h": "c48da2cdbe59cb5da3959f44e3d2f82d37764607",
+    "mt6785/ccci_config.h": "c4756fdf8d1f2c38af0ce8869c2b558266ddbbe6",
+    "mt6785/ccci_platform.c": "013069c1b4601d6a921510e32edb61ee96be1834",
+    "mt6785/ccci_platform.h": "ce4306200f7c90a61886a900b5c577ed7cc54f66",
+    "mt6785/ccif_hif_platform.h": "eab5f572aec8e6f09cd4897075595a15902b317d",
+    "mt6785/cldma_reg.h": "274b886962dbd33044a1eccc48255c11ddb54424",
+    "mt6785/md_sys1_platform.c": "07b576b811ad2b506d73aac23f4bf15d46823a09",
+    "mt6785/md_sys1_platform.h": "0f037a1dc87e9516a7ce8b82d39b502c9cdfb343",
+    "mt6785/modem_reg_base.h": "92260ff247e6ac6329c0509fc564ea9d4a76dead",
+    "mt6785/modem_secure_base.h": "26c3df1a6de135f6f4ae2f9e914007e39c831bec",
+    "mt6833/ap_md_reg_dump.c": "0f4ea532ebe8cee3d62c714114ae2d7e833a9418",
+    "mt6833/ap_md_reg_dump.h": "21071411b7b6a9f2487a868580613548d2b52767",
+    "mt6833/ccci_config.h": "9ec963f0e3669fba8ecfc552f39370318199cb7f",
+    "mt6833/ccci_platform.c": "7d4bebb62e55b5bc333c14a39766464b8ce620f2",
+    "mt6833/ccci_platform.h": "84dc419df1734cd269719cee98baf90b9a590428",
+    "mt6833/ccif_hif_platform.h": "d89c5383576d069e8497c451aff294d3795fc8e0",
+    "mt6833/cldma_reg.h": "274b886962dbd33044a1eccc48255c11ddb54424",
+    "mt6833/md_sys1_platform.c": "b15878c210c16e030107fc8aeb43c4fc743edcfa",
+    "mt6833/md_sys1_platform.h": "35123b3171eead5eee5e4221d9e7fe8ea58ff1b9",
+    "mt6833/modem_reg_base.h": "6804f6c59d73d0925d86586bccbec7187d3f9df0",
+    "mt6833/modem_secure_base.h": "730b8f179b0ff2917e1bf6be28dd9bbc0418d57a",
+    "mt6853/ap_md_reg_dump.c": "9d1939e4820a8eb0c382109f5f828e78ffe0c1c3",
+    "mt6853/ap_md_reg_dump.h": "7ec6b9aa9dc9f9781753ef777225af36d9e89193",
+    "mt6853/ccci_config.h": "4c773b1fe0df756a0eae544f28c5bea3a75416db",
+    "mt6853/ccci_platform.c": "7d4bebb62e55b5bc333c14a39766464b8ce620f2",
+    "mt6853/ccci_platform.h": "84dc419df1734cd269719cee98baf90b9a590428",
+    "mt6853/ccif_hif_platform.h": "d89c5383576d069e8497c451aff294d3795fc8e0",
+    "mt6853/cldma_reg.h": "274b886962dbd33044a1eccc48255c11ddb54424",
+    "mt6853/md_sys1_platform.c": "af116c449e378b0377321d085664c3dcd08bde17",
+    "mt6853/md_sys1_platform.h": "35123b3171eead5eee5e4221d9e7fe8ea58ff1b9",
+    "mt6853/modem_reg_base.h": "af68dd16aafe71a3c0f4532a099d83c17fa91f69",
+    "mt6853/modem_secure_base.h": "730b8f179b0ff2917e1bf6be28dd9bbc0418d57a",
+    "port/ccci_swtp.c": "baf089af2ea89f4284d44b99f660b4df00717c57",
+    "port/ccci_swtp.h": "f74a17e54313399e1d3205a3709aef6b63e438e3",
+    "port/port_cfg.c": "6f6e28e70b30509fad0f4fb91b807b8f68550816",
+    "port/port_cfg.h": "5f4ff4734ef097c1cbc3a43c71e8c9201e16b7ff",
+    "port/port_char.c": "7a5b7336202a33d22520c8ef5ac0be2b091819e4",
+    "port/port_char.h": "5a740c6bd6594d2caa1ddec4509c1ec25ec8fd1c",
+    "port/port_ctlmsg.c": "bbc57b6d6ee529a6680a1c82ea708886baf0863b",
+    "port/port_ctlmsg.h": "41ae51b56d28fe5e4ed1cae13ccc5077316092c6",
+    "port/port_ipc.c": "b5aade61d857a8cbb3d653548c74e26d3ddf9335",
+    "port/port_ipc_internal.h": "7f9b2c8ea1f47dc6502965a2785976dd677dba84",
+    "port/port_misc.c": "64131e3fece21c05d66ae8611753e916d3e9b273",
+    "port/port_misc.h": "3fecd26eb7adf3c00803c7b7b74b340c910735da",
+    "port/port_net.c": "d75afaab55cc4b2228abd7cee8ce15fad6d4eee7",
+    "port/port_net.h": "e0bb64cc32c4abef2bfd0bb8b636d55f4baf5798",
+    "port/port_net_events.h": "6ce3260de76a9ec262f4e3da06ee2425c33a97b1",
+    "port/port_poller.c": "c6442b811c5bdd0de2f3e4d12419b5b648eda94e",
+    "port/port_poller.h": "ff1c05e7aa1911b38660635f124e486c3df09aa5",
+    "port/port_proxy.c": "7aaa7bf6e64f8542110d2500a32a7ff3de65f427",
+    "port/port_proxy.h": "c9892b2da0ebb3e72f31df06d15459d624d50d74",
+    "port/port_rpc.c": "b1ed3a0c57a07b9c1e9d9c85c901cf063ea794c1",
+    "port/port_rpc.h": "8428688d13b943f74dd3f959aca314f4844fbaa6",
+    "port/port_smem.c": "88943d23181f6ba097e1252de4b5ac9e2489ceea",
+    "port/port_smem.h": "c44a669c1ff7e6a35398d6de13674c0ac72abe81",
+    "port/port_sysmsg.c": "9d87891c8267538d2a5e4286240a36b51dcb1e43",
+    "port/port_sysmsg.h": "5b2416fcace00a775f0f5002b607bd03a9026de4",
+    "port/port_t.h": "07893d63afa3507c27fab4ffd237f13fddb895ca",
+    "port/port_udc.c": "c25d6bc72422d06456497a29484b91111bcf89b6",
+    "port/port_udc.h": "a6afd42e162e1cc477fb05852606f545a03caa89",
+    "port_ipc.h": "610effc73e754bcf73e81fe2a3d94fa26c8433dc",
+    "udc/udc.c": "394158c8ab48d36b39e3d2f21761579096c55c0e",
+    "udc/udc.h": "31826e285a80674da8afeb3e7badebbd6380f634",
+    "udc/udc_dictionary.h": "7b45362a4e478f72bcd00c58e76e7326e7911be5",
+    "udc/udc_lib_inc/udc_zlib.h": "fbd7b218b891e9be2b84aea9b8078aeb0d61c77d"
+  },
+  "headers": {
+    "mt-plat/ccci_events.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/ccci_events.h",
+      "sha": "d60051bf9e2c9fe7b19740c431ef4f84c08104f4"
+    },
+    "mt-plat/mtk_boot_common.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mtk_boot_common.h",
+      "sha": "f16e053b6ecececc9ae45f598534d147ec27037d"
+    },
+    "mt-plat/mtk_rtc.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mtk_rtc.h",
+      "sha": "d1e116ad1eb887bd9f892190d220ef7b7bbef535"
+    },
+    "mt-plat/mtk_meminfo.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mtk_meminfo.h",
+      "sha": "fe904cdb8d8da79c5b859b6967155d2136c0acef"
+    },
+    "mt-plat/mtk_secure_api.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mtk_secure_api.h",
+      "sha": "551e6497b59763a33a53bb31e1268408eda466f2"
+    },
+    "mt-plat/mtk_ccci_common.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mtk_ccci_common.h",
+      "sha": "cad6b595e55c92751c77934676981cd7bf3982c2"
+    },
+    "mt-plat/sync_write.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/sync_write.h",
+      "sha": "f9e5fe4c23e171bcc3dfa00795686a2c5efefd9e"
+    },
+    "mach/mtk_pmic.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/mtk_pmic.h",
+      "sha": "a21ab9d23642bff304a30996538c5063cb3bc086"
+    },
+    "mach/mtk_mdpm_api.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/mtk_mdpm_api.h",
+      "sha": "af9d517fe001b8b71c5625c78a22bca661370a21"
+    },
+    "mach/mtk_pbm.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/mtk_pbm.h",
+      "sha": "7e017ccb826ae93916ecfd155136f0eda4f3eb3f"
+    },
+    "mt-plat/mtk_battery.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mtk_battery.h",
+      "sha": "0105bcc5031abd9ac0168c2bfef5e198bd97225f"
+    },
+    "rps_perf.h": {
+      "path": "drivers/misc/mediatek/rps/rps_perf.h",
+      "sha": "358120758f53b96d38ef0e6b498828e959c4ab04"
+    },
+    "mtk_vendor_sip_svc.h": {
+      "path": "include/linux/soc/mediatek/mtk_sip_svc.h",
+      "sha": "f5a74f217822196e96d8a430137a86e3a9b2d1ce"
+    },
+    "mtk_clkbuf_ctl.h": {
+      "path": "drivers/misc/mediatek/base/power/include/mtk_clkbuf_ctl.h",
+      "sha": "474912709689022faca18d4aac2b3e5e84ad2c10"
+    },
+    "clkbuf_v1/mtk_clkbuf_ctl.h": {
+      "path": "drivers/misc/mediatek/base/power/include/clkbuf_v1/mtk_clkbuf_ctl.h",
+      "sha": "7421cf355536b04078472f213ac96bce6a50b9a1"
+    },
+    "clkbuf_v1/mt6768/mtk_clkbuf_hw.h": {
+      "path": "drivers/misc/mediatek/base/power/include/clkbuf_v1/mt6768/mtk_clkbuf_hw.h",
+      "sha": "fccc90db0df4e40705b41b9a06089111a063bb58"
+    },
+    "mtk_spm_sleep.h": {
+      "path": "drivers/misc/mediatek/base/power/include/mtk_spm_sleep.h",
+      "sha": "2effbb2eb7e2e23e89bae21554b76bd7cc0ead33"
+    },
+    "clk-mt6785-pg.h": {
+      "path": "drivers/clk/mediatek/clk-mt6785-pg.h",
+      "sha": "6cfde4bf5eff5b06f6240c04b1f416bd582fd189"
+    },
+    "include/pmic_api_buck.h": {
+      "path": "drivers/misc/mediatek/pmic/include/pmic_api_buck.h",
+      "sha": "f78b48fac1db9089853e8bb8f289c03624ea59e3"
+    },
+    "mt6358/mtk_pmic_api_buck.h": {
+      "path": "drivers/misc/mediatek/pmic/include/mt6358/mtk_pmic_api_buck.h",
+      "sha": "da248105140e2267c397fdddca464314c03f1749"
+    },
+    "mt-plat/upmu_common.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/upmu_common.h",
+      "sha": "9aa71efd0912bfcdc4883563e897f94d2588b576"
+    },
+    "mach/upmu_sw.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/upmu_sw.h",
+      "sha": "74b042780fe1a253e7404c8c842ffd74a8458143"
+    },
+    "mach/upmu_hw.h": {
+      "path": "drivers/misc/mediatek/include/mt-plat/mt6781/include/mach/upmu_hw.h",
+      "sha": "e75ab3658168de5c1473abba193b6355fa906ddb"
+    }
+  },
+  "external": {
+    "ccmni/ccmni.c": {
+      "path": "drivers/misc/mediatek/ccmni/ccmni.c",
+      "sha": "42d252fe39db6521c0834755e610b4b4741a8c00"
+    },
+    "ccmni/ccmni.h": {
+      "path": "drivers/misc/mediatek/ccmni/ccmni.h",
+      "sha": "615975a188536ca13264ae22eda8da9419693975"
+    },
+    "util/ccci_private_log.c": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_private_log.c",
+      "sha": "a0a859be45a3b17c503a815be826cdb3b1e1ccb3"
+    },
+    "util/ccci_util_broadcast.c": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_broadcast.c",
+      "sha": "974a9fb938c8ddf5eaae9c6f65de7b0f0bd8a278"
+    },
+    "util/ccci_util_lib_fo.c": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_fo.c",
+      "sha": "5a577f60ba2f45f08d54b9f6a55e13c5bde58b91"
+    },
+    "util/ccci_util_lib_load_img.c": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_load_img.c",
+      "sha": "0afd43ec1c3877cb4a66197880ebf718c9564ff8"
+    },
+    "util/ccci_util_lib_main.c": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_main.c",
+      "sha": "5822edcbe2ba59cccdcfe5d7e809a292dd78b8c0"
+    },
+    "util/ccci_util_lib_main.h": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_main.h",
+      "sha": "47e54867380248cb83dbe5f4ec048e515c3f3932"
+    },
+    "util/ccci_util_lib_sys.c": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_sys.c",
+      "sha": "852e4e002edbefbda349a09605fc8ec45f3924ea"
+    },
+    "util/ccci_util_lib_sys.h": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_sys.h",
+      "sha": "2eacfeed83502a273e527b0a9b8fc956eb0e96f6"
+    },
+    "util/ccci_util_lib_time.c": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_lib_time.c",
+      "sha": "c244b68fa8e1fd292da80acf3e3048c7c8eb08d6"
+    },
+    "util/ccci_util_log.h": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_log.h",
+      "sha": "34c31f7a61d8a6bfcf5a9bfd1738fbc2d7661ed7"
+    },
+    "util/ccci_util_sib.h": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_sib.h",
+      "sha": "801c0ec3c6f055ba8b5faf4e9b7f12d5d1fa4bb1"
+    },
+    "util/ccci_util_ld_md_errno.c": {
+      "path": "drivers/misc/mediatek/ccci_util/ccci_util_ld_md_errno.c",
+      "sha": "fad4f70a3b1fcc7373b03eff3552bfa5ec2d537d"
+    }
+  }
+}

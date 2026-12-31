@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+export TRACE="$PWD/trace353"
+export CASE
+for CASE in normal prefix small large bad device userspace slot changed locked single unslotted duplicate error missing empty \
+    failed_a conflict blocked_b exhausted confirmed limit invalid missing_b double drift; do
+    : >"$TRACE"
+    result=reject
+    if sh ./fastboot353.sh fixture353 >result353 2>&1; then result=pass; fi
+    case "$CASE" in
+        normal|prefix|confirmed|limit)
+            test "$result" = pass
+            grep -qx V353_GETVAR_OK result353
+            grep -qx V370_SLOTS_OK result353
+            grep -qx 'priority-range:a=1-15' result353
+            grep -qx 'priority-range:b=1-15' result353
+            test "$(wc -l <"$TRACE")" -eq 22 ;;
+        *)
+            test "$result" = reject
+            grep -q '^V353_STOP ' result353 ;;
+    esac
+    case "$CASE" in
+        conflict) grep -qx 'priority-range:a=0' result353; grep -qx 'V353_STOP slots-conflict' result353 ;;
+        blocked_b|exhausted) grep -qx 'V353_STOP slots-b-unconfirmed' result353 ;;
+        failed_a) grep -qx 'V353_STOP slots-a-unconfirmed' result353 ;;
+        drift) grep -qx 'V353_STOP slots-changed' result353 ;;
+        invalid|missing_b|double) grep -qx 'V353_STOP slots-unavailable' result353 ;;
+    esac
+    if [ "$CASE" = slot ]; then test "$(wc -l <"$TRACE")" -eq 3; fi
+done
+echo V370_CASES_OK cases=26
+echo V353_CASES_OK

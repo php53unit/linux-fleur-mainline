@@ -1,0 +1,4 @@
+if test "$rc" = 61 && test "$gps" != unknown && test "$stop" = no-data &&
+   test "$(grep -c 'FLEUR348 stop=gps-owner-absent$' "$dir/report" || :)" = 1; then
+    stop=gps-owner-absent
+fi
