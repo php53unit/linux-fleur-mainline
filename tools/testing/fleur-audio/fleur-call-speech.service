@@ -1,0 +1,23 @@
+[Unit]
+Description=Речевой канал MD1 P89 на Miel
+After=dbus.service fleur-ccci-bridge.service
+ConditionHost=miel
+ConditionArchitecture=arm64
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -IBu /usr/local/lib/fleur-lte/fleur-call-speech.py
+# MD Alive приходит один раз за загрузку. Не повторяем команды после сбоя.
+Restart=no
+TimeoutStopSec=8
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

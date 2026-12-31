@@ -174,6 +174,38 @@ class TestAT(unittest.TestCase):
             with self.assertRaisesRegex(client.ModemError, "отклонил голосовую"):
                 client.AT(99).confirmed_voice_command("ATD112;")
 
+    def test_voice_deadlines(self):
+        cases = [("ATD123;", {}, 60), ("ATD+123;", {}, 60),
+                 ("ATD123;", {"timeout": 7}, 7), ("ATA", {}, 15),
+                 ("AT+CHUP", {}, 15), ("AT+VTS=1", {}, 15)]
+        for command, options, expected in cases:
+            with self.subTest(command=command, options=options), \
+                    patch.object(client.time, "monotonic", return_value=100), \
+                    patch.object(client.os, "write", side_effect=lambda fd, b: len(b)) as write, \
+                    patch.object(client.select, "select", return_value=([], [], [])) as poll:
+                with self.assertRaisesRegex(client.ModemError, "тайм-аут ответа"):
+                    client.AT(99).confirmed_voice_command(command, **options)
+                poll.assert_called_once_with([99], [], [], expected)
+                write.assert_called_once()
+
+    def test_dial_late_ok(self):
+        # На Redmi эхо заканчивается CR, а перевод строки приходит с ответом.
+        with patch.object(client.time, "monotonic", return_value=0) as clock, \
+                patch.object(client.os, "write", side_effect=lambda fd, b: len(b)) as write, \
+                patch.object(client.os, "read", side_effect=[b"ATD123;\r", b"\r\nOK\r\n"]), \
+                patch.object(client.select, "select") as poll:
+            def ready(readers, writers, errors, remaining):
+                delay = 20 if clock.return_value else 1
+                if delay >= remaining:
+                    return [], [], []
+                clock.return_value += delay
+                return readers, [], []
+
+            poll.side_effect = ready
+            self.assertEqual(client.AT(99).confirmed_voice_command("ATD123;"), [])
+            self.assertEqual(poll.call_args.args[-1], 59)
+            write.assert_called_once()
+
     def test_error_code_without_command_arguments(self):
         for reply, code in ((b"+CME ERROR: 57", 57), (b"+CMS ERROR: 500", 500),
                             (b"ERROR", None), (b"+CME ERROR: text", None)):

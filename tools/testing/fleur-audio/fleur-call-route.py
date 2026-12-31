@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# SPDX-License-Identifier: GPL-2.0-only
 """Переключение профиля Miel при активном вызове ModemManager."""
 import json
 import signal
@@ -12,6 +13,8 @@ MODEM = "/org/freedesktop/ModemManager1/Modem/0"
 VOICE = MM + ".Modem.Voice"
 CALL = MM + ".Call"
 DEVICE = "alsa_card.platform-miel-audio-card"
+PROFILE_CHECK_SECONDS = 5
+OUTGOING_PENDING = object()
 
 
 def profiles(objects):
@@ -39,28 +42,81 @@ def profiles(objects):
     return None
 
 
-def call_active(bus):
-    def request(path, iface, method, args, signature):
-        return bus.call_sync(MM, path, iface, method, args, GLib.VariantType.new(signature),
-                             Gio.DBusCallFlags.NO_AUTO_START, 1000, None).unpack()
+def request(bus, path, iface, method, args, signature):
+    return bus.call_sync(MM, path, iface, method, args, GLib.VariantType.new(signature),
+                         Gio.DBusCallFlags.NO_AUTO_START, 1000, None).unpack()
 
-    calls, = request(MODEM, VOICE, "ListCalls", None, "(ao)")
+
+def list_calls(bus):
+    try:
+        calls, = request(bus, MODEM, VOICE, "ListCalls", None, "(ao)")
+        return calls
+    except GLib.Error as exc:
+        if not exc.matches(Gio.dbus_error_quark(), Gio.DBusError.UNKNOWN_METHOD):
+            raise
+        # GDBus возвращает UnknownMethod и до публикации интерфейса Voice.
+        xml, = request(bus, MODEM, "org.freedesktop.DBus.Introspectable",
+                       "Introspect", None, "(s)")
+        if Gio.DBusNodeInfo.new_for_xml(xml).lookup_interface(VOICE) is not None:
+            raise
+        return None
+
+
+def call_property(bus, path, name):
+    value, = request(bus, path, "org.freedesktop.DBus.Properties", "Get",
+                     GLib.Variant("(ss)", (CALL, name)), "(v)")
+    return value
+
+
+def call_active(bus):
+    """None при недоступном модеме, OUTGOING_PENDING до подтверждения набора."""
+    try:
+        calls = list_calls(bus)
+    except GLib.Error as exc:
+        missing = (Gio.DBusError.NAME_HAS_NO_OWNER, Gio.DBusError.SERVICE_UNKNOWN,
+                   Gio.DBusError.UNKNOWN_OBJECT, Gio.DBusError.UNKNOWN_INTERFACE)
+        if any(exc.matches(Gio.dbus_error_quark(), code) for code in missing):
+            return None
+        raise
+
+    if calls is None:
+        return None
+    result = False
     for path in calls:
-        state, = request(path, "org.freedesktop.DBus.Properties", "Get",
-                         GLib.Variant("(ss)", (CALL, "State")), "(v)")
-        if state in (4, 5):
+        state = call_property(bus, path, "State")
+        if state in (1, 2, 4, 5):  # Набор, гудки, разговор, удержание.
             return True
-    return False
+        # Fleur публикует набор только после ответа на ATD и проверки CLCC.
+        if state == 0 and call_property(bus, path, "Direction") == 2:
+            result = OUTGOING_PENDING
+    return result
 
 
 def device_profiles():
-    data = subprocess.check_output(["pw-dump"], timeout=3)
+    data = subprocess.check_output(["pw-dump", DEVICE], timeout=3)
     return profiles(json.loads(data))
 
 
 def select_profile(device, profile):
     subprocess.run(["wpctl", "set-profile", str(device), str(profile)], check=True, timeout=5)
     print("Маршрут вызова: выбран профиль", profile, flush=True)
+
+
+def sync_profile(active, saved):
+    device = device_profiles()
+    if device is None:
+        # При перезапуске PipeWire карта временно исчезает и после отбоя.
+        return saved
+
+    device_id, current, voice, normal, is_voice = device
+    if active:
+        if current != voice:
+            select_profile(device_id, voice)
+        return normal if saved is None else saved
+
+    if is_voice:
+        select_profile(device_id, normal if saved is None else saved)
+    return None
 
 
 def main():
@@ -75,40 +131,37 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
-    def restore():
-        nonlocal saved
-        if saved is None:
-            return
-        device = device_profiles()
-        if device and device[4]:
-            select_profile(device[0], saved)
-        saved = None
-
-    initialized = False
+    waiting = False
+    next_check = 0
     try:
         while running:
             try:
                 active = call_active(bus)
-                if active and saved is None:
-                    device = device_profiles()
-                    if device:
-                        if device[1] != device[2]:
-                            select_profile(device[0], device[2])
-                        saved = device[3]
-                elif not active:
-                    if saved is not None:
-                        restore()
-                    elif not initialized:
-                        device = device_profiles()
-                        if device:
-                            if device[4]:
-                                select_profile(device[0], device[3])
-                            initialized = True
-            except (GLib.Error, OSError, ValueError, subprocess.SubprocessError) as exc:
+                now = time.monotonic()
+                if active is None:
+                    # Потеря модема не означает отбой. Сохраняем маршрут вызова.
+                    if not waiting:
+                        print("Маршрут вызова: ожидание голосового интерфейса", flush=True)
+                        waiting = True
+                elif active is OUTGOING_PENDING:
+                    # Сохраняем выбор звонилки. При отмене сразу проверим карту.
+                    next_check = 0
+                elif waiting or active != (saved is not None) or now >= next_check:
+                    if waiting:
+                        print("Маршрут вызова: голосовой интерфейс готов", flush=True)
+                        waiting = False
+                    saved = sync_profile(active, saved)
+                    next_check = now + PROFILE_CHECK_SECONDS
+            except GLib.Error as exc:
+                # Текст ошибки может содержать данные вызова.
+                name = Gio.DBusError.get_remote_error(exc) or f"{exc.domain}/{exc.code}"
+                print("Маршрут вызова:", name, flush=True)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 print("Маршрут вызова:", type(exc).__name__, flush=True)
             time.sleep(1)
     finally:
-        restore()
+        if saved is not None:
+            sync_profile(False, saved)
 
 
 if __name__ == "__main__":

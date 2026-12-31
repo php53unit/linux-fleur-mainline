@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Miel audio fixes after dpkg changes
+
+[Path]
+PathChanged=/var/lib/dpkg/status
+
+[Install]
+WantedBy=default.target

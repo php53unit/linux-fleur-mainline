@@ -1,0 +1,108 @@
+Subject: alsa: сохранение громкости Miel
+
+До публикации профиля выбираем тот же
+порт и переносим уровни микшера.
+Это устраняет скачок до 100% в Phosh
+на Debian с PipeWire 1.4.2-1.
+---
+diff --git a/spa/plugins/alsa/acp/acp.c b/spa/plugins/alsa/acp/acp.c
+--- a/spa/plugins/alsa/acp/acp.c
++++ b/spa/plugins/alsa/acp/acp.c
+@@ -1549,9 +1549,29 @@
+ 	return 0;
+ }
+ 
+-static int device_enable(pa_card *impl, pa_alsa_mapping *mapping, pa_alsa_device *dev)
++/* В HiFi и Voice Call один порт, но разные микшеры. */
++static bool same_miel_output(const pa_alsa_device *old,
++			     const pa_alsa_device *dev)
++{
++	const struct acp_port *port;
++
++	if (!old || !dev->ucm_context || !dev->card->use_ucm ||
++	    !spa_streq(acp_dict_lookup(&dev->card->card.props, "alsa.card_name"), "Miel MT6781") ||
++	    (old->device.flags & (ACP_DEVICE_HW_VOLUME | ACP_DEVICE_HW_MUTE)) ||
++	    old->device.n_ports != 1 || dev->device.n_ports != 1)
++		return false;
++
++	port = dev->device.ports[0];
++	return port == old->device.ports[0] && !(port->flags & ACP_PORT_HIDDEN) &&
++		port->available != ACP_AVAILABLE_NO &&
++		pa_channel_map_equal(&old->mapping->channel_map, &dev->mapping->channel_map);
++}
++
++static int device_enable(pa_card *impl, pa_alsa_mapping *mapping, pa_alsa_device *dev,
++		const pa_alsa_device *previous)
+ {
+ 	const char *mod_name;
++	bool inherit = same_miel_output(previous, dev);
+ 	uint32_t i, port_index;
+ 	const char *codecs;
+ 	pa_device_port *p;
+@@ -1579,7 +1599,10 @@
+ 		p->port.priority = p->priority;
+ 	}
+ 
+-	if (impl->auto_port)
++	/* Без Route PulseAudio видит нулевой уровень узла. */
++	if (inherit)
++		port_index = dev->device.ports[0]->index;
++	else if (impl->auto_port)
+ 		port_index = acp_device_find_best_port_index(&dev->device, NULL);
+ 	else
+ 		port_index = ACP_INVALID_INDEX;
+@@ -1597,14 +1620,17 @@
+ 
+ 	if (dev->read_volume)
+ 		dev->read_volume(dev);
+-	else {
++	else if (inherit) {
++		dev->real_volume = previous->real_volume;
++		dev->soft_volume = previous->soft_volume;
++	} else {
+ 		pa_cvolume_reset(&dev->real_volume, dev->device.format.channels);
+ 		pa_cvolume_reset(&dev->soft_volume, dev->device.format.channels);
+ 	}
+ 	if (dev->read_mute)
+ 		dev->read_mute(dev);
+ 	else
+-		dev->muted = false;
++		dev->muted = inherit && previous->muted;
+ 
+ 	while ((p = pa_hashmap_iterate(dev->ports, &state, NULL))) {
+ 		codecs = pa_proplist_gets(p->proplist, ACP_KEY_IEC958_CODECS_DETECTED);
+@@ -1622,6 +1648,7 @@
+ {
+ 	pa_card *impl = (pa_card *)card;
+ 	pa_alsa_mapping *am;
++	pa_alsa_device *previous = NULL;
+ 	uint32_t old_index = impl->card.active_profile_index;
+ 	struct acp_card_profile **profiles = card->profiles;
+ 	pa_alsa_profile *op, *np;
+@@ -1647,6 +1674,8 @@
+ 			    pa_idxset_get_by_data(np->output_mappings, am, NULL))
+ 				continue;
+ 
++			if (am->output.active_port)
++				previous = &am->output;
+ 			device_disable(impl, am, &am->output);
+ 		}
+ 	}
+@@ -1687,7 +1716,7 @@
+ 						true, impl->ports, np, NULL);
+ 				}
+ 			}
+-			device_enable(impl, am, &am->output);
++			device_enable(impl, am, &am->output, previous);
+ 		}
+ 	}
+ 
+@@ -1700,7 +1729,7 @@
+ 						false, impl->ports, np, NULL);
+ 				}
+ 			}
+-			device_enable(impl, am, &am->input);
++			device_enable(impl, am, &am->input, NULL);
+ 		}
+ 	}
+ 	if (op)

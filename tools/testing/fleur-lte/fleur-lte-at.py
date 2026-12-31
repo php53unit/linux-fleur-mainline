@@ -37,11 +37,13 @@ class AT:
         return self._exchange(command, prefix, timeout, fresh=True,
                               allow_empty=command in ("AT+CLCC", "AT+CCWA?"))
 
-    def confirmed_voice_command(self, command, timeout=15):
+    def confirmed_voice_command(self, command, timeout=None):
         # Номер уже проверен вызывающим кодом. Эхо отделяет ответ от позднего OK.
         if command not in ("ATA", "AT+CHUP") and not re.fullmatch(
                 r"ATD\+?[0-9]{1,20};|AT\+VTS=[0-9A-D*#]", command):
             raise ValueError("unexpected voice command")
+        if timeout is None:
+            timeout = 60 if command.startswith("ATD") else 15
         return self._exchange(command, "\0", timeout, fresh=True, allow_empty=True,
                               voice=True)
 

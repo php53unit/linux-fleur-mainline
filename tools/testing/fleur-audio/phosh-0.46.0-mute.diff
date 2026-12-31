@@ -1,0 +1,153 @@
+Subject: phosh: показывать ноль при смене заглушённого выхода
+
+В Debian Phosh 0.46.0-3+deb13u1 новый выход может быть заглушён
+уже при подключении. Читаем mute вместе с громкостью при каждом
+обновлении ползунка и исключаем обратную запись в микшер.
+---
+diff --git a/src/settings/audio-settings.c b/src/settings/audio-settings.c
+--- a/src/settings/audio-settings.c
++++ b/src/settings/audio-settings.c
+@@ -71,32 +71,21 @@
+ update_output_vol_bar (PhoshAudioSettings *self)
+ {
+   GtkAdjustment *adj;
+-
++  gboolean muted = gvc_mixer_stream_get_is_muted (self->output_stream);
++  pa_volume_t volume = muted ? PA_VOLUME_MUTED : gvc_mixer_stream_get_volume (self->output_stream);
++
++  /* Новый выход может быть уже заглушён без отдельного notify::is-muted. */
+   self->setting_volume = TRUE;
++  gvc_channel_bar_set_is_muted (GVC_CHANNEL_BAR (self->output_vol_bar), muted);
+   gvc_channel_bar_set_base_volume (GVC_CHANNEL_BAR (self->output_vol_bar),
+                                    gvc_mixer_stream_get_base_volume (self->output_stream));
+   gvc_channel_bar_set_is_amplified (GVC_CHANNEL_BAR (self->output_vol_bar),
+                                     self->allow_volume_above_100_percent &&
+                                     gvc_mixer_stream_get_can_decibel (self->output_stream));
+   adj = GTK_ADJUSTMENT (gvc_channel_bar_get_adjustment (GVC_CHANNEL_BAR (self->output_vol_bar)));
+-  g_debug ("Adjusting volume to %d", gvc_mixer_stream_get_volume (self->output_stream));
+-  gtk_adjustment_set_value (adj, gvc_mixer_stream_get_volume (self->output_stream));
++  g_debug ("Adjusting volume to %u", volume);
++  gtk_adjustment_set_value (adj, volume);
+   self->setting_volume = FALSE;
+-}
+-
+-
+-static void
+-output_stream_notify_is_muted_cb (GvcMixerStream *stream, GParamSpec *pspec, gpointer data)
+-{
+-  PhoshAudioSettings *self = PHOSH_AUDIO_SETTINGS (data);
+-  gboolean muted;
+-
+-  muted = gvc_mixer_stream_get_is_muted (stream);
+-  if (!self->setting_volume) {
+-    gvc_channel_bar_set_is_muted (GVC_CHANNEL_BAR (self->output_vol_bar), muted);
+-    if (!muted)
+-      update_output_vol_bar (self);
+-  }
+ }
+ 
+ 
+@@ -193,7 +182,7 @@
+ 
+   g_signal_connect_object (self->output_stream,
+                            "notify::is-muted",
+-                           G_CALLBACK (output_stream_notify_is_muted_cb),
++                           G_CALLBACK (output_stream_notify_volume_cb),
+                            self, 0);
+ 
+   g_signal_connect_object (self->output_stream,
+@@ -211,6 +200,10 @@
+ {
+   double volume, rounded;
+   g_autofree char *name = NULL;
++
++  /* Обновление ползунка из микшера не должно менять сам микшер. */
++  if (self->setting_volume)
++    return;
+ 
+   if (!self->output_stream)
+     self->output_stream = g_object_ref (gvc_mixer_control_get_default_sink (self->mixer_control));
+diff --git a/tests/meson.build b/tests/meson.build
+--- a/tests/meson.build
++++ b/tests/meson.build
+@@ -135,6 +135,10 @@
+ ]
+ 
+ # Unit tests
++t = executable('test-audio-settings', 'test-audio-settings.c',
++               dependencies: phosh_static_lib_dep)
++test('audio-settings', t, env: test_env_unit, suite: ['unit'])
++
+ foreach test : tests
+   t = executable('test-@0@'.format(test),
+                  ['test-@0@.c'.format(test)],
+diff --git a/tests/test-audio-settings.c b/tests/test-audio-settings.c
+new file mode 100644
+--- /dev/null
++++ b/tests/test-audio-settings.c
+@@ -0,0 +1,65 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "settings/audio-settings.c"
++#include "gvc-channel-map-private.h"
++#include "gvc-mixer-sink.h"
++
++static GvcMixerStream *
++new_sink (guint index, gboolean muted)
++{
++  pa_channel_map channels;
++  GvcChannelMap *map;
++  GvcMixerStream *sink;
++
++  pa_channel_map_init_stereo (&channels);
++  map = gvc_channel_map_new_from_pa_channel_map (&channels);
++  sink = gvc_mixer_sink_new (NULL, index, map);
++  g_object_unref (map);
++  gvc_mixer_stream_set_volume (sink, 13107);
++  gvc_mixer_stream_set_is_muted (sink, muted);
++  return sink;
++}
++
++static void
++check_bar (PhoshAudioSettings *settings, gboolean muted, pa_volume_t volume)
++{
++  GvcChannelBar *bar = GVC_CHANNEL_BAR (settings->output_vol_bar);
++
++  update_output_vol_bar (settings);
++  g_assert_cmpfloat_with_epsilon (gvc_channel_bar_get_volume (bar), muted ? 0 : volume, 0.01);
++  g_assert_cmpint (gvc_channel_bar_get_is_muted (bar), ==, muted);
++  g_assert_cmpint (gvc_mixer_stream_get_is_muted (settings->output_stream), ==, muted);
++  g_assert_cmpuint (gvc_mixer_stream_get_volume (settings->output_stream), ==, volume);
++}
++
++static void
++test_mute_on_output_change (void)
++{
++  PhoshAudioSettings settings = { 0 };
++
++  settings.output_vol_bar = g_object_ref_sink (gvc_channel_bar_new ());
++  settings.output_stream = new_sink (3, FALSE);
++  check_bar (&settings, FALSE, 13107);
++
++  /* Новый выход уже заглушён, отдельное уведомление о mute не приходит. */
++  g_clear_object (&settings.output_stream);
++  settings.output_stream = new_sink (0, TRUE);
++  check_bar (&settings, TRUE, 13107);
++  g_signal_connect (settings.output_vol_bar, "value-changed",
++                    G_CALLBACK (vol_bar_value_changed_cb), &settings);
++  gvc_mixer_stream_set_volume (settings.output_stream, 6554);
++  check_bar (&settings, TRUE, 6554);
++  gvc_mixer_stream_set_is_muted (settings.output_stream, FALSE);
++  check_bar (&settings, FALSE, 6554);
++  gvc_mixer_stream_set_volume (settings.output_stream, 0);
++  check_bar (&settings, FALSE, 0);
++  g_clear_object (&settings.output_stream);
++  g_clear_object (&settings.output_vol_bar);
++}
++
++int
++main (int argc, char **argv)
++{
++  gtk_test_init (&argc, &argv, NULL);
++  g_test_add_func ("/phosh/audio/mute-on-output-change", test_mute_on_output_change);
++  return g_test_run ();
++}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry Miel audio builds after login or when offline
+
+[Timer]
+OnStartupSec=3min
+OnUnitInactiveSec=6h
+
+[Install]
+WantedBy=timers.target

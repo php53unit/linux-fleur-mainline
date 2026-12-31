@@ -1,0 +1,11 @@
+[Unit]
+Description=Rebuild local Miel Phosh and PipeWire fixes
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 15
+ExecStart=/usr/bin/python3 -Bu %h/.local/lib/miel-audio/update.py refresh
+Nice=12
+UMask=0077
+TimeoutStartSec=45min
+NoNewPrivileges=yes
