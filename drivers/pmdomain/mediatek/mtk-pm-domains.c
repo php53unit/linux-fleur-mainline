@@ -1340,6 +1340,27 @@ static const struct scpsys_domain_data mt6781_domains[] = {
 		.pwr_sta_offs = 0x16c, .pwr_sta2nd_offs = 0x170,
 		.sram_pdn_bits = BIT(8), .sram_pdn_ack_bits = BIT(12),
 	},
+	[5] = {
+		.name = "cam",
+		.sta_mask = BIT(23), .ctl_offs = 0x35c,
+		.pwr_sta_offs = 0x16c, .pwr_sta2nd_offs = 0x170,
+		.sram_pdn_bits = BIT(8), .sram_pdn_ack_bits = BIT(12),
+		.bp_cfg = {
+			BUS_PROT_WR_IGN(INFRA, BIT(21) | BIT(22),
+					0x2a8, 0x2ac, 0x258),
+			BUS_PROT_WR_IGN(INFRA, BIT(13) | BIT(14),
+					0x2a8, 0x2ac, 0x258),
+		},
+		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
+	},
+	/* На MT6781 SYS_CSI управляется MFG4_PWR_CON, независимо от MFG3. */
+	[6] = {
+		.name = "csi",
+		.sta_mask = BIT(6), .ctl_offs = 0x318,
+		.pwr_sta_offs = 0x16c, .pwr_sta2nd_offs = 0x170,
+		.sram_pdn_bits = BIT(8), .sram_pdn_ack_bits = BIT(12),
+		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
+	},
 };
 
 static const struct scpsys_soc_data mt6781_scpsys_data = {
